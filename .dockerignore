@@ -1,0 +1,16 @@
+.git
+.github
+.venv
+.env
+.env.*
+__pycache__
+.pytest_cache
+.ruff_cache
+.local
+tests
+*.pdf
+*.docx
+*.db
+*.sqlite*
+coverage.xml
+.coverage

@@ -1,0 +1,2847 @@
+openapi: 3.0.3
+info:
+  title: EECE 503M Multi-vendor Marketplace Contract
+  version: 1.0.0
+  description: Complete planned HTTP contract for six feature owners. Foundation endpoints
+    work; x-status=stub endpoints are deliberately unimplemented and return 501 after
+    authorization. See CONTRACTS.md and STATUS.md. Amounts are integer USD cents.
+    Separate gateway service uses operation-level servers. HEAD/OPTIONS are Flask-generated
+    transport methods, not additional feature endpoints.
+servers:
+- url: http://localhost:5000
+  description: Local marketplace, loopback only
+paths:
+  /register:
+    get:
+      operationId: auth_register_GET__register
+      summary: auth.register
+      description: See shared business rules in CONTRACTS.md.
+      tags:
+      - Joud
+      x-owner: Joud
+      x-action: auth.register
+      x-service: marketplace
+      x-status: stub
+      responses:
+        '201':
+          description: Rendered HTML page
+          content:
+            text/html:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        '501':
+          description: Foundation stub; Joud must implement. Authorization/CSRF errors
+            can occur first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security: []
+  /checkout:
+    get:
+      operationId: checkout_page_GET__checkout
+      summary: checkout.page
+      description: See shared business rules in CONTRACTS.md.
+      tags:
+      - Joud
+      x-owner: Joud
+      x-action: checkout.page
+      x-service: marketplace
+      x-status: stub
+      responses:
+        '200':
+          description: Rendered HTML page
+          content:
+            text/html:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        '501':
+          description: Foundation stub; Joud must implement. Authorization/CSRF errors
+            can occur first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+  /seller:
+    get:
+      operationId: product_list_own_GET__seller
+      summary: product.list_own
+      description: See shared business rules in CONTRACTS.md.
+      tags:
+      - Roua
+      x-owner: Roua
+      x-action: product.list_own
+      x-service: marketplace
+      x-status: stub
+      responses:
+        '200':
+          description: Rendered HTML page
+          content:
+            text/html:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        '501':
+          description: Foundation stub; Roua must implement. Authorization/CSRF errors
+            can occur first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+  /seller/orders:
+    get:
+      operationId: order_list_seller_GET__seller_orders
+      summary: order.list_seller
+      description: See shared business rules in CONTRACTS.md.
+      tags:
+      - Roua
+      x-owner: Roua
+      x-action: order.list_seller
+      x-service: marketplace
+      x-status: stub
+      responses:
+        '200':
+          description: Rendered HTML page
+          content:
+            text/html:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        '501':
+          description: Foundation stub; Roua must implement. Authorization/CSRF errors
+            can occur first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+  /orders:
+    get:
+      operationId: order_list_buyer_GET__orders
+      summary: order.list_buyer
+      description: See shared business rules in CONTRACTS.md.
+      tags:
+      - Nour
+      x-owner: Nour
+      x-action: order.list_buyer
+      x-service: marketplace
+      x-status: stub
+      responses:
+        '200':
+          description: Rendered HTML page
+          content:
+            text/html:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        '501':
+          description: Foundation stub; Nour must implement. Authorization/CSRF errors
+            can occur first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+  /api/auth/register:
+    post:
+      operationId: auth_register_POST__api_auth_register
+      summary: auth.register
+      description: See shared business rules in CONTRACTS.md.
+      tags:
+      - Joud
+      x-owner: Joud
+      x-action: auth.register
+      x-service: marketplace
+      x-status: stub
+      responses:
+        '201':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '501':
+          description: Foundation stub; Joud must implement. Authorization/CSRF errors
+            can occur first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Registration'
+  /api/auth/password:
+    patch:
+      operationId: auth_password_PATCH__api_auth_password
+      summary: auth.password
+      description: See shared business rules in CONTRACTS.md.
+      tags:
+      - Joud
+      x-owner: Joud
+      x-action: auth.password
+      x-service: marketplace
+      x-status: stub
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '501':
+          description: Foundation stub; Joud must implement. Authorization/CSRF errors
+            can occur first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+        csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChange'
+  /api/seller/application:
+    post:
+      operationId: seller_apply_POST__api_seller_application
+      summary: seller.apply
+      description: See shared business rules in CONTRACTS.md.
+      tags:
+      - Joud
+      x-owner: Joud
+      x-action: seller.apply
+      x-service: marketplace
+      x-status: stub
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '501':
+          description: Foundation stub; Joud must implement. Authorization/CSRF errors
+            can occur first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+        csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SellerApplication'
+  /api/seller/products:
+    get:
+      operationId: product_list_own_GET__api_seller_products
+      summary: product.list_own
+      description: See shared business rules in CONTRACTS.md.
+      tags:
+      - Roua
+      x-owner: Roua
+      x-action: product.list_own
+      x-service: marketplace
+      x-status: stub
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductList'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        '501':
+          description: Foundation stub; Roua must implement. Authorization/CSRF errors
+            can occur first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+    post:
+      operationId: product_create_POST__api_seller_products
+      summary: product.create
+      description: See shared business rules in CONTRACTS.md.
+      tags:
+      - Roua
+      x-owner: Roua
+      x-action: product.create
+      x-service: marketplace
+      x-status: stub
+      responses:
+        '201':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductResponse'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '501':
+          description: Foundation stub; Roua must implement. Authorization/CSRF errors
+            can occur first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+        csrfToken: []
+      x-abac-policies:
+      - P2
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductInput'
+  /api/seller/products/{product_id}:
+    patch:
+      operationId: product_update_PATCH__api_seller_products_product_id
+      summary: product.update
+      description: See shared business rules in CONTRACTS.md.
+      tags:
+      - Roua
+      x-owner: Roua
+      x-action: product.update
+      x-service: marketplace
+      x-status: stub
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductResponse'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '501':
+          description: Foundation stub; Roua must implement. Authorization/CSRF errors
+            can occur first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+        csrfToken: []
+      x-abac-policies:
+      - P1
+      - P2
+      parameters:
+      - name: product_id
+        in: path
+        required: true
+        schema: &id001
+          type: string
+          format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProductPatch'
+  /api/seller/products/{product_id}/publish:
+    post:
+      operationId: product_publish_POST__api_seller_products_product_id_publish
+      summary: product.publish
+      description: See shared business rules in CONTRACTS.md.
+      tags:
+      - Roua
+      x-owner: Roua
+      x-action: product.publish
+      x-service: marketplace
+      x-status: stub
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductResponse'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '501':
+          description: Foundation stub; Roua must implement. Authorization/CSRF errors
+            can occur first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+        csrfToken: []
+      x-abac-policies:
+      - P1
+      - P2
+      parameters:
+      - name: product_id
+        in: path
+        required: true
+        schema: *id001
+  /api/checkout:
+    post:
+      operationId: checkout_create_POST__api_checkout
+      summary: checkout.create
+      description: 'New Paid or Failed order: 201. Same buyer/key and identical payload:
+        200 with replayed=true. Different payload under same key: 409. Gateway verification
+        failure: 502. Never trust client price/status. Duplicate product IDs are rejected.'
+      tags:
+      - Abd Rahman
+      x-owner: Abd Rahman
+      x-action: checkout.create
+      x-service: marketplace
+      x-status: stub
+      responses:
+        '201':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckoutResponse'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '501':
+          description: Foundation stub; Abd Rahman must implement. Authorization/CSRF
+            errors can occur first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckoutResponse'
+        '502':
+          $ref: '#/components/responses/Error'
+      security:
+      - cookieAuth: []
+        csrfToken: []
+      x-abac-policies:
+      - P3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckoutRequest'
+            example:
+              items:
+              - product_id: 11111111-1111-4111-8111-111111111111
+                quantity: 2
+              shipping_address: Building 5, Beirut, Lebanon
+              coupon_code: FIXED500
+              test_card_label: TEST-APPROVE
+              idempotency_key: buyer-checkout-key-0001
+  /api/coupons/preview:
+    post:
+      operationId: coupon_preview_POST__api_coupons_preview
+      summary: coupon.preview
+      description: See shared business rules in CONTRACTS.md.
+      tags:
+      - Mhamad
+      x-owner: Mhamad
+      x-action: coupon.preview
+      x-service: marketplace
+      x-status: stub
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CouponPreview'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '501':
+          description: Foundation stub; Mhamad must implement. Authorization/CSRF
+            errors can occur first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+        csrfToken: []
+      x-abac-policies:
+      - P3
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CouponPreviewRequest'
+  /api/buyer/orders:
+    get:
+      operationId: order_list_buyer_GET__api_buyer_orders
+      summary: order.list_buyer
+      description: See shared business rules in CONTRACTS.md.
+      tags:
+      - Nour
+      x-owner: Nour
+      x-action: order.list_buyer
+      x-service: marketplace
+      x-status: stub
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderList'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        '501':
+          description: Foundation stub; Nour must implement. Authorization/CSRF errors
+            can occur first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+  /api/buyer/orders/{order_id}:
+    get:
+      operationId: order_view_buyer_GET__api_buyer_orders_order_id
+      summary: order.view_buyer
+      description: See shared business rules in CONTRACTS.md.
+      tags:
+      - Nour
+      x-owner: Nour
+      x-action: order.view_buyer
+      x-service: marketplace
+      x-status: stub
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderResponse'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        '501':
+          description: Foundation stub; Nour must implement. Authorization/CSRF errors
+            can occur first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+      x-abac-policies:
+      - P1
+      parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema: *id001
+  /api/buyer/orders/{order_id}/deliver:
+    post:
+      operationId: order_deliver_POST__api_buyer_orders_order_id_deliver
+      summary: order.deliver
+      description: See shared business rules in CONTRACTS.md.
+      tags:
+      - Nour
+      x-owner: Nour
+      x-action: order.deliver
+      x-service: marketplace
+      x-status: stub
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderResponse'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '501':
+          description: Foundation stub; Nour must implement. Authorization/CSRF errors
+            can occur first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+        csrfToken: []
+      x-abac-policies:
+      - P1
+      - P4
+      parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema: *id001
+  /api/seller/orders:
+    get:
+      operationId: order_list_seller_GET__api_seller_orders
+      summary: order.list_seller
+      description: See shared business rules in CONTRACTS.md.
+      tags:
+      - Roua
+      x-owner: Roua
+      x-action: order.list_seller
+      x-service: marketplace
+      x-status: stub
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderList'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        '501':
+          description: Foundation stub; Roua must implement. Authorization/CSRF errors
+            can occur first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+  /api/seller/orders/{order_id}:
+    get:
+      operationId: order_view_seller_GET__api_seller_orders_order_id
+      summary: order.view_seller
+      description: See shared business rules in CONTRACTS.md.
+      tags:
+      - Roua
+      x-owner: Roua
+      x-action: order.view_seller
+      x-service: marketplace
+      x-status: stub
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderResponse'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        '501':
+          description: Foundation stub; Roua must implement. Authorization/CSRF errors
+            can occur first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+      x-abac-policies:
+      - P1
+      parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema: *id001
+  /api/seller/orders/{order_id}/ship:
+    post:
+      operationId: order_ship_POST__api_seller_orders_order_id_ship
+      summary: order.ship
+      description: See shared business rules in CONTRACTS.md.
+      tags:
+      - Roua
+      x-owner: Roua
+      x-action: order.ship
+      x-service: marketplace
+      x-status: stub
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OrderResponse'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '501':
+          description: Foundation stub; Roua must implement. Authorization/CSRF errors
+            can occur first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+        csrfToken: []
+      x-abac-policies:
+      - P1
+      - P4
+      parameters:
+      - name: order_id
+        in: path
+        required: true
+        schema: *id001
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ShipOrder'
+  /api/finance/coupons:
+    post:
+      operationId: coupon_create_POST__api_finance_coupons
+      summary: coupon.create
+      description: See shared business rules in CONTRACTS.md.
+      tags:
+      - Mhamad
+      x-owner: Mhamad
+      x-action: coupon.create
+      x-service: marketplace
+      x-status: stub
+      responses:
+        '201':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CouponResponse'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '501':
+          description: Foundation stub; Mhamad must implement. Authorization/CSRF
+            errors can occur first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+        csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CouponInput'
+  /api/finance/payments:
+    get:
+      operationId: payment_list_GET__api_finance_payments
+      summary: payment.list
+      description: See shared business rules in CONTRACTS.md.
+      tags:
+      - Mhamad
+      x-owner: Mhamad
+      x-action: payment.list
+      x-service: marketplace
+      x-status: stub
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaymentList'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        '501':
+          description: Foundation stub; Mhamad must implement. Authorization/CSRF
+            errors can occur first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+  /api/admin/bootstrap:
+    post:
+      operationId: admin_bootstrap_POST__api_admin_bootstrap
+      summary: admin.bootstrap
+      description: See shared business rules in CONTRACTS.md.
+      tags:
+      - Joud
+      x-owner: Joud
+      x-action: admin.bootstrap
+      x-service: marketplace
+      x-status: stub
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '501':
+          description: Foundation stub; Joud must implement. Authorization/CSRF errors
+            can occur first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+        csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AdminBootstrap'
+  /api/admin/sellers/{user_id}/verify:
+    post:
+      operationId: admin_verify_seller_POST__api_admin_sellers_user_id_verify
+      summary: admin.verify_seller
+      description: See shared business rules in CONTRACTS.md.
+      tags:
+      - Joud
+      x-owner: Joud
+      x-action: admin.verify_seller
+      x-service: marketplace
+      x-status: stub
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '501':
+          description: Foundation stub; Joud must implement. Authorization/CSRF errors
+            can occur first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+        csrfToken: []
+      parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema: *id001
+  /api/admin/accounts/{user_id}/suspend:
+    post:
+      operationId: admin_suspend_POST__api_admin_accounts_user_id_suspend
+      summary: admin.suspend
+      description: See shared business rules in CONTRACTS.md.
+      tags:
+      - Joud
+      x-owner: Joud
+      x-action: admin.suspend
+      x-service: marketplace
+      x-status: stub
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '501':
+          description: Foundation stub; Joud must implement. Authorization/CSRF errors
+            can occur first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+        csrfToken: []
+      parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema: *id001
+  /api/admin/accounts/{user_id}/reactivate:
+    post:
+      operationId: admin_reactivate_POST__api_admin_accounts_user_id_reactivate
+      summary: admin.reactivate
+      description: See shared business rules in CONTRACTS.md.
+      tags:
+      - Joud
+      x-owner: Joud
+      x-action: admin.reactivate
+      x-service: marketplace
+      x-status: stub
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '501':
+          description: Foundation stub; Joud must implement. Authorization/CSRF errors
+            can occur first.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+      security:
+      - cookieAuth: []
+        csrfToken: []
+      parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema: *id001
+  /:
+    get:
+      operationId: catalog_browse_GET__
+      summary: catalog.browse
+      description: See shared business rules in CONTRACTS.md.
+      tags:
+      - Roua
+      x-owner: Roua
+      x-action: catalog.browse
+      x-service: marketplace
+      x-status: implemented
+      responses:
+        '200':
+          description: Rendered HTML page
+          content:
+            text/html:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security: []
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+          minLength: 0
+          maxLength: 160
+        description: Case-insensitive literal substring of product name; only Published
+          products, at most 100.
+  /login:
+    get:
+      operationId: auth_login_GET__login
+      summary: auth.login
+      description: See shared business rules in CONTRACTS.md.
+      tags:
+      - Joud
+      x-owner: Joud
+      x-action: auth.login
+      x-service: marketplace
+      x-status: implemented
+      responses:
+        '200':
+          description: Rendered HTML page
+          content:
+            text/html:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security: []
+    post:
+      operationId: auth_login_POST__login
+      summary: auth.login
+      description: Form login with hidden CSRF token. Successful login redirects to
+        /api/auth/me. Invalid credentials re-render HTML with 401.
+      tags:
+      - Joud
+      x-owner: Joud
+      x-action: auth.login
+      x-service: marketplace
+      x-status: implemented
+      responses:
+        '302':
+          description: Signed-in user redirect
+          headers:
+            Location:
+              schema:
+                type: string
+              description: /api/auth/me
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          description: Invalid email or password
+          content:
+            text/html:
+              schema:
+                type: string
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                email:
+                  type: string
+                  minLength: 1
+                  maxLength: 254
+                  format: email
+                password:
+                  type: string
+                  minLength: 1
+                  maxLength: 128
+                csrf_token:
+                  type: string
+                  minLength: 1
+                  maxLength: 512
+              required:
+              - email
+              - password
+              - csrf_token
+  /api/products:
+    get:
+      operationId: catalog_browse_GET__api_products
+      summary: catalog.browse
+      description: See shared business rules in CONTRACTS.md.
+      tags:
+      - Roua
+      x-owner: Roua
+      x-action: catalog.browse
+      x-service: marketplace
+      x-status: implemented
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductList'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security: []
+      parameters:
+      - name: q
+        in: query
+        required: false
+        schema:
+          type: string
+          minLength: 0
+          maxLength: 160
+        description: Case-insensitive literal substring of product name; only Published
+          products, at most 100.
+  /api/products/{product_id}:
+    get:
+      operationId: product_view_GET__api_products_product_id
+      summary: product.view
+      description: See shared business rules in CONTRACTS.md.
+      tags:
+      - Roua
+      x-owner: Roua
+      x-action: product.view
+      x-service: marketplace
+      x-status: implemented
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductResponse'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security: []
+      x-abac-policies:
+      - P1
+      parameters:
+      - name: product_id
+        in: path
+        required: true
+        schema: *id001
+  /api/auth/csrf:
+    get:
+      operationId: auth_csrf_GET__api_auth_csrf
+      summary: auth.csrf
+      description: See shared business rules in CONTRACTS.md.
+      tags:
+      - Joud
+      x-owner: Joud
+      x-action: auth.csrf
+      x-service: marketplace
+      x-status: implemented
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Csrf'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security: []
+  /api/auth/login:
+    post:
+      operationId: auth_login_POST__api_auth_login
+      summary: auth.login
+      description: See shared business rules in CONTRACTS.md.
+      tags:
+      - Joud
+      x-owner: Joud
+      x-action: auth.login
+      x-service: marketplace
+      x-status: implemented
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+      security:
+      - csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Login'
+  /api/auth/logout:
+    post:
+      operationId: auth_logout_POST__api_auth_logout
+      summary: auth.logout
+      description: See shared business rules in CONTRACTS.md.
+      tags:
+      - Joud
+      x-owner: Joud
+      x-action: auth.logout
+      x-service: marketplace
+      x-status: implemented
+      responses:
+        '204':
+          description: Successful operation; no body
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+      security:
+      - cookieAuth: []
+        csrfToken: []
+  /api/auth/me:
+    get:
+      operationId: auth_me_GET__api_auth_me
+      summary: auth.me
+      description: See shared business rules in CONTRACTS.md.
+      tags:
+      - Joud
+      x-owner: Joud
+      x-action: auth.me
+      x-service: marketplace
+      x-status: implemented
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security:
+      - cookieAuth: []
+  /api/docs:
+    get:
+      operationId: docs_view_GET__api_docs
+      summary: docs.view
+      description: See shared business rules in CONTRACTS.md.
+      tags:
+      - Zakaria
+      x-owner: Zakaria
+      x-action: docs.view
+      x-service: marketplace
+      x-status: implemented
+      responses:
+        '200':
+          description: Rendered HTML page
+          content:
+            text/html:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security:
+      - cookieAuth: []
+  /api/openapi.yaml:
+    get:
+      operationId: docs_view_GET__api_openapi_yaml
+      summary: docs.view
+      description: See shared business rules in CONTRACTS.md.
+      tags:
+      - Zakaria
+      x-owner: Zakaria
+      x-action: docs.view
+      x-service: marketplace
+      x-status: implemented
+      responses:
+        '200':
+          description: Complete planned OpenAPI YAML document
+          content:
+            application/yaml:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security:
+      - cookieAuth: []
+  /assets/site.css:
+    get:
+      operationId: catalog_browse_GET__assets_site_css
+      summary: catalog.browse
+      description: See shared business rules in CONTRACTS.md.
+      tags:
+      - Zakaria
+      x-owner: Zakaria
+      x-action: catalog.browse
+      x-service: marketplace
+      x-status: implemented
+      responses:
+        '200':
+          description: Local catalog stylesheet
+          content:
+            text/css:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security: []
+  /healthz:
+    get:
+      operationId: system_health_GET__healthz
+      summary: system.health
+      description: Infrastructure-only readiness probe in each service, no business
+        data. Marketplace still uses the central guard.
+      tags:
+      - Zakaria
+      x-owner: Zakaria
+      x-action: system.health
+      x-service: both
+      x-status: implemented
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security: []
+  /api/charges:
+    post:
+      operationId: gateway_charge
+      summary: Charge a simulated card
+      description: 'Nour implements persisted idempotency. Approve TEST-APPROVE; decline
+        TEST-DECLINE. Same key/hash returns same charge. Changed request under same
+        key: 409. HMAC-SHA256 canonical response signing; see CONTRACTS.md. Gateway
+        is internal to Compose.'
+      tags:
+      - Nour
+      x-owner: Nour
+      x-service: gateway
+      x-status: stub
+      servers:
+      - url: http://gateway:5001
+      security:
+      - serviceBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ChargeRequest'
+            example:
+              test_card_label: TEST-APPROVE
+              amount_cents: 3500
+              currency: USD
+              idempotency_key: example-gateway-key-0001
+      responses:
+        '200':
+          description: Successful operation
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChargeResult'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '501':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+components:
+  securitySchemes:
+    cookieAuth:
+      type: apiKey
+      in: cookie
+      name: session
+      description: Signed session cookie. Roles and suspension are loaded from the
+        database.
+    csrfToken:
+      type: apiKey
+      in: header
+      name: X-CSRFToken
+      description: Get /api/auth/csrf with the same cookie jar. Fetch again after
+        login.
+    serviceBearer:
+      type: http
+      scheme: bearer
+      description: Server-only GATEWAY_API_TOKEN, never sent by browser.
+  schemas:
+    Error:
+      type: object
+      additionalProperties: false
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          properties:
+            code:
+              type: string
+              minLength: 1
+              maxLength: 80
+            message:
+              type: string
+              minLength: 1
+              maxLength: 500
+            request_id:
+              type: string
+              nullable: true
+            details: {}
+          required:
+          - code
+          - message
+          - request_id
+      required:
+      - error
+    Health:
+      type: object
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum:
+          - ok
+        service:
+          type: string
+          enum:
+          - marketplace
+          - gateway
+      required:
+      - status
+      - service
+    User:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        full_name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        email:
+          type: string
+          minLength: 1
+          maxLength: 254
+          format: email
+        roles:
+          type: array
+          items:
+            type: string
+            enum:
+            - Buyer
+            - Seller
+            - FinanceOfficer
+            - Admin
+          uniqueItems: true
+        seller_verified:
+          type: boolean
+        must_reset_credentials:
+          type: boolean
+      required:
+      - id
+      - full_name
+      - email
+      - roles
+      - seller_verified
+      - must_reset_credentials
+    UserResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        user:
+          $ref: '#/components/schemas/User'
+      required:
+      - user
+    Csrf:
+      type: object
+      additionalProperties: false
+      properties:
+        csrf_token:
+          type: string
+          minLength: 1
+          maxLength: 512
+      required:
+      - csrf_token
+    Login:
+      type: object
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+          minLength: 1
+          maxLength: 254
+          format: email
+        password:
+          type: string
+          minLength: 1
+          maxLength: 128
+      required:
+      - email
+      - password
+    Registration:
+      type: object
+      additionalProperties: false
+      properties:
+        full_name:
+          type: string
+          minLength: 1
+          maxLength: 120
+        email:
+          type: string
+          minLength: 1
+          maxLength: 254
+          format: email
+        phone:
+          type: string
+          minLength: 1
+          maxLength: 32
+        password:
+          type: string
+          minLength: 12
+          maxLength: 128
+      required:
+      - full_name
+      - email
+      - phone
+      - password
+    PasswordChange:
+      type: object
+      additionalProperties: false
+      properties:
+        current_password:
+          type: string
+          minLength: 1
+          maxLength: 128
+        new_password:
+          type: string
+          minLength: 12
+          maxLength: 128
+      required:
+      - current_password
+      - new_password
+    AdminBootstrap:
+      type: object
+      additionalProperties: false
+      properties:
+        current_password:
+          type: string
+          minLength: 1
+          maxLength: 128
+        new_email:
+          type: string
+          minLength: 1
+          maxLength: 254
+          format: email
+        new_password:
+          type: string
+          minLength: 12
+          maxLength: 128
+      required:
+      - current_password
+      - new_email
+      - new_password
+    SellerApplication:
+      type: object
+      additionalProperties: false
+      properties:
+        store_name:
+          type: string
+          minLength: 1
+          maxLength: 120
+      required:
+      - store_name
+    ProductInput:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        description:
+          type: string
+          minLength: 0
+          maxLength: 5000
+        price_cents:
+          type: integer
+          minimum: 0
+          maximum: 9000000000000
+        stock:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+      required:
+      - name
+      - description
+      - price_cents
+      - stock
+    ProductPatch:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        description:
+          type: string
+          minLength: 0
+          maxLength: 5000
+        price_cents:
+          type: integer
+          minimum: 0
+          maximum: 9000000000000
+        stock:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+      minProperties: 1
+    Product:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        seller_id: *id001
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        description:
+          type: string
+          minLength: 0
+          maxLength: 5000
+        price_cents:
+          type: integer
+          minimum: 0
+          maximum: 9000000000000
+        stock:
+          type: integer
+          minimum: 0
+          maximum: 1000000
+        status:
+          type: string
+          enum:
+          - Draft
+          - Published
+        currency:
+          type: string
+          enum:
+          - USD
+      required:
+      - id
+      - seller_id
+      - name
+      - description
+      - price_cents
+      - stock
+      - status
+      - currency
+    ProductResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        product:
+          $ref: '#/components/schemas/Product'
+      required:
+      - product
+    ProductList:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Product'
+          maxItems: 100
+      required:
+      - items
+    CheckoutItem:
+      type: object
+      additionalProperties: false
+      properties:
+        product_id: *id001
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 1000000
+      required:
+      - product_id
+      - quantity
+    CouponInput:
+      type: object
+      additionalProperties: false
+      properties:
+        code:
+          type: string
+          minLength: 1
+          maxLength: 40
+          pattern: ^[A-Z0-9_-]+$
+        type:
+          type: string
+          enum:
+          - percentage
+          - fixed
+        value:
+          type: integer
+          minimum: 1
+          maximum: 9000000000000
+        valid_from: &id002
+          type: string
+          format: date-time
+        valid_until: *id002
+        max_uses:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+      required:
+      - code
+      - type
+      - value
+      - valid_from
+      - valid_until
+      - max_uses
+    Coupon:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        code:
+          type: string
+          minLength: 1
+          maxLength: 40
+        type:
+          type: string
+          enum:
+          - percentage
+          - fixed
+        value:
+          type: integer
+          minimum: 1
+          maximum: 9000000000000
+        valid_from: *id002
+        valid_until: *id002
+        max_uses:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+        uses_count:
+          type: integer
+          minimum: 0
+          maximum: 2147483647
+      required:
+      - id
+      - code
+      - type
+      - value
+      - valid_from
+      - valid_until
+      - max_uses
+      - uses_count
+    CouponResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        coupon:
+          $ref: '#/components/schemas/Coupon'
+      required:
+      - coupon
+    CouponPreviewRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CheckoutItem'
+          minItems: 1
+          maxItems: 100
+        coupon_code:
+          type: string
+          minLength: 1
+          maxLength: 40
+      required:
+      - items
+      - coupon_code
+    CouponPreview:
+      type: object
+      additionalProperties: false
+      properties:
+        subtotal_cents:
+          type: integer
+          minimum: 0
+          maximum: 9000000000000
+        discount_cents:
+          type: integer
+          minimum: 0
+          maximum: 9000000000000
+        total_cents:
+          type: integer
+          minimum: 0
+          maximum: 9000000000000
+        currency:
+          type: string
+          enum:
+          - USD
+      required:
+      - subtotal_cents
+      - discount_cents
+      - total_cents
+      - currency
+    ShipOrder:
+      type: object
+      additionalProperties: false
+      properties:
+        tracking_number:
+          type: string
+          minLength: 1
+          maxLength: 120
+      required:
+      - tracking_number
+    OrderItem:
+      type: object
+      additionalProperties: false
+      properties:
+        product_id: *id001
+        name:
+          type: string
+          minLength: 1
+          maxLength: 160
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 1000000
+        unit_price_cents:
+          type: integer
+          minimum: 0
+          maximum: 9000000000000
+      required:
+      - product_id
+      - name
+      - quantity
+      - unit_price_cents
+    Payment:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        order_id: *id001
+        charge_id: *id001
+        status:
+          type: string
+          enum:
+          - Approved
+          - Declined
+        amount_cents:
+          type: integer
+          minimum: 0
+          maximum: 9000000000000
+        currency:
+          type: string
+          enum:
+          - USD
+        created_at: *id002
+      required:
+      - id
+      - order_id
+      - charge_id
+      - status
+      - amount_cents
+      - currency
+      - created_at
+    PaymentList:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Payment'
+          maxItems: 100
+      required:
+      - items
+    ChargeRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        test_card_label:
+          type: string
+          enum:
+          - TEST-APPROVE
+          - TEST-DECLINE
+        amount_cents:
+          type: integer
+          minimum: 0
+          maximum: 9000000000000
+        currency:
+          type: string
+          enum:
+          - USD
+        idempotency_key:
+          type: string
+          minLength: 16
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_-]+$
+      required:
+      - test_card_label
+      - amount_cents
+      - currency
+      - idempotency_key
+    SignedPayment:
+      type: object
+      additionalProperties: false
+      properties:
+        protocol_version:
+          type: integer
+          enum:
+          - 1
+        charge_id: *id001
+        status:
+          type: string
+          enum:
+          - Approved
+          - Declined
+        amount_cents:
+          type: integer
+          minimum: 0
+          maximum: 9000000000000
+        currency:
+          type: string
+          enum:
+          - USD
+        idempotency_key:
+          type: string
+          minLength: 16
+          maxLength: 128
+        request_hash:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+      required:
+      - protocol_version
+      - charge_id
+      - status
+      - amount_cents
+      - currency
+      - idempotency_key
+      - request_hash
+    ChargeResult:
+      type: object
+      additionalProperties: false
+      properties:
+        payment:
+          $ref: '#/components/schemas/SignedPayment'
+        signature:
+          type: string
+          pattern: ^[0-9a-f]{64}$
+      required:
+      - payment
+      - signature
+    CheckoutRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/CheckoutItem'
+          minItems: 1
+          maxItems: 100
+        shipping_address:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        coupon_code:
+          type: string
+          minLength: 1
+          maxLength: 40
+        test_card_label:
+          type: string
+          enum:
+          - TEST-APPROVE
+          - TEST-DECLINE
+        idempotency_key:
+          type: string
+          minLength: 16
+          maxLength: 128
+          pattern: ^[A-Za-z0-9_-]+$
+      required:
+      - items
+      - shipping_address
+      - test_card_label
+      - idempotency_key
+    Order:
+      type: object
+      additionalProperties: false
+      properties:
+        id: *id001
+        buyer_id: *id001
+        seller_id: *id001
+        status:
+          type: string
+          enum:
+          - Paid
+          - Failed
+          - Shipped
+          - Delivered
+        shipping_address:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        subtotal_cents:
+          type: integer
+          minimum: 0
+          maximum: 9000000000000
+        discount_cents:
+          type: integer
+          minimum: 0
+          maximum: 9000000000000
+        total_cents:
+          type: integer
+          minimum: 0
+          maximum: 9000000000000
+        currency:
+          type: string
+          enum:
+          - USD
+        coupon_id:
+          type: string
+          format: uuid
+          nullable: true
+        tracking_number:
+          type: string
+          nullable: true
+        created_at: *id002
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/OrderItem'
+          minItems: 1
+          maxItems: 100
+      required:
+      - id
+      - buyer_id
+      - seller_id
+      - status
+      - shipping_address
+      - subtotal_cents
+      - discount_cents
+      - total_cents
+      - currency
+      - coupon_id
+      - tracking_number
+      - created_at
+      - items
+    OrderResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        order:
+          $ref: '#/components/schemas/Order'
+      required:
+      - order
+    OrderList:
+      type: object
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Order'
+          maxItems: 100
+      required:
+      - items
+    CheckoutResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        order:
+          $ref: '#/components/schemas/Order'
+        replayed:
+          type: boolean
+      required:
+      - order
+      - replayed
+  responses:
+    Error:
+      description: Standard safe error envelope; see CONTRACTS.md for codes.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

@@ -1,0 +1,35 @@
+version: 1
+# Any role may grant RBAC. X for another role is not a veto.
+# Policy denials DO override policy permits. Empty/missing grants deny.
+actions:
+  catalog.browse: {roles: [Visitor, Buyer, Seller, FinanceOfficer, Admin], policies: []}
+  product.view: {roles: [Visitor, Buyer, Seller, FinanceOfficer, Admin], policies: [P1]}
+  auth.csrf: {roles: [Visitor, Buyer, Seller, FinanceOfficer, Admin], policies: []}
+  auth.register: {roles: [Visitor], policies: []}
+  auth.login: {roles: [Visitor], policies: []}
+  auth.logout: {roles: [Buyer, Seller, FinanceOfficer, Admin], policies: []}
+  auth.me: {roles: [Buyer, Seller, FinanceOfficer, Admin], policies: []}
+  auth.password: {roles: [Buyer, Seller, FinanceOfficer, Admin], policies: []}
+  seller.apply: {roles: [Buyer], policies: []}
+  product.list_own: {roles: [Seller], policies: []}
+  product.create: {roles: [Seller], policies: [P2]}
+  product.update: {roles: [Seller], policies: [P1, P2]}
+  product.publish: {roles: [Seller], policies: [P1, P2]}
+  checkout.create: {roles: [Buyer], policies: [P3]}
+  checkout.page: {roles: [Buyer], policies: []}
+  coupon.preview: {roles: [Buyer], policies: [P3]}
+  order.list_buyer: {roles: [Buyer], policies: []}
+  order.view_buyer: {roles: [Buyer], policies: [P1]}
+  order.deliver: {roles: [Buyer], policies: [P1, P4]}
+  order.list_seller: {roles: [Seller], policies: []}
+  order.view_seller: {roles: [Seller], policies: [P1]}
+  order.ship: {roles: [Seller], policies: [P1, P4]}
+  coupon.create: {roles: [FinanceOfficer], policies: []}
+  payment.list: {roles: [FinanceOfficer], policies: []}
+  admin.bootstrap: {roles: [Admin], policies: []}
+  admin.verify_seller: {roles: [Admin], policies: []}
+  admin.suspend: {roles: [Admin], policies: []}
+  admin.reactivate: {roles: [Admin], policies: []}
+  docs.view: {roles: [Buyer, Seller, FinanceOfficer, Admin], policies: []}
+  # Infrastructure probe; no account, product or payment data is exposed.
+  system.health: {roles: [Visitor, Buyer, Seller, FinanceOfficer, Admin], policies: []}
