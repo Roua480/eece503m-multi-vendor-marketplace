@@ -6,8 +6,10 @@ from functools import wraps
 import yaml
 from flask import current_app, g, request
 from flask_login import current_user
+from werkzeug.exceptions import HTTPException
 
 from marketplace.audit import emit
+from marketplace.services.errors import ValidationError
 from shared.http import error
 
 ROLES = {"Visitor", "Buyer", "Seller", "FinanceOfficer", "Admin"}
@@ -18,6 +20,9 @@ class Decision:
     allowed: bool
     policy: str
     reason: str
+
+    def __bool__(self):
+        return self.allowed
 
 
 def ownership(user, action, context):
@@ -181,8 +186,14 @@ def install_policy(app):
                 context = loader(**request.view_args) if loader else {}
                 g.policy_context = context
                 decision = engine.evaluate(user, action, context)
+            except HTTPException:
+                log_decision(user, action, Decision(False, "input", "invalid_request"))
+                raise  # Preserve safe 400/413/415 handlers; never run the feature.
+            except ValidationError as exc:
+                log_decision(user, action, Decision(False, "input", "invalid_context"))
+                return error("validation_error", str(exc), 422)
             except Exception:
-                # Includes malformed input and database/load failures. No feature runs.
+                # Unexpected database/load/policy failures deny. No feature runs.
                 decision = Decision(False, "context", "context_unavailable")
         log_decision(user, action, decision, context)
         if not decision.allowed:

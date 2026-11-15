@@ -179,6 +179,17 @@ Roua and Mhamad implement operations inside that transaction; Nour controls only
 the gateway's own transaction. Use PostgreSQL concurrency tests as acceptance evidence;
 SQLite tests cannot establish row-lock safety.
 
+Authentication and policy-context SELECTs already autobegin a transaction on the
+request's Flask-SQLAlchemy session. The checkout coordinator adopts that existing
+transaction and explicitly commits on success or rolls back on failure. Do not
+blindly enter `with db.session.begin()` after those queries: it raises because a
+transaction is already active. Obtain the actual request Session with `db.session()`
+and pass it unchanged to helpers. Do not commit preliminary reads just to make a
+nested begin succeed. PostgreSQL uses READ COMMITTED; reload current actor attributes
+and lock/reload products/coupon/order with `populate_existing=True` or an explicit
+refresh, because a SELECT alone can otherwise reuse a stale ORM identity-map object.
+Then repeat authorization/state/stock checks using those refreshed objects.
+
 1. Validate the exact request shape. Aggregate duplicate product IDs before stock
    checks or reject them consistently; version 1 REJECTS duplicates. Quantities are
    strict integers 1–1,000,000 and within stock. Require at least one and at most 100 items.

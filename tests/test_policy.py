@@ -144,6 +144,8 @@ def test_unknown_action_and_empty_grant_deny(config):
     engine = PolicyEngine(config)
     assert not engine.evaluate(actor(), "missing").allowed
     assert not engine.evaluate(actor(), "nobody.action").allowed
+    assert not bool(engine.evaluate(actor(), "missing"))
+    assert bool(engine.evaluate(actor(), "catalog.browse"))
 
 
 def test_configuration_changes_grants_and_policy_assignments(config):

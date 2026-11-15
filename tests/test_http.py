@@ -182,6 +182,44 @@ def test_stub_is_honest_and_privileged_stub_still_denied(app, client):
     assert response.status_code == 501 and response.json["error"]["code"] == "not_implemented"
 
 
+@pytest.mark.parametrize(
+    "body,content_type,status",
+    [
+        ("{", "application/json", 400),
+        ("{}", "text/plain", 415),
+        ('{"items":[],"padding":"' + "x" * 70000 + '"}', "application/json", 413),
+        ('{"items":[]}', "application/json", 422),
+        ('{"items":[{"product_id":[],"quantity":1}]}', "application/json", 422),
+    ],
+)
+def test_checkout_context_preserves_documented_input_errors(client, body, content_type, status):
+    login(client)
+    response = client.post(
+        "/api/checkout", data=body, content_type=content_type, headers=csrf(client)
+    )
+    assert response.status_code == status
+    assert "error" in response.json
+
+
+def test_checkout_context_rejects_boolean_quantities_and_duplicates(client):
+    login(client)
+    product_id = client.get("/api/products").json["items"][0]["id"]
+    headers = csrf(client)
+    assert (
+        client.post(
+            "/api/checkout",
+            json={"items": [{"product_id": product_id, "quantity": True}]},
+            headers=headers,
+        ).status_code
+        == 422
+    )
+    item = {"product_id": product_id, "quantity": 1}
+    assert (
+        client.post("/api/checkout", json={"items": [item, item]}, headers=headers).status_code
+        == 422
+    )
+
+
 def test_unauthenticated_docs_denied_and_authenticated_spec_available(client):
     assert client.get("/api/openapi.yaml").status_code == 401
     login(client)

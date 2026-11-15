@@ -1,12 +1,14 @@
 """Working catalog + protected feature stubs. See docs/STATUS.md before claiming completion."""
 
 from pathlib import Path
+from uuid import UUID
 
 from flask import jsonify, render_template, request, send_file
 from sqlalchemy import select, text
 
 from marketplace.models import Order, Product, User, db
 from marketplace.policy import protected
+from marketplace.services.errors import ValidationError
 from shared.http import error
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -21,15 +23,30 @@ def order_context(order_id):
 
 
 def checkout_context():
-    data = request.get_json(silent=True)
+    data = request.get_json()
     if not isinstance(data, dict) or not isinstance(data.get("items"), list):
-        return {"products": []}
-    ids = [item.get("product_id") for item in data["items"] if isinstance(item, dict)]
-    if not ids or len(ids) != len(data["items"]) or any(not isinstance(x, str) for x in ids):
-        return {"products": []}
+        raise ValidationError("Provide an items array.")
+    if not 1 <= len(data["items"]) <= 100:
+        raise ValidationError("Provide between 1 and 100 items.")
+    ids = []
+    for item in data["items"]:
+        if not isinstance(item, dict) or set(item) != {"product_id", "quantity"}:
+            raise ValidationError("Each item must contain product_id and quantity only.")
+        product_id = item["product_id"]
+        try:
+            valid_id = isinstance(product_id, str) and str(UUID(product_id)) == product_id
+        except ValueError:
+            valid_id = False
+        if not valid_id:
+            raise ValidationError("Product IDs must be lowercase UUID strings.")
+        if type(item["quantity"]) is not int or not 1 <= item["quantity"] <= 1_000_000:
+            raise ValidationError("Quantities must be positive integers within the limit.")
+        ids.append(product_id)
+    if len(set(ids)) != len(ids):
+        raise ValidationError("Duplicate product IDs are not allowed.")
     products = list(db.session.scalars(select(Product).where(Product.id.in_(ids))))
-    if len(products) != len(set(ids)):
-        return {"products": []}
+    if len(products) != len(ids):
+        raise ValidationError("One or more products are unavailable.")
     return {"products": products}
 
 

@@ -42,6 +42,8 @@ No gateway or database ports are published to the host.
 | [REVIEW_CHECKLIST.md](docs/REVIEW_CHECKLIST.md) | Fast self-review + separate AI review workflow |
 | [ACCEPTANCE.md](docs/ACCEPTANCE.md) | Foundation checks and remaining feature acceptance tests |
 | [SECURITY.md](docs/SECURITY.md) | Threat model and traceability register to complete as features land |
+| [CONTRIBUTIONS.md](docs/CONTRIBUTIONS.md) | Actual member contributions, separate from planned ownership |
+| [VALIDATION.md](docs/VALIDATION.md) | Bootstrap test/review evidence and limitations |
 | [AGENTS.md](AGENTS.md) | Shared instructions for every Codex/Claude coding session |
 
 Original sources remain in the repository: `Project_2026.pdf`,
