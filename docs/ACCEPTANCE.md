@@ -1,0 +1,32 @@
+# Acceptance backlog
+
+`Foundation` checks run now. `Feature` checks are required before final submission
+and are deliberately not represented by skipped or fake passing tests.
+
+| ID | Stage | Check | Owner |
+| --- | --- | --- | --- |
+| A01 | Foundation | Clean startup, separate DBs, migrations and repeatable seed | Zakaria |
+| A02 | Foundation | All actual routes have policy metadata and OpenAPI entries | Zakaria |
+| A03 | Foundation | P1–P4 allow/deny, RBAC short-circuit, dual role, fail closed, configurable assignments | Zakaria |
+| A04 | Foundation | Login, bad credentials, CSRF, session-version revocation, suspension | Joud/Zakaria |
+| A05 | Foundation | Draft hidden from public, owner can see, published search works | Roua/Zakaria |
+| A06 | Foundation | Signature tampering, wrong amount/currency/key/hash/status rejected | Nour/Zakaria |
+| A07 | Feature | Register only Buyer, seller application keeps Buyer, staff separation | Joud |
+| A08 | Feature | Admin must replace BOTH defaults; suspension kills existing sessions immediately | Joud |
+| A09 | Feature | Seller draft/edit/publish and own-order access; cross-owner calls denied | Roua |
+| A10 | Feature | Server totals, strict quantities, single seller, unknown fields rejected | Abd Rahman |
+| A11 | Feature | Approval Paid; decline Failed with unchanged stock/coupon; invalid signature never Paid | Abd Rahman/Nour |
+| A12 | Feature | Percentage half-up rounding, fixed cap, UTC boundaries, expiry, global cap, once per buyer | Mhamad |
+| A13 | Feature | Same checkout retry yields same order/charge; different payload same key gives 409 | Abd Rahman/Nour |
+| A14 | Feature | Concurrent PostgreSQL last-unit checkouts: at most one Paid, stock never negative | Roua/Abd Rahman |
+| A15 | Feature | Concurrent PostgreSQL last coupon use and same-buyer use: no over-redemption | Mhamad/Abd Rahman |
+| A16 | Feature | Concurrent gateway identical key creates one charge; altered payload gives 409 | Nour |
+| A17 | Feature | Paid→Shipped→Delivered only; wrong owner, skipped/repeated actions denied | Roua/Nour |
+| A18 | Feature | Buyer/Seller web flows work; Admin/Finance API-only demo works | All |
+| A19 | Feature | Login/preview/checkout rate limits and audit events demonstrated | All |
+| A20 | Feature | Every threat mapped to implementation + real test/demo evidence | All |
+| A21 | Feature | All planned routes implemented; no remaining 501/stub statuses | All |
+
+For concurrency tests use independent PostgreSQL connections and a synchronization
+barrier, then assert committed rows/counters and gateway charge counts. A serial test
+or SQLite test is not concurrency evidence. Use fixed clocks for coupon boundary tests.

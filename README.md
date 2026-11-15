@@ -1,1 +1,200 @@
-# eece503m-multi-vendor-marketplace
+# EECE 503M Multi-vendor Marketplace
+
+Shared starter pack for Joud, Zakaria, Roua, Abd Rahman, Mhamad and Nour.
+This is a runnable foundation with full planned contracts, not the completed project.
+**Start with [implementation status](docs/STATUS.md) and [shared contracts](docs/CONTRACTS.md).**
+
+## Start in one command
+
+Install Git, Python 3.12+ and Docker Desktop with Linux containers/Compose. Start
+Docker Desktop, clone this repository, open a terminal in its root, then run:
+
+```sh
+python scripts/dev.py
+```
+
+This generates local `.env` secrets if missing, builds both Flask services, starts
+their separate PostgreSQL databases, applies both migration histories, adds demo
+fixtures, and waits for readiness. It does not overwrite an existing `.env`.
+Open **http://localhost:5000**. First image downloads can take several minutes.
+
+```sh
+python scripts/smoke.py
+docker compose ps
+docker compose logs -f
+docker compose down
+```
+
+`down` stops the stack and retains database volumes. Do not delete `.env` while
+keeping existing volumes: their stored database passwords must continue to match.
+Use a separate throwaway Compose project/database for destructive experiments.
+No gateway or database ports are published to the host.
+
+## Read these before coding
+
+| File | Purpose |
+| --- | --- |
+| [CONTRACTS.md](docs/CONTRACTS.md) | Architecture, data/transaction rules, internal Python interfaces |
+| [openapi.yaml](docs/openapi.yaml) | Every planned endpoint, request, response, permission/action, owner and status |
+| [authorization.yaml](config/authorization.yaml) | Runtime role grants and P1–P4 assignments |
+| [OWNERSHIP.md](docs/OWNERSHIP.md) | Member assignments, coordinators, branches and suggested milestones |
+| [STATUS.md](docs/STATUS.md) | What works now and what each owner must implement |
+| [REVIEW_CHECKLIST.md](docs/REVIEW_CHECKLIST.md) | Fast self-review + separate AI review workflow |
+| [ACCEPTANCE.md](docs/ACCEPTANCE.md) | Foundation checks and remaining feature acceptance tests |
+| [SECURITY.md](docs/SECURITY.md) | Threat model and traceability register to complete as features land |
+| [CONTRIBUTIONS.md](docs/CONTRIBUTIONS.md) | Actual member contributions, separate from planned ownership |
+| [VALIDATION.md](docs/VALIDATION.md) | Bootstrap test/review evidence and limitations |
+| [AGENTS.md](AGENTS.md) | Shared instructions for every Codex/Claude coding session |
+
+Original sources remain in the repository: `Project_2026.pdf`,
+`EECE503M_Marketplace_Team_Plan_Updated.docx`, `Pre-Implementation_Agreements.docx`.
+The PDF governs requirements; contract files specify shared implementation choices.
+
+## Team ownership
+
+| Member | Owner | Main area |
+| --- | --- | --- |
+| 1 | Joud | Accounts, Admin, Buyer checkout UI |
+| 2 | Zakaria | Authorization, audit, starter/CI/startup coordination |
+| 3 | Roua | Catalog, Seller pages, shipping, inventory |
+| 4 | Abd Rahman | Checkout and marketplace transaction/migration coordination |
+| 5 | Mhamad | Finance, coupons and redemption |
+| 6 | Nour | Gateway, payment integration, Buyer orders/delivery |
+
+## Demo accounts and coupons
+
+**Local coursework fixtures only.** All five initial accounts use
+`DemoOnly-503M!2026`. Passwords are hashed in the database.
+
+| Email | Roles / state |
+| --- | --- |
+| `buyer@demo.local` | Buyer |
+| `seller@demo.local` | Buyer + verified Seller; Cedar Store |
+| `unverified@demo.local` | Buyer + unverified Seller; Draft Store |
+| `finance@demo.local` | Finance Officer |
+| `admin@demo.local` | Admin; must replace default email AND password before operations |
+
+Admin bootstrap is a labelled stub until Joud implements it; restrictions already
+apply. Use Buyer or Finance to read authenticated API docs in the starter.
+
+| Coupon | Meaning |
+| --- | --- |
+| `WELCOME10` | 10% discount; 100 global uses |
+| `FIXED500` | $5 fixed discount; 100 global uses |
+| `EXPIRED10` | Expired 10% coupon |
+| `LASTUSE` | $1 fixed discount; one global use |
+
+Valid coupons start one day before first seed and expire 365 days after it. Every
+buyer may use each coupon once. Coupon logic is assigned to Mhamad and not yet
+implemented. The seed is repeatable: it inserts missing fixtures without resetting
+passwords, stock, coupon counters or existing validity dates.
+
+To add missing fixtures again:
+
+```sh
+docker compose exec marketplace flask --app marketplace seed
+```
+
+Test-card labels for the planned gateway are exactly `TEST-APPROVE` and `TEST-DECLINE`.
+The charge endpoint currently returns 501 after service authentication.
+
+## API usage
+
+Visit `/login` to sign in with a demo account, then `/api/docs` for a link to the
+full OpenAPI file. Import `docs/openapi.yaml` into Swagger Editor/UI or Postman.
+The starter serves a simple docs page; an embedded Swagger UI is not included.
+Endpoint specification does not imply implementation: inspect `x-status`.
+
+For JSON login, retain cookies, get `/api/auth/csrf`, then send its token in
+`X-CSRFToken` with `POST /api/auth/login`. After login fetch a fresh token before
+mutating requests. A PowerShell example:
+
+```powershell
+$base = 'http://localhost:5000'
+$csrf = Invoke-RestMethod "$base/api/auth/csrf" -SessionVariable demoSession
+$body = @{ email = 'buyer@demo.local'; password = 'DemoOnly-503M!2026' } | ConvertTo-Json
+Invoke-RestMethod "$base/api/auth/login" -Method Post -WebSession $demoSession -ContentType 'application/json' -Headers @{ 'X-CSRFToken' = $csrf.csrf_token } -Body $body
+$csrf = Invoke-RestMethod "$base/api/auth/csrf" -WebSession $demoSession
+Invoke-RestMethod "$base/api/auth/me" -WebSession $demoSession
+```
+
+Use that same session and fresh token for later mutations. The internal gateway
+uses a distinct server-only bearer token; never copy it into browser code.
+
+## Local development and tests
+
+The applications run in containers; local Python tools provide fast editing checks.
+
+```sh
+python -m venv .venv
+```
+
+Activate `.venv` using `.venv\Scripts\Activate.ps1` on PowerShell or
+`source .venv/bin/activate` on Linux/macOS. If activation is restricted, use the venv's
+Python executable directly rather than changing machine-wide execution policy.
+
+```sh
+python -m pip install -r requirements-dev.txt
+python -m pip check
+python -m ruff check .
+python -m ruff format --check .
+python -m pytest -m "not postgres"
+```
+
+Fast tests use SQLite only for isolated policy/HTTP/constraint tests. They do not
+prove PostgreSQL concurrency behavior. GitHub CI also migrates two real PostgreSQL
+databases, checks for schema drift, exercises PostgreSQL constraints/login, and
+tests migration downgrade/upgrade. Set `TEST_DATABASE_URL` and
+`TEST_GATEWAY_DATABASE_URL` to **dedicated test databases**, migrate them, then run
+`python -m pytest -m postgres` to run those checks locally. Do not point tests at
+shared/demo databases.
+
+Runtime dependencies are pinned in `requirements.txt`; test tools are pinned in
+`requirements-dev.txt`. `.in` files describe direct dependency intent. Update pins
+deliberately and run the full CI suite on Python 3.12 before merging.
+
+## Migrations
+
+Do not use `create_all()` at runtime. Marketplace and gateway have separate Alembic
+histories and explicit database URLs. Startup applies migrations automatically.
+With the development stack running, generate a revision directly into your checkout:
+
+```sh
+python scripts/migrate.py marketplace "Describe marketplace change"
+python scripts/migrate.py gateway "Describe gateway change"
+```
+
+This helper bind-mounts your source into a one-off container so it reads your edited
+models and saves the revision on your machine. Normal application containers use
+built images; run `python scripts/dev.py` again after source changes to rebuild.
+Review generated SQL and coordinate marketplace heads with Abd Rahman, gateway heads
+with Nour. Never rewrite an already merged revision.
+
+## Branches and self-merging
+
+```sh
+git switch main
+git pull --ff-only
+git switch -c your-name/feature
+```
+
+Commit and push small changes, open a PR, review the actual diff yourself and in a
+separate Codex/Claude chat, fix findings, then self-merge when `quality`, `postgres`,
+and `compose-smoke` pass. **No teammate approval is required.** Use the PR template
+to record review/test evidence honestly. Contract changes update all affected callers
+in the same PR or preserve compatibility, and affected owners must be notified.
+
+An owner/admin can enforce PRs + required checks with zero required reviews. Write
+access cannot enable repository protection; see REVIEW_CHECKLIST.md. Do not change
+repository visibility or billing to enable it. Workflow files alone cannot enforce
+branch rules.
+
+## First integration target and delivery
+
+First: seeded Buyer → Published product → approved no-coupon checkout → one Paid
+order and a stock decrease. Then add decline, coupon, retries, concurrency,
+shipping/delivery, and complete Buyer/Seller pages. Keep UI scope small.
+
+Final submission: **December 1, 2026, 11:59 PM**. Deliver both services, Buyer/Seller
+frontend, all-endpoint OpenAPI, security document with threat-to-code/test traceability,
+and member contributions. Everyone must understand the whole system for the interview.

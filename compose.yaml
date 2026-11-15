@@ -1,0 +1,66 @@
+name: eece503m-marketplace
+services:
+  marketplace-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: marketplace
+      POSTGRES_USER: marketplace
+      POSTGRES_PASSWORD: ${MARKETPLACE_DB_PASSWORD:?Run python scripts/dev.py first}
+    volumes: [marketplace-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U marketplace -d marketplace"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  gateway-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: gateway
+      POSTGRES_USER: gateway
+      POSTGRES_PASSWORD: ${GATEWAY_DB_PASSWORD:?Run python scripts/dev.py first}
+    volumes: [gateway-data:/var/lib/postgresql/data]
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U gateway -d gateway"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+  gateway:
+    build: .
+    command: [python, scripts/start.py, gateway]
+    environment:
+      GATEWAY_DATABASE_URL: postgresql+psycopg://gateway:${GATEWAY_DB_PASSWORD}@gateway-db:5432/gateway
+      GATEWAY_API_TOKEN: ${GATEWAY_API_TOKEN:?Run python scripts/dev.py first}
+      PAYMENT_SIGNING_KEY: ${PAYMENT_SIGNING_KEY:?Run python scripts/dev.py first}
+    depends_on:
+      gateway-db: {condition: service_healthy}
+    # No host port: only the marketplace reaches this internal service.
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:5001/healthz')"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 15s
+  marketplace:
+    build: .
+    command: [python, scripts/start.py, marketplace]
+    ports: ["127.0.0.1:5000:5000"]
+    environment:
+      DATABASE_URL: postgresql+psycopg://marketplace:${MARKETPLACE_DB_PASSWORD}@marketplace-db:5432/marketplace
+      SECRET_KEY: ${SECRET_KEY:?Run python scripts/dev.py first}
+      GATEWAY_API_TOKEN: ${GATEWAY_API_TOKEN:?Run python scripts/dev.py first}
+      PAYMENT_SIGNING_KEY: ${PAYMENT_SIGNING_KEY:?Run python scripts/dev.py first}
+      GATEWAY_URL: http://gateway:5001
+      ALLOW_DEMO_SEED: "true"
+      COOKIE_SECURE: "false"
+    depends_on:
+      marketplace-db: {condition: service_healthy}
+      gateway: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://localhost:5000/healthz')"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+      start_period: 20s
+volumes:
+  marketplace-data:
+  gateway-data:

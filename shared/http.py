@@ -1,0 +1,42 @@
+"""Consistent JSON responses without leaking internal exceptions."""
+
+import uuid
+
+from flask import g, jsonify
+
+
+def error(code, message, status, details=None):
+    body = {"code": code, "message": message, "request_id": getattr(g, "request_id", None)}
+    if details is not None:
+        body["details"] = details
+    return jsonify(error=body), status
+
+
+def install_http(app):
+    @app.before_request
+    def request_id():
+        # Generate locally: arbitrary client input must not enter audit fields.
+        g.request_id = str(uuid.uuid4())
+
+    @app.after_request
+    def security_headers(response):
+        response.headers["X-Request-ID"] = g.request_id
+        response.headers["X-Content-Type-Options"] = "nosniff"
+        response.headers["X-Frame-Options"] = "DENY"
+        response.headers["Referrer-Policy"] = "same-origin"
+        response.headers["Cache-Control"] = "no-store"
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self'; style-src 'self'; frame-ancestors 'none'; form-action 'self'"
+        )
+        return response
+
+    for status, code, message in [
+        (400, "bad_request", "The request could not be processed."),
+        (404, "not_found", "Resource not found."),
+        (405, "method_not_allowed", "Method not allowed."),
+        (413, "request_too_large", "Request exceeds the size limit."),
+        (415, "unsupported_media_type", "Send application/json."),
+        (429, "rate_limited", "Too many requests. Try again later."),
+        (500, "internal_error", "An internal error occurred."),
+    ]:
+        app.register_error_handler(status, lambda exc, s=status, c=code, m=message: error(c, m, s))
