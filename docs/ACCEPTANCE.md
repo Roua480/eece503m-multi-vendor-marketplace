@@ -26,6 +26,10 @@ and are deliberately not represented by skipped or fake passing tests.
 | A19 | Feature | Login/preview/checkout rate limits and audit events demonstrated | All |
 | A20 | Feature | Every threat mapped to implementation + real test/demo evidence | All |
 | A21 | Feature | All planned routes implemented; no remaining 501/stub statuses | All |
+| A22 | Section 2 | Full independent role/action matrix and per-policy error/nonboolean denial | Zakaria; tests/test_authorization_matrix.py |
+| A23 | Section 2 | Actual route/database authorization gates, spoofed/stale attributes, all order states; no business handler execution | Zakaria; tests/test_authorization_routes.py |
+| A24 | Section 2 | Required audit schemas/helpers, value bounds, sensitive-payload rejection and caller compatibility | Zakaria; tests/test_audit.py |
+| A25 | Section 2 | PostgreSQL refreshed/locked state and actor rechecks; policy does not commit | Zakaria; tests/test_authorization_postgres.py |
 
 For concurrency tests use independent PostgreSQL connections and a synchronization
 barrier, then assert committed rows/counters and gateway charge counts. A serial test

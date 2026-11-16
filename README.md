@@ -44,6 +44,7 @@ No gateway or database ports are published to the host.
 | [SECURITY.md](docs/SECURITY.md) | Threat model and traceability register to complete as features land |
 | [CONTRIBUTIONS.md](docs/CONTRIBUTIONS.md) | Actual member contributions, separate from planned ownership |
 | [VALIDATION.md](docs/VALIDATION.md) | Bootstrap test/review evidence and limitations |
+| [AUTHORIZATION_AUDIT.md](docs/AUTHORIZATION_AUDIT.md) | Section 2 completion, audit helper handoff and repeatable demos |
 | [AGENTS.md](AGENTS.md) | Shared instructions for every Codex/Claude coding session |
 
 Original sources remain in the repository: `Project_2026.pdf`,

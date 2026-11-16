@@ -2,6 +2,7 @@
 
 Reviewed November 16, 2026 (Beirut). This record covers the bootstrap foundation,
 not future feature implementations. Live GitHub CI is the authority for the latest head.
+Later Section 2 work has a separate [validation record](SECTION2_VALIDATION.md).
 
 ## Independent AI review
 

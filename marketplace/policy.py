@@ -1,5 +1,6 @@
 """Zakaria's central RBAC + ABAC engine; all marketplace routes pass here."""
 
+from copy import deepcopy
 from dataclasses import dataclass
 from functools import wraps
 
@@ -8,7 +9,7 @@ from flask import current_app, g, request
 from flask_login import current_user
 from werkzeug.exceptions import HTTPException
 
-from marketplace.audit import emit
+from marketplace.audit import ACTION, authorization_decision
 from marketplace.services.errors import ValidationError
 from shared.http import error
 
@@ -68,24 +69,39 @@ POLICIES = {"P1": ownership, "P2": verification, "P3": no_self_purchase, "P4": o
 
 class PolicyEngine:
     def __init__(self, config):
-        if not isinstance(config, dict) or config.get("version") != 1:
+        if (
+            not isinstance(config, dict)
+            or type(config.get("version")) is not int
+            or config["version"] != 1
+        ):
             raise ValueError("Unsupported authorization configuration")
         actions = config.get("actions")
         if not isinstance(actions, dict) or not actions:
             raise ValueError("Authorization actions are required")
         for action, rule in actions.items():
+            if not isinstance(action, str) or not ACTION.fullmatch(action):
+                raise ValueError("Invalid authorization action name")
             if not isinstance(rule, dict) or set(rule) != {"roles", "policies"}:
                 raise ValueError(f"Invalid authorization rule: {action}")
-            if not isinstance(rule["roles"], list) or not set(rule["roles"]) <= ROLES:
+            if (
+                not isinstance(rule["roles"], list)
+                or not all(isinstance(role, str) for role in rule["roles"])
+                or not set(rule["roles"]) <= ROLES
+                or len(set(rule["roles"])) != len(rule["roles"])
+            ):
                 raise ValueError(f"Invalid roles: {action}")
             if (
                 not isinstance(rule["policies"], list)
+                or not all(isinstance(policy, str) for policy in rule["policies"])
                 or not set(rule["policies"]) <= POLICIES.keys()
+                or len(set(rule["policies"])) != len(rule["policies"])
             ):
                 raise ValueError(f"Invalid policies: {action}")
-        self.actions = actions
+        self.actions = deepcopy(actions)
 
     def role_decision(self, user, action):
+        if not isinstance(action, str) or not ACTION.fullmatch(action):
+            return Decision(False, "RBAC", "unknown_action")
         rule = self.actions.get(action)
         if not rule:
             return Decision(False, "RBAC", "unknown_action")
@@ -113,6 +129,8 @@ class PolicyEngine:
         preliminary = self.role_decision(user, action)
         if not preliminary.allowed:
             return preliminary
+        if context is not None and not isinstance(context, dict):
+            return Decision(False, "context", "invalid_context")
         assigned = self.actions[action]["policies"]
         permitted = []
         for name in assigned:
@@ -142,14 +160,22 @@ def protected(action, context=None):
 
 
 def log_decision(user, action, decision, context=None):
-    resource = (context or {}).get("resource")
-    emit(
-        "authorization",
+    # Invalid/unknown internal action metadata must deny AND remain auditable.
+    # Do not put a rejected action value (possibly free text) into the log.
+    action = action if isinstance(action, str) and ACTION.fullmatch(action) else "invalid_action"
+    context = context if isinstance(context, dict) else {}
+    resource = context.get("resource")
+    products = context.get("products")
+    product_ids = None
+    if resource is None and isinstance(products, (list, tuple)) and products:
+        product_ids = sorted({product.id for product in products})
+    authorization_decision(
         actor_id=user.id if user else None,
         action=action,
-        resource_type=type(resource).__name__ if resource else None,
+        resource_type=type(resource).__name__ if resource else ("Product" if product_ids else None),
         resource_id=getattr(resource, "id", None),
-        decision="allow" if decision.allowed else "deny",
+        resource_ids=product_ids,
+        allowed=decision.allowed,
         policy=decision.policy,
         reason=decision.reason,
     )
