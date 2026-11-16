@@ -6,7 +6,7 @@ documentation. Everyone must be able to explain their code and the overall syste
 
 | Member | Actual contribution recorded so far | Evidence |
 | --- | --- | --- |
-| Zakaria | Coordinated and created the AI-assisted shared starter: contracts, initial schemas/migrations, authorization/audit foundation, session/catalog scaffolding, signed-payment protocol utility, Docker startup, tests, CI and team workflow | Bootstrap PR #1; docs/VALIDATION.md |
+| Zakaria | Coordinated and created the AI-assisted shared starter; completed independent Section 2 policy/audit work with full role matrix, DB-backed route gates, attribute/error tests, validated audit helpers, PostgreSQL rechecks and handoff/demo evidence | Bootstrap PR #1; docs/VALIDATION.md; docs/AUTHORIZATION_AUDIT.md |
 | Joud | Feature implementation not recorded yet | Add merged account/Admin/UI PRs |
 | Roua | Feature implementation not recorded yet | Add merged catalog/Seller/stock PRs |
 | Abd Rahman | Feature implementation not recorded yet | Add merged checkout/transaction PRs |

@@ -1,6 +1,8 @@
 # Shared project contracts
 
 Version 1.0.0. This is the starting agreement for all six members and coding agents.
+Section 2 adds compatible audit helpers documented in [AUTHORIZATION_AUDIT.md](AUTHORIZATION_AUDIT.md);
+the HTTP contract, permission grants and database schema remain unchanged.
 Read [STATUS.md](STATUS.md) before assuming a feature works. The PDF is the assignment
 authority; these documents resolve implementation choices within it. If a contract
 conflicts with the PDF, fix the contract and affected code together.
@@ -164,6 +166,11 @@ calls `commit()` or opens a separate transaction/connection.
 | `checkout(user, payload) -> CheckoutResult` | Abd Rahman | Own transaction, idempotency, totals, locks, policy recheck, payment, order, redemption and final commit. |
 | `emit(event, **fields) -> None` | Zakaria | Implemented in `marketplace.audit`; JSON log allowlisted fields, never secrets. |
 
+The keyword-only `authorization_decision`, `login_event`, `admin_operation`,
+`payment_event` and `order_state_change` helpers now provide validated event-specific
+inputs without changing the existing `emit` signature. See the Section 2 handoff for
+required fields, value bounds, examples and owner integration responsibilities.
+
 Service exceptions: `ValidationError` → 422; `ConflictError` → 409;
 `PaymentVerificationError` → 502; authorization denial → 403. Owners add the shared
 business exception classes in `marketplace/services/errors.py` before implementing
@@ -250,7 +257,9 @@ included in the starter: Nour must implement and concurrency-test it.
 Audit records are JSON lines on stdout, not a separate audit database table. Required
 fields are UTC timestamp, event, server-generated request_id, and relevant actor/action/
 resource/decision/policy/reason/state/payment fields. The starter allowlist defines
-the exact optional names. Never record passwords, hashes, cookies, CSRF tokens,
+the exact names, including optional `resource_ids` and payment `payment_status`.
+Known event schemas validate required fields; helpers only accept bounded IDs and
+machine codes, not raw user text. Never record passwords, hashes, cookies, CSRF tokens,
 authorization headers, signing keys, test-card requests, or shipping addresses.
 
 - Zakaria: automatic authorization decisions, infrastructure and format.

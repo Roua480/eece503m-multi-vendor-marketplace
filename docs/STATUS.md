@@ -16,6 +16,19 @@ route returns 501 after permission checks; validation/auth failures can occur fi
 - Complete planned endpoint specification, owner assignments and internal contracts.
 - CI lint/tests/contract checks, PostgreSQL migrations, Compose smoke checks.
 
+## Section 2 independent work completed
+
+Zakaria's policy/audit module now includes the complete independent role/action
+matrix, real database-backed route-gate tests, spoofed/stale attribute checks,
+per-policy HTTP error-path tests, validated event helpers and PostgreSQL fresh-state
+recheck tests. See [AUTHORIZATION_AUDIT.md](AUTHORIZATION_AUDIT.md) for code examples,
+test/demo commands and integration handoff. Route tests use test-only sentinels;
+they do not implement teammates' handlers or mark their 501 stubs complete.
+
+Remaining Section 2 integration depends on owners adding audit calls after committed
+feature operations, filtering owner lists, rechecking locked resources, and running
+final feature-level authorization/attack tests as the implementations land.
+
 ## Remaining feature work
 
 | Owner | Not implemented in starter |

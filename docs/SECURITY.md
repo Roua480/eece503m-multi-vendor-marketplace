@@ -16,12 +16,12 @@ Local Compose is a development environment, not a public HTTPS production deploy
 
 | ID | Threat and affected feature | Control | Implementation/evidence | Owner |
 | --- | --- | --- | --- | --- |
-| T01 | Buyer changes order/product ID to access another owner's data | Central P1 + owner-filtered lists | `marketplace/policy.py`; `tests/test_policy.py`, `tests/test_http.py`; actual order route tests Pending | Zakaria + route owners |
-| T02 | Unverified Seller publishes via direct request | P2; draft-only create, separate publish action | Policy tests present; publishing feature Pending | Zakaria/Roua |
-| T03 | Buyer+Seller purchases own listing | Role union plus P3; locked recheck | Policy tests present; checkout integration Pending | Zakaria/Abd Rahman |
-| T04 | User skips/repeats order state | P1/P4 and conditional locked update | Policy tests present; actual shipping/delivery tests Pending | Roua/Nour |
-| T05 | New route or policy error bypasses permissions | Global guard, missing grants deny, errors fail closed | `marketplace/policy.py`, route/config tests | Zakaria |
-| T06 | Role or verification spoofed in browser | Server-loaded attributes, registration allowlist | User loader present; registration tests Pending | Joud |
+| T01 | Buyer changes order/product ID to access another owner's data | Central P1 + owner-filtered lists | `tests/test_authorization_routes.py`: buyer/seller order gates load real DB owners; final list filtering/feature handlers Pending | Zakaria + route owners |
+| T02 | Unverified Seller publishes via direct request | P2; draft-only create, separate publish action | `tests/test_authorization_routes.py`: forged verification denied, DB verification changes apply to current session; real publish handler Pending | Zakaria/Roua |
+| T03 | Buyer+Seller purchases own listing | Role union plus P3; locked recheck | `tests/test_authorization_matrix.py`, `tests/test_authorization_routes.py`: dual-role grants/self-purchase denial; actual checkout integration Pending | Zakaria/Abd Rahman |
+| T04 | User skips/repeats order state | P1/P4 and conditional locked update | Route gates test all four states/wrong owners; `tests/test_authorization_postgres.py` tests refreshed locked state; real shipping/delivery writes Pending | Zakaria/Roua/Nour |
+| T05 | New route or policy error bypasses permissions | Global guard, missing grants deny, errors fail closed | `tests/test_http.py`, `tests/test_authorization_matrix.py`, `tests/test_authorization_routes.py`: every policy error denies/logs; full role/action/config checks | Zakaria |
+| T06 | Role or verification spoofed in browser | Server-loaded attributes, registration allowlist | Route tests reject body/query/session role claims and tampered cookies, observe DB role changes; registration tests Pending | Zakaria/Joud |
 | T07 | Suspended/stolen old session remains usable | DB suspension + version check each request | Session foundation tests; Admin suspension endpoint Pending | Joud |
 | T08 | Forged prices/negative/fractional quantities | Exact request schemas, strict integers, server calculations | Schema constraints present; checkout validation/calculation Pending | Abd Rahman |
 | T09 | Concurrent overselling | Product locks, ordered lock acquisition, bounded updates | Pending PostgreSQL checkout tests | Roua/Abd Rahman |
@@ -31,7 +31,7 @@ Local Compose is a development environment, not a public HTTPS production deploy
 | T13 | CSRF changes state through logged-in browser | Global CSRF incl login; same-site cookie | `tests/test_http.py`; each feature preserves control | Joud/all |
 | T14 | Injection or script execution | Bound SQL, escaped Jinja, CSP, strict validation | Foundation catalog/header tests; feature checks Pending | All |
 | T15 | Credential/coupon guessing | Login/preview/checkout rate limits | Wiring/tests present; completed feature scenarios Pending | Joud/Mhamad/Abd Rahman |
-| T16 | Untraceable attack or sensitive log leak | Structured allowlisted audit events, no request bodies/secrets | `marketplace/audit.py`, `tests/test_http.py`; feature events Pending | Zakaria/all |
+| T16 | Untraceable attack or sensitive log leak | Required event schemas, bounded machine values, safe errors, UTC/request correlation | `tests/test_audit.py`, checkout/HTTP policy log tests; helpers implemented, owner feature-event calls Pending | Zakaria/all |
 | T17 | Default Admin bypass / Finance privilege mixing | Bootstrap restriction, constrained staff roles | Foundation policy/constraints; bootstrap endpoint Pending | Joud |
 
 ## Required final evidence
