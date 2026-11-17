@@ -41,7 +41,7 @@ No gateway or database ports are published to the host.
 | [STATUS.md](docs/STATUS.md) | What works now and what each owner must implement |
 | [REVIEW_CHECKLIST.md](docs/REVIEW_CHECKLIST.md) | Fast self-review + separate AI review workflow |
 | [ACCEPTANCE.md](docs/ACCEPTANCE.md) | Foundation checks and remaining feature acceptance tests |
-| [SECURITY.md](docs/SECURITY.md) | Threat model and traceability register to complete as features land |
+| [SECURITY.md](docs/SECURITY.md) | Lecture-based DFDs, STRIDE/privacy analysis, attack trees, threat evidence and team handoff |
 | [CONTRIBUTIONS.md](docs/CONTRIBUTIONS.md) | Actual member contributions, separate from planned ownership |
 | [VALIDATION.md](docs/VALIDATION.md) | Bootstrap test/review evidence and limitations |
 | [AUTHORIZATION_AUDIT.md](docs/AUTHORIZATION_AUDIT.md) | Section 2 completion, audit helper handoff and repeatable demos |
