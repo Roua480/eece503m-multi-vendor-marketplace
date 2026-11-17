@@ -87,7 +87,6 @@ FEATURE_ROUTES = [
         "Roua",
         product_context,
     ),
-    ("POST", "/api/checkout", "checkout.create", "Abd Rahman", checkout_context),
     ("POST", "/api/coupons/preview", "coupon.preview", "Mhamad", checkout_context),
     ("GET", "/api/buyer/orders", "order.list_buyer", "Nour", None),
     ("GET", "/api/buyer/orders/<order_id>", "order.view_buyer", "Nour", order_context),
@@ -105,6 +104,10 @@ FEATURE_ROUTES = [
 
 
 def register_routes(app):
+    from marketplace.checkout_routes import register_checkout
+
+    register_checkout(app, checkout_context)
+
     @app.get("/healthz")
     @protected("system.health")
     def health():
@@ -197,8 +200,7 @@ def register_routes(app):
             "_page" if not path.startswith("/api/") else ""
         )
         view = protected(action, context)(unfinished)
-        if action in {"checkout.create", "coupon.preview"}:
-            limit = "10 per minute" if action == "checkout.create" else "20 per minute"
-            view = app.extensions["team_limiter"].limit(limit)(view)
+        if action == "coupon.preview":
+            view = app.extensions["team_limiter"].limit("20 per minute")(view)
         endpoint = action + (".page" if not path.startswith("/api/") else "")
         app.add_url_rule(path, endpoint=endpoint, view_func=view, methods=[method])

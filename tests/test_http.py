@@ -175,7 +175,7 @@ def test_stub_is_honest_and_privileged_stub_still_denied(app, client):
     assert client.post("/api/finance/coupons", json={}, headers=csrf(client)).status_code == 403
     products = client.get("/api/products").json["items"]
     response = client.post(
-        "/api/checkout",
+        "/api/coupons/preview",
         json={"items": [{"product_id": products[0]["id"], "quantity": 1}]},
         headers=csrf(client),
     )
@@ -305,7 +305,8 @@ def test_checkout_and_coupon_rate_limits_are_independent(app, client):
     checkout = [
         client.post("/api/checkout", json=payload, headers=headers).status_code for _ in range(11)
     ]
-    assert checkout[:10] == [501] * 10
+    # Checkout is implemented: this incomplete body is a 422, still rate-limited at 10/min.
+    assert checkout[:10] == [422] * 10
     assert checkout[10] == 429
     preview = [
         client.post("/api/coupons/preview", json=payload, headers=headers).status_code

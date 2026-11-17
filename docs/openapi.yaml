@@ -670,13 +670,16 @@ paths:
       summary: checkout.create
       description: 'New Paid or Failed order: 201. Same buyer/key and identical payload:
         200 with replayed=true. Different payload under same key: 409. Gateway verification
-        failure: 502. Never trust client price/status. Duplicate product IDs are rejected.'
+        failure: 502. Never trust client price/status. Duplicate product IDs are rejected.
+        Implemented by Abd Rahman in marketplace/services/checkout.py; returns 501 only
+        while the inventory, gateway client (or, with a coupon, coupon) modules from
+        CONTRACTS.md are not merged. Rate limit: 10 per minute per IP.'
       tags:
       - Abd Rahman
       x-owner: Abd Rahman
       x-action: checkout.create
       x-service: marketplace
-      x-status: stub
+      x-status: implemented
       responses:
         '201':
           description: Successful operation
@@ -709,8 +712,8 @@ paths:
         '409':
           $ref: '#/components/responses/Error'
         '501':
-          description: Foundation stub; Abd Rahman must implement. Authorization/CSRF
-            errors can occur first.
+          description: Checkout is implemented, but a required teammate module (inventory,
+            gateway client, or coupons when coupon_code is sent) is not merged yet.
           content:
             application/json:
               schema:

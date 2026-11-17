@@ -54,12 +54,15 @@ def main():
         },
         token,
     )
-    assert status == 501 and json.loads(body)["error"]["code"] == "not_implemented"
+    # 501 until the inventory/gateway services merge; then a Paid order (201) or, on
+    # a rerun against the same database, the idempotent replay of that order (200).
+    result = json.loads(body)
+    assert (status == 501 and result["error"]["code"] == "not_implemented") or (
+        status in {200, 201} and result["order"]["status"] == "Paid"
+    ), status
     assert request("/api/auth/logout", {}, token)[0] == 204
     assert request("/api/auth/me")[0] == 401
-    print(
-        "Compose smoke passed: readiness, catalog, CSRF, login, policy denial, honest checkout stub, logout."
-    )
+    print("Compose smoke passed: readiness, catalog, CSRF, login, policy denial, checkout, logout.")
 
 
 if __name__ == "__main__":

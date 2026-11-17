@@ -171,6 +171,47 @@ The keyword-only `authorization_decision`, `login_event`, `admin_operation`,
 inputs without changing the existing `emit` signature. See the Section 2 handoff for
 required fields, value bounds, examples and owner integration responsibilities.
 
+### Checkout integration details (Abd Rahman, compatible clarification)
+
+The coordinator is implemented in `marketplace/services/checkout.py` and imports the
+owners' functions from these module paths. Until a module exists, checkout returns an
+honest 501; nothing else changes when it lands. Signatures are exactly as in the table.
+
+| Function(s) | Module path | Owner |
+| --- | --- | --- |
+| `load_checkout_products`, `decrement_stock` | `marketplace/services/inventory.py` | Roua |
+| `quote_coupon`, `redeem_coupon` | `marketplace/services/coupons.py` | Mhamad |
+| `charge_gateway` | `marketplace/services/gateway_client.py` | Nour |
+
+- `items` passed to inventory helpers is a list of `{"product_id": str, "quantity": int}`
+  dicts: already strictly validated, unique, and sorted by `product_id` (lock order).
+- `load_checkout_products` must return ORM `Product` rows loaded in the given Session.
+  Locked reads should use `populate_existing=True`; the coordinator also expires the
+  identity map before calling it and re-checks P3, single seller and stock afterwards.
+- A no-coupon checkout does not call `quote_coupon`/`redeem_coupon` (zero discount).
+  When a code is sent, `quote_coupon` must return a `CouponQuote` with a non-null
+  `coupon_id`, or raise `ValidationError`/`ConflictError`. All eligibility checks belong
+  in the locked quote, BEFORE the charge; `redeem_coupon` runs only after approval.
+- Coupon usage is recorded only by `coupon_uses` + `coupons.uses_count`. A Failed order
+  keeps the attempted `coupon_id`/discount for history; never count orders as uses.
+- `charge_gateway` receives a copy of the canonical charge request, must verify the
+  envelope with `shared.payments.verify_result`, and may raise `PaymentVerificationError`
+  (502) or `ConflictError` (409, gateway key reused with another request). Any other
+  exception is treated as an unverifiable payment (502). The coordinator re-checks the
+  returned fields against its own total, currency, key and request hash.
+- Helpers must not commit or roll back. The coordinator detects a helper that ends its
+  transaction and aborts. After `decrement_stock`/`redeem_coupon` it refreshes the rows
+  and requires exactly one decrement per product and exactly one coupon use.
+- Shared money helpers live in `marketplace/services/pricing.py`
+  (`percentage_discount_cents` uses Decimal ROUND_HALF_UP; discounts are capped at the
+  subtotal). Coupon preview and checkout should both use them so they agree to the cent.
+- `marketplace.checkout_routes.order_json(order)` serializes the OpenAPI `Order` schema
+  and may be reused by the Buyer/Seller order routes.
+- `AuthorizationDenied` (in `services/errors.py`) → 403 is raised after a locked-row
+  `authorize` recheck denies; the denial is already audited by `authorize`.
+- Tests inject ports with `app.extensions["checkout_ports"] = CheckoutPorts(...)`. The
+  test-only fakes in `tests/checkout_fakes.py` follow these rules and never commit.
+
 Service exceptions: `ValidationError` → 422; `ConflictError` → 409;
 `PaymentVerificationError` → 502; authorization denial → 403. Owners add the shared
 business exception classes in `marketplace/services/errors.py` before implementing

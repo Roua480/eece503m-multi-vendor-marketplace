@@ -1,0 +1,89 @@
+"""POST /api/checkout (Abd Rahman). Business logic lives in marketplace.services.checkout.
+
+The central guard has already run RBAC + P3 on database-loaded products before this
+handler executes; the service re-checks P3 on locked rows inside its transaction.
+"""
+
+from datetime import UTC
+
+from flask import jsonify, request
+from flask_login import current_user
+from sqlalchemy import select
+
+from marketplace.models import OrderItem, db
+from marketplace.policy import protected
+from marketplace.services.checkout import CheckoutUnavailable, checkout
+from marketplace.services.errors import AuthorizationDenied, ConflictError, ValidationError
+from shared.http import error
+from shared.payments import PaymentVerificationError
+
+CHECKOUT_RATE_LIMIT = "10 per minute"  # Team choice in CONTRACTS.md; owned by Abd Rahman.
+
+
+def _timestamp(value):
+    # SQLite returns naive values for timezone-aware columns; stored values are UTC.
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=UTC)
+    return value.astimezone(UTC).isoformat()
+
+
+def order_json(order):
+    """OpenAPI `Order` schema. Reusable by the Buyer/Seller order routes."""
+    items = db.session.scalars(
+        select(OrderItem).where(OrderItem.order_id == order.id).order_by(OrderItem.product_id)
+    )
+    return {
+        "id": order.id,
+        "buyer_id": order.buyer_id,
+        "seller_id": order.seller_id,
+        "status": order.status,
+        "shipping_address": order.shipping_address,
+        "subtotal_cents": order.subtotal_cents,
+        "discount_cents": order.discount_cents,
+        "total_cents": order.total_cents,
+        "currency": order.currency,
+        "coupon_id": order.coupon_id,
+        "tracking_number": order.tracking_number,
+        "created_at": _timestamp(order.created_at),
+        "items": [
+            {
+                "product_id": item.product_id,
+                "name": item.name,
+                "quantity": item.quantity,
+                "unit_price_cents": item.unit_price_cents,
+            }
+            for item in items
+        ],
+    }
+
+
+def register_checkout(app, checkout_context):
+    limiter = app.extensions["team_limiter"]
+
+    @app.post("/api/checkout", endpoint="checkout.create")
+    @protected("checkout.create", checkout_context)
+    @limiter.limit(CHECKOUT_RATE_LIMIT)
+    def checkout_create():
+        try:
+            result = checkout(current_user._get_current_object(), request.get_json())
+        except ValidationError as exc:
+            return error("validation_error", str(exc), 422)
+        except ConflictError as exc:
+            return error("conflict", str(exc), 409)
+        except AuthorizationDenied:
+            return error("forbidden", "This action is not permitted.", 403)
+        except PaymentVerificationError:
+            return error(
+                "payment_verification_failed",
+                "The payment result could not be verified. No order was paid.",
+                502,
+            )
+        except CheckoutUnavailable:
+            return error(
+                "not_implemented",
+                "Checkout is implemented; inventory, coupon or gateway services are not "
+                "merged yet. See docs/STATUS.md.",
+                501,
+            )
+        body = {"order": order_json(result.order), "replayed": result.replayed}
+        return jsonify(body), 200 if result.replayed else 201

@@ -9,7 +9,7 @@ documentation. Everyone must be able to explain their code and the overall syste
 | Zakaria | Coordinated and created the AI-assisted shared starter; completed independent Section 2 policy/audit work with full role matrix, DB-backed route gates, attribute/error tests, validated audit helpers, PostgreSQL rechecks and handoff/demo evidence | Bootstrap PR #1; docs/VALIDATION.md; docs/AUTHORIZATION_AUDIT.md |
 | Joud | Feature implementation not recorded yet | Add merged account/Admin/UI PRs |
 | Roua | Feature implementation not recorded yet | Add merged catalog/Seller/stock PRs |
-| Abd Rahman | Feature implementation not recorded yet | Add merged checkout/transaction PRs |
+| Abd Rahman | Checkout coordinator (strict input, server pricing/discount math, buyer-scoped idempotency, locked P3 recheck, payment binding checks, Paid/Failed orders, single-commit transaction, post-commit audit), checkout route, integration + PostgreSQL concurrency tests, checkout/inventory/order-workflow threat model and attack demo (AI-assisted) | Checkout PR (add link after merge); docs/threat_model/checkout_member4.md |
 | Mhamad | Feature implementation not recorded yet | Add merged Finance/coupon PRs |
 | Nour | Feature implementation not recorded yet | Add merged gateway/Buyer-order PRs |
 
