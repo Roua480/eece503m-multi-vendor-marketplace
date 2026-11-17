@@ -26,16 +26,17 @@ Order of operations (each step is required by the PDF or CONTRACTS.md):
  8. Bind the attempt to the order and commit once. Audit only after the commit.
 """
 
+import dataclasses
 import importlib
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 from flask import current_app
-from sqlalchemy import select
+from sqlalchemy import event, select
 from sqlalchemy.exc import IntegrityError
 
-from marketplace.audit import order_state_change, payment_event
+from marketplace.audit import emit, order_state_change, payment_event
 from marketplace.models import (
     CheckoutAttempt,
     Coupon,
@@ -64,6 +65,10 @@ CURRENCY = "USD"
 
 class CheckoutUnavailable(RuntimeError):
     """A teammate's contract module is not merged yet (HTTP 501, honest stub)."""
+
+
+class GatewayConflict(ConflictError):
+    """The gateway refused the key because it was used with a different request (409)."""
 
 
 @dataclass(frozen=True)
@@ -97,7 +102,8 @@ def _optional_import(module_name, attribute):
 
 
 def resolve_ports(app):
-    injected = app.extensions.get("checkout_ports")
+    # Test-only injection: a production app can never swap in an unverified gateway.
+    injected = app.extensions.get("checkout_ports") if app.testing else None
     if injected is not None:
         return injected
     return CheckoutPorts(
@@ -113,12 +119,31 @@ def _require_ports(ports, request):
         raise CheckoutUnavailable("Checkout dependencies are not merged yet.")
 
 
+_HELPER_ACTIVE = "checkout_helper_active"
+_HELPER_COMMITTED = "checkout_helper_committed"
+
+
+def _refuse_helper_commit(session):
+    """before_commit hook: a helper's commit is BLOCKED, so nothing partial persists."""
+    if session.info.get(_HELPER_ACTIVE):
+        session.info[_HELPER_COMMITTED] = True
+        raise RuntimeError("Checkout helpers must not commit the coordinator's transaction.")
+
+
 def _in_transaction(session, function, *args, **kwargs):
-    """Call a helper and prove it did not commit or roll back our transaction."""
+    """Call a helper; refuse any commit it attempts and detect any rollback it does."""
+    if not event.contains(session, "before_commit", _refuse_helper_commit):
+        event.listen(session, "before_commit", _refuse_helper_commit)
     transaction = session.get_transaction()
-    result = function(*args, **kwargs)
-    if session.get_transaction() is not transaction:
-        raise RuntimeError("A checkout helper ended the coordinator's transaction.")
+    session.info[_HELPER_ACTIVE] = True
+    session.info.pop(_HELPER_COMMITTED, None)
+    try:
+        result = function(*args, **kwargs)
+    finally:
+        session.info[_HELPER_ACTIVE] = False
+    # Even if a helper swallowed the refusal, its commit attempt still aborts checkout.
+    if session.info.pop(_HELPER_COMMITTED, False) or session.get_transaction() is not transaction:
+        raise RuntimeError("A checkout helper tried to end the coordinator's transaction.")
     return result
 
 
@@ -221,8 +246,16 @@ def _quote(session, ports, request, buyer_id, subtotal, now):
 def _charge(session, ports, charge_request):
     try:
         return _in_transaction(session, ports.charge_gateway, dict(charge_request))
-    except (PaymentVerificationError, ConflictError):
+    except PaymentVerificationError:
         raise
+    except ConflictError as exc:
+        # Same buyer key, different amount/card than the charge the gateway stored.
+        # The gateway refused, so nothing new was charged. Fixed message: never echo
+        # gateway text to the browser.
+        raise GatewayConflict(
+            "This checkout key was already used for a payment with different details. "
+            "Use a new checkout."
+        ) from exc
     except Exception as exc:
         raise PaymentVerificationError("Gateway call failed.") from exc
 
@@ -234,6 +267,10 @@ def verify_payment_binding(payment, charge_request):
     currency, buyer-scoped key and request hash equal what this server computed.
     """
     try:
+        # VerifiedPayment is a TypedDict (a plain dict). Accept a dataclass too, so an
+        # owner's typed result never turns every real payment into a 502.
+        if dataclasses.is_dataclass(payment) and not isinstance(payment, type):
+            payment = dataclasses.asdict(payment)
         if not isinstance(payment, Mapping) or set(payment) != PAYMENT_FIELDS:
             raise ValueError("payment fields")
         expected = {
@@ -300,7 +337,7 @@ class _Outcome:
     amount_cents: int
 
 
-def _locked_checkout(session, ports, buyer_id, request, attempt, now):
+def _locked_checkout(session, ports, buyer_id, request, attempt, now, trace):
     # The route's unlocked pre-check loaded products into the identity map. Expire
     # everything so the locked SELECTs below repopulate from current committed rows.
     session.expire_all()
@@ -332,6 +369,7 @@ def _locked_checkout(session, ports, buyer_id, request, attempt, now):
         "currency": CURRENCY,
         "idempotency_key": gateway_idempotency_key(buyer_id, request.idempotency_key),
     }
+    trace["amount_cents"] = total
     payment = verify_payment_binding(_charge(session, ports, charge_request), charge_request)
     if session.scalar(select(Payment.id).where(Payment.charge_id == payment["charge_id"])):
         raise PaymentVerificationError("Charge is already bound to another order.")
@@ -369,6 +407,10 @@ def _locked_checkout(session, ports, buyer_id, request, attempt, now):
             currency=CURRENCY,
         )
     )
+    try:
+        session.flush()  # A concurrent twin using the same charge ID loses HERE.
+    except IntegrityError as exc:
+        raise PaymentVerificationError("Charge is already bound to another order.") from exc
     if approved:
         _decrement(session, ports, products, request)
         if quote.coupon_id is not None:
@@ -411,6 +453,17 @@ def _audit(outcome):
         current_app.logger.error("Checkout audit event could not be written.")
 
 
+def _audit_rejection(buyer_id, reason, trace):
+    """A refused gateway result is a payment event too (PDF: log every payment)."""
+    fields = {"actor_id": buyer_id, "action": "checkout.create", "reason": reason}
+    if type(trace.get("amount_cents")) is int:
+        fields.update(amount_cents=trace["amount_cents"], currency=CURRENCY)
+    try:
+        emit("payment_rejected", **fields)
+    except Exception:
+        current_app.logger.error("Checkout rejection audit event could not be written.")
+
+
 def checkout(user, payload, *, ports=None, now=None):
     """Contract entry point. Raises ValidationError, ConflictError, AuthorizationDenied,
     PaymentVerificationError or CheckoutUnavailable; the route maps them to HTTP."""
@@ -420,6 +473,7 @@ def checkout(user, payload, *, ports=None, now=None):
     session = db.session()  # The request's Session, adopted as-is (CONTRACTS.md).
     buyer_id = user.id
     fingerprint = request_fingerprint(request)
+    trace = {}
     try:
         replayed = _replay(session, buyer_id, request.idempotency_key, fingerprint)
         if replayed is not None:
@@ -428,11 +482,15 @@ def checkout(user, payload, *, ports=None, now=None):
         if isinstance(attempt, CheckoutResult):
             return attempt
         outcome = _locked_checkout(
-            session, ports, buyer_id, request, attempt, now if now is not None else utcnow()
+            session, ports, buyer_id, request, attempt, now if now is not None else utcnow(), trace
         )
         session.commit()
-    except BaseException:
+    except BaseException as exc:
         session.rollback()
+        if isinstance(exc, PaymentVerificationError):
+            _audit_rejection(buyer_id, "verification_failed", trace)
+        elif isinstance(exc, GatewayConflict):
+            _audit_rejection(buyer_id, "gateway_key_conflict", trace)
         raise
     _audit(outcome)
     return CheckoutResult(order=outcome.order, replayed=False)

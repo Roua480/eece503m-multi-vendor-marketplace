@@ -79,18 +79,18 @@ Rating = likelihood × impact before controls (H/M/L); residual = after controls
 | T19 | Tampering | Discount math | Pick a price where float rounding favors the attacker; fixed coupon larger than the cart for a negative total | Integer cents; Decimal ROUND_HALF_UP; discount capped at subtotal; DB check `total = subtotal − discount` | M×M → L | Implemented |
 | T20 | Tampering | Cart composition | Mix products of two sellers so one seller is paid for another's goods | Single-seller check on locked rows → 422 | M×M → L | Implemented |
 | T03 | Elevation | P3 | Buyer+Seller buys own listing to fake sales; buyer buys a Draft | Guard P3 + **recheck on locked rows** (catches unpublish between gate and lock) | M×M → L | Implemented |
-| T09 | Tampering/DoS | Inventory | Two buyers race for the last unit; both pay | Unique key reserved first; products `FOR UPDATE` in sorted order; identity map expired; stock re-checked; exactly-one decrement verified; DB `stock >= 0` | H×H → L | Integration (Roua) |
+| T09 | Tampering/DoS | Inventory | Two buyers race for the last unit; both pay | Unique key reserved first; lock order buyer `FOR SHARE` → products `FOR UPDATE` sorted → coupon; identity map expired; the coordinator re-checks stock itself; exactly-one decrement verified; DB `stock >= 0` | H×H → L | Integration (Roua) |
 | T10 | Tampering | Coupon counters | Two checkouts consume the last coupon use / same buyer uses it twice | Coupon `FOR UPDATE` after products; quote before charge; exactly-one redemption verified; `UNIQUE(coupon_id, buyer_id)` | H×M → L | Integration (Mhamad) |
-| T12 | Repudiation/Tampering | Retries | Double-click, retry or script replays the request to double charge | `(buyer, key)` unique row inserted before charging; same fingerprint → same order (200); different → 409 | H×H → L | Implemented |
+| T12 | Repudiation/Tampering | Retries | Double-click, retry or script replays the request to double charge | `(buyer, key)` unique row inserted before charging; same fingerprint → same order (200); different → 409; a same-key retry with a recomputed amount is refused by the gateway's stored (key, request hash) → 409, never a second charge | H×H → L | Implemented (coordinator), Integration (Nour) |
 | T12 | Tampering | Idempotency scope | Attacker reuses another buyer's key to collide with their order | Key scoped by buyer; gateway key = SHA-256(buyer_id:key) | L×M → L | Implemented |
 | T18 | Spoofing | Gateway response | Forged "Approved" or altered amount in transit | HMAC-SHA256 over canonical payment incl. request hash; constant-time compare; coordinator re-checks amount, currency, key, hash, status, protocol | H×H → L | Implemented (coordinator), Integration (Nour) |
 | T18 | Spoofing/Tampering | Charge binding | Replay one approval to create a second Paid order | Charge ID must be unseen (`payments.charge_id UNIQUE` + pre-check) → 502 | M×H → L | Implemented |
-| T21 | Tampering | Transaction | A helper commits early, so stock is taken before payment or an attempt row survives a failure | One coordinator commit; transaction-identity guard aborts if a helper ends it; refresh + exact-once checks | M×H → L | Implemented |
+| T21 | Tampering | Transaction | A helper commits early, so stock is taken before payment or an attempt row survives a failure | One coordinator commit; a `before_commit` hook refuses any helper commit (nothing persists); a helper rollback is detected; refresh + exact-once checks | M×H → L | Implemented |
 | T04 | Elevation | Order workflow | Create an order as Shipped/Delivered, or skip states with direct calls | Checkout creates only Paid/Failed; no client status; P4 + DB check for later states | M×H → L | Implemented (creation) |
-| T16 | Repudiation | Audit | Buyer disputes a payment; or logs leak address/card | `payment` + `order_state_change` events after commit only, IDs and codes only; no address, card label or body | M×M → L | Implemented |
+| T16 | Repudiation | Audit | Buyer disputes a payment; a gateway-tampering attempt goes unseen; or logs leak address/card | `payment` + `order_state_change` after commit; `payment_rejected` (`verification_failed` / `gateway_key_conflict`, server amount) after rollback; IDs and codes only; no address, card label or body | M×M → L | Implemented |
 | T15 | DoS | Checkout | Brute-force coupons or flood checkout to hold row locks | 10/min/IP checkout limit; 20/min preview; locks held only for one bounded gateway call | M×M → M | Implemented (limits); residual: in-memory per-process limiter, IP-based |
 | T13 | Tampering | Browser session | Cross-site form triggers a checkout | Global CSRF (`X-CSRFToken`), SameSite=Lax session | M×H → L | Implemented (foundation) |
-| T07 | Elevation | Account state | Suspended buyer keeps checking out with an old session | Session version check each request; buyer re-read `FOR SHARE` in the transaction | M×M → L | Implemented |
+| T07 | Elevation | Account state | Suspended buyer keeps checking out with an old session, or is suspended mid-checkout | Session version check each request; buyer re-read `FOR SHARE` in the transaction, so a suspension after the gate still stops checkout before any charge | M×M → L | Implemented |
 | — | Info disclosure | Errors | Stack traces or internal names in 4xx/5xx bodies | Fixed error envelope; generic 502/500 messages | L×M → L | Implemented |
 
 ## 5. Attack tree: "Obtain goods without paying the full server price"
@@ -162,25 +162,30 @@ key rotation with a key ID, and TLS/mTLS once traffic leaves the private network
 | T19 | Half-up rounding, cap at subtotal | `pricing.py::percentage_discount_cents`, `apply_discount` | `test_checkout_money_and_input.py::test_percentage_discount_rounds_half_up_to_the_cent`; `test_checkout.py::test_percentage_coupon_rounds_half_up_and_is_redeemed_once`, `::test_fixed_coupon_never_makes_total_negative` |
 | T20 | One seller; decline leaves stock/coupon | `services/checkout.py::_locked_checkout` | `test_checkout.py::test_products_from_two_sellers_are_rejected`, `::test_declined_card_creates_failed_order_and_leaves_stock_and_coupon` |
 | T03 | P3 at gate and on locked rows | `policy.py::no_self_purchase`; `checkout.py::_locked_checkout` → `authorize` | `test_checkout.py::test_draft_and_self_purchase_are_denied_by_policy`, `::test_policy_is_rechecked_on_locked_rows` |
-| T09 | Sorted row locks, expired identity map, exact-once decrement | `checkout.py::_locked_checkout`, `_decrement` | `test_checkout_postgres.py::test_two_buyers_racing_for_the_last_unit_produce_one_paid_order`; `test_checkout.py::test_quantity_above_stock_is_a_conflict_without_charge` |
-| T10 | Coupon lock order, quote before charge, exact-once redemption | `checkout.py::_quote`, `_redeem` | `test_checkout_postgres.py::test_two_buyers_racing_for_the_last_coupon_use_redeem_it_once`; `test_checkout.py::test_last_coupon_use_cannot_be_redeemed_twice` |
-| T12 | Buyer-scoped persisted idempotency | `checkout.py::_replay`, `_reserve`; `checkout_input.py::request_fingerprint`, `gateway_idempotency_key` | `test_checkout.py::test_same_key_and_payload_replays_without_second_charge`, `::test_same_key_with_different_payload_is_a_conflict`, `::test_idempotency_key_is_scoped_to_the_buyer`; `test_checkout_postgres.py::test_concurrent_retries_with_one_key_create_one_order_and_one_charge` |
-| T18 | Verified + bound payment; unique charge ID | `checkout.py::verify_payment_binding`, charge-ID pre-check; `shared/payments.py::verify_result` | `test_checkout.py::test_unverifiable_gateway_result_never_creates_an_order`, `::test_coordinator_rechecks_payment_bindings`, `::test_a_charge_id_can_be_bound_to_only_one_order` |
-| T21 | Single commit; helper transaction guard | `checkout.py::_in_transaction`, `checkout` | `test_checkout.py::test_helper_that_commits_is_detected_and_no_order_is_created` |
-| T16 | Post-commit audit, no PII | `checkout.py::_audit` | `test_checkout.py::test_approved_checkout_is_paid_at_server_prices_and_audited` |
+| T09 | Sorted row locks, expired identity map, own stock re-check, exact-once decrement | `checkout.py::_locked_checkout`, `_decrement` | `test_checkout_postgres.py::test_two_buyers_racing_for_the_last_unit_produce_one_paid_order`; `test_checkout.py::test_coordinator_rechecks_stock_itself`, `::test_quantity_above_stock_is_a_conflict_without_charge` |
+| T10 | Coupon lock order, quote before charge, exact-once redemption | `checkout.py::_quote`, `_redeem` | `test_checkout_postgres.py::test_two_buyers_racing_for_the_last_coupon_use_redeem_it_once`, `::test_one_buyer_two_keys_cannot_use_a_coupon_twice_concurrently`; `test_checkout.py::test_last_coupon_use_cannot_be_redeemed_twice` |
+| T12 | Buyer-scoped persisted idempotency; gateway-held charge binding | `checkout.py::_replay`, `_reserve`, `_charge`; `checkout_input.py::request_fingerprint`, `gateway_idempotency_key` | `test_checkout.py::test_same_key_and_payload_replays_without_second_charge`, `::test_same_key_with_different_payload_is_a_conflict`, `::test_idempotency_key_is_scoped_to_the_buyer`, `::test_same_key_retry_after_price_change_is_refused_without_new_charge`; `test_checkout_postgres.py::test_concurrent_retries_with_one_key_create_one_order_and_one_charge` |
+| T18 | Verified + bound payment; unique charge ID (pre-check + constraint mapped to 502) | `checkout.py::verify_payment_binding`, `_locked_checkout`; `shared/payments.py::verify_result` | `test_checkout.py::test_unverifiable_gateway_result_never_creates_an_order`, `::test_coordinator_rechecks_payment_bindings`, `::test_a_charge_id_can_be_bound_to_only_one_order`, `::test_typed_payment_results_are_accepted` |
+| T21 | Single commit; helper commits refused by `before_commit` hook | `checkout.py::_refuse_helper_commit`, `_in_transaction`, `checkout` | `test_checkout.py::test_helper_that_commits_is_detected_and_no_order_is_created`, `::test_helper_that_swallows_the_refusal_still_aborts_checkout` |
+| T16 | Post-commit audit; rejected-payment audit; no PII | `checkout.py::_audit`, `_audit_rejection` | `test_checkout.py::test_approved_checkout_is_paid_at_server_prices_and_audited`, `::test_unverifiable_gateway_result_never_creates_an_order` |
 | T15 | 10/min checkout limit | `checkout_routes.py::CHECKOUT_RATE_LIMIT` | `tests/test_http.py::test_checkout_and_coupon_rate_limits_are_independent` |
-| T13/T07 | CSRF, session version, Buyer role | Global guard + `_lock_actor` | `test_checkout.py::test_checkout_requires_csrf_login_and_buyer_role`, `::test_suspended_buyer_cannot_check_out` |
+| T13/T07 | CSRF, session version, Buyer role, in-transaction suspension | Global guard + `_lock_actor` | `test_checkout.py::test_checkout_requires_csrf_login_and_buyer_role`, `::test_suspended_buyer_cannot_check_out`, `::test_buyer_suspended_after_the_gate_is_stopped_inside_the_transaction` |
 
 Live demo against the running stack (after inventory and gateway modules merge):
 `python scripts/attack_checkout.py` runs the attacks above and prints PASS/FAIL per case.
 
 ## 8. Residual risks and honest limitations
 
-- **Two databases cannot commit atomically.** If the marketplace commit fails after an
-  approved charge, the buyer is charged with no order. A retry with the same key is
-  safe: the gateway returns the same charge for the same key and request hash, so the
-  order is created once and the buyer is not charged again. A real system also needs a
-  reconciliation job; that is out of scope for this project.
+- **Two databases cannot commit atomically.** If the marketplace rolls back after an
+  approved charge (an exceptional case: unverifiable response, reused charge ID, a
+  helper bug or a database failure), the buyer is charged with no order.
+  - If nothing changed, a same-key retry is safe: the gateway returns the same stored
+    charge, so the order is created once and nothing is charged twice.
+  - If the price, coupon or stock changed in between, the retry is refused with 409
+    (the gateway's stored request hash no longer matches), so a different amount is
+    never charged, but the original charge stays without an order.
+  - That case needs a reconciliation job or refund, which is out of scope; it is not
+    solved automatically.
 - **Locks are held during the gateway call** (allowed by CONTRACTS.md since the gateway
   always responds). A slow gateway would reduce throughput; production would add timeouts.
 - **Rate limits are in-memory and per IP**, which is valid only for the single-process

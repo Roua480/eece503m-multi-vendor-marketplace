@@ -679,7 +679,7 @@ paths:
       x-owner: Abd Rahman
       x-action: checkout.create
       x-service: marketplace
-      x-status: implemented
+      x-status: integration-pending
       responses:
         '201':
           description: Successful operation

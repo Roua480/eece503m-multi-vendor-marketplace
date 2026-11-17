@@ -35,7 +35,7 @@ final feature-level authorization/attack tests as the implementations land.
 | --- | --- |
 | Joud | Registration, password update, seller application, Admin bootstrap and operations, Buyer checkout UI |
 | Roua | Seller CRUD/publish, seller order views/shipping, transactional inventory service, full Seller UI |
-| Abd Rahman | **Implemented** (`marketplace/services/checkout.py`, `checkout_input.py`, `pricing.py`, `marketplace/checkout_routes.py`): strict input, server totals, idempotency, locked P3 recheck, payment binding checks, Paid/Failed creation, single commit, audit. Live orders wait for Roua's inventory and Nour's gateway client modules (501 until merged); final concurrency evidence must be re-run with those real modules |
+| Abd Rahman | Checkout coordinator written and tested with contract fakes (`marketplace/services/checkout.py`, `checkout_input.py`, `pricing.py`, `marketplace/checkout_routes.py`): strict input, server totals, idempotency, locked P3 recheck, payment binding checks, Paid/Failed creation, single commit, audit. **Integration pending**: the endpoint returns 501 until Roua's inventory and Nour's gateway client modules merge; concurrency evidence must then be re-run with the real modules. Not complete until then |
 | Mhamad | Coupon creation/quote/preview/redemption, Finance payment list and concurrency enforcement |
 | Nour | Actual gateway charge/idempotency, gateway client integration, Buyer history/delivery UI |
 | Everyone | Feature tests/docs/threat evidence, concurrency/attack suite, final Swagger UI or Postman demo |

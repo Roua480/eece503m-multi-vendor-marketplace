@@ -4,6 +4,7 @@ import http.cookiejar
 import json
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 BASE = "http://localhost:5000"
 
@@ -54,12 +55,14 @@ def main():
         },
         token,
     )
-    # 501 until the inventory/gateway services merge; then a Paid order (201) or, on
-    # a rerun against the same database, the idempotent replay of that order (200).
+    # 501 while the inventory/gateway modules are missing; once both exist a Paid order
+    # (201) or, on a rerun against the same database, its idempotent replay (200).
     result = json.loads(body)
-    assert (status == 501 and result["error"]["code"] == "not_implemented") or (
-        status in {200, 201} and result["order"]["status"] == "Paid"
-    ), status
+    services = Path(__file__).resolve().parents[1] / "marketplace" / "services"
+    if (services / "inventory.py").exists() and (services / "gateway_client.py").exists():
+        assert status in {200, 201} and result["order"]["status"] == "Paid", (status, result)
+    else:
+        assert status == 501 and result["error"]["code"] == "not_implemented", status
     assert request("/api/auth/logout", {}, token)[0] == 204
     assert request("/api/auth/me")[0] == 401
     print("Compose smoke passed: readiness, catalog, CSRF, login, policy denial, checkout, logout.")

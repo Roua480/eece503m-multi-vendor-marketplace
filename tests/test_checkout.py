@@ -4,6 +4,7 @@ SQLite proves request handling, money, idempotency, verification and state outco
 Row-lock races are proved separately in tests/test_checkout_postgres.py.
 """
 
+import dataclasses
 import json
 import uuid
 from datetime import UTC, datetime, timedelta
@@ -24,7 +25,8 @@ from marketplace.models import (
     User,
     db,
 )
-from marketplace.services.checkout import CheckoutPorts, _optional_import
+from marketplace.services import checkout as checkout_module
+from marketplace.services.checkout import CheckoutPorts, _optional_import, resolve_ports
 from shared.payments import request_hash, signed_result
 from tests import checkout_fakes
 from tests.checkout_fakes import SIGNING_KEY, FakeGateway
@@ -144,13 +146,51 @@ def test_approved_checkout_is_paid_at_server_prices_and_audited(app, client, gat
     assert ADDRESS not in logged and "TEST-APPROVE" not in logged
 
 
-def test_response_matches_openapi_order_schema(app, client, gateway, ids):
+def _conforms(value, schema, schemas, path="$"):
+    """Small OpenAPI 3.0 subset check: $ref, type, nullable, enum, bounds, required,
+    additionalProperties=false and arrays. Returns a list of violations."""
+    if "$ref" in schema:
+        return _conforms(value, schemas[schema["$ref"].rsplit("/", 1)[1]], schemas, path)
+    if value is None:
+        return [] if schema.get("nullable") else [f"{path}: null not allowed"]
+    kinds = {"object": dict, "array": list, "string": str, "integer": int, "boolean": bool}
+    kind = schema.get("type")
+    if kind and (not isinstance(value, kinds[kind]) or (kind == "integer" and value is True)):
+        return [f"{path}: expected {kind}"]
+    errors = []
+    if "enum" in schema and value not in schema["enum"]:
+        errors.append(f"{path}: {value!r} not in enum")
+    if kind == "integer":
+        if value < schema.get("minimum", value) or value > schema.get("maximum", value):
+            errors.append(f"{path}: out of range")
+    if kind == "string" and not schema.get("minLength", 0) <= len(value) <= schema.get(
+        "maxLength", len(value)
+    ):
+        errors.append(f"{path}: bad length")
+    if kind == "object":
+        properties = schema.get("properties", {})
+        errors += [f"{path}.{k}: missing" for k in schema.get("required", []) if k not in value]
+        if schema.get("additionalProperties") is False:
+            errors += [f"{path}.{k}: unexpected" for k in value if k not in properties]
+        for key, item in value.items():
+            if key in properties:
+                errors += _conforms(item, properties[key], schemas, f"{path}.{key}")
+    if kind == "array":
+        if not schema.get("minItems", 0) <= len(value) <= schema.get("maxItems", len(value)):
+            errors.append(f"{path}: bad item count")
+        for index, item in enumerate(value):
+            errors += _conforms(item, schema["items"], schemas, f"{path}[{index}]")
+    return errors
+
+
+@pytest.mark.parametrize("coupon", [None, "WELCOME10"])
+def test_response_conforms_to_openapi_checkout_schema(app, client, gateway, ids, coupon):
     login(client)
-    order = post(client, body(ids["Demo Notebook"])).json["order"]
+    extra = {"coupon_code": coupon} if coupon else {}
+    response = post(client, body(ids["Demo Notebook"], **extra))
     spec = yaml.safe_load(Path("docs/openapi.yaml").read_text(encoding="utf-8"))
     schemas = spec["components"]["schemas"]
-    assert set(order) == set(schemas["Order"]["properties"])
-    assert set(order["items"][0]) == set(schemas["OrderItem"]["properties"])
+    assert _conforms(response.json, schemas["CheckoutResponse"], schemas) == []
 
 
 def test_declined_card_creates_failed_order_and_leaves_stock_and_coupon(
@@ -369,6 +409,50 @@ def test_quantity_above_stock_is_a_conflict_without_charge(app, client, gateway,
     assert gateway.calls == 0 and stock(app, ids["Last Unit"]) == 1
 
 
+def _permissive_loader(session, items, *, lock):
+    """Loads and locks rows but skips every business check, so the coordinator's own
+    checks are the only line of defence in the tests that use it."""
+    query = (
+        select(Product)
+        .where(Product.id.in_([item["product_id"] for item in items]))
+        .order_by(Product.id)
+        .execution_options(populate_existing=True)
+    )
+    return list(session.scalars(query.with_for_update() if lock else query))
+
+
+def test_coordinator_rechecks_stock_itself(app, client, gateway, ids):
+    app.extensions["checkout_ports"] = checkout_fakes.ports(
+        gateway, load_checkout_products=_permissive_loader
+    )
+    login(client)
+    response = post(client, body(ids["Last Unit"], 2))
+    assert response.status_code == 409
+    assert gateway.calls == 0 and stock(app, ids["Last Unit"]) == 1
+
+
+def test_buyer_suspended_after_the_gate_is_stopped_inside_the_transaction(
+    app, client, gateway, ids, monkeypatch
+):
+    """Suspension committed between the route gate and the buyer row lock."""
+    original = checkout_module._reserve
+
+    def reserve_then_suspend(session, buyer_id, *args):
+        result = original(session, buyer_id, *args)
+        session.execute(
+            update(User)
+            .where(User.id == buyer_id)
+            .values(suspended=True)
+            .execution_options(synchronize_session=False)
+        )
+        return result
+
+    monkeypatch.setattr(checkout_module, "_reserve", reserve_then_suspend)
+    login(client)
+    assert post(client, body(ids["Demo Notebook"])).status_code == 403
+    assert gateway.calls == 0 and count(app, Order) == 0
+
+
 def test_products_from_two_sellers_are_rejected(app, client, gateway, ids):
     with app.app_context():
         other = Product(
@@ -454,7 +538,7 @@ def _forge_signature(envelope):
 
 
 @pytest.mark.parametrize("tamper", [_tamper_amount, _forge_signature])
-def test_unverifiable_gateway_result_never_creates_an_order(app, client, ids, tamper):
+def test_unverifiable_gateway_result_never_creates_an_order(app, client, ids, tamper, audit):
     gateway = FakeGateway(tamper=tamper)
     app.extensions["checkout_ports"] = checkout_fakes.ports(gateway)
     login(client)
@@ -465,11 +549,60 @@ def test_unverifiable_gateway_result_never_creates_an_order(app, client, ids, ta
     assert count(app, Order) == 0 and count(app, Payment) == 0
     assert count(app, CheckoutAttempt) == 0  # Rolled back: the same key may be retried.
     assert stock(app, ids["Demo Notebook"]) == 10
+    rejected = [r for r in audit if r["event"] == "payment_rejected"]
+    assert len(rejected) == 1 and rejected[0]["reason"] == "verification_failed"
+    assert rejected[0]["amount_cents"] == 2000 and ADDRESS not in json.dumps(audit)
     # Retry with the SAME key after the channel is fixed: gateway returns the SAME charge.
     gateway.tamper = None
     retry = post(client, payload)
     assert retry.status_code == 201 and retry.json["order"]["status"] == "Paid"
     assert len(gateway.charges) == 1
+
+
+def test_same_key_retry_after_price_change_is_refused_without_new_charge(app, client, ids, audit):
+    """Contract step 6: a key is never reused for a recomputed different amount."""
+    gateway = FakeGateway(tamper=_tamper_amount)
+    app.extensions["checkout_ports"] = checkout_fakes.ports(gateway)
+    login(client)
+    payload = body(ids["Demo Notebook"])
+    assert post(client, payload).status_code == 502  # Charge stored at 2000, no order.
+    with app.app_context():
+        db.session.get(Product, ids["Demo Notebook"]).price_cents = 2500
+        db.session.commit()
+    gateway.tamper = None
+    retry = post(client, payload)
+    assert retry.status_code == 409
+    assert "different details" in retry.json["error"]["message"]
+    assert len(gateway.charges) == 1  # The gateway refused; no second charge exists.
+    stored = next(iter(gateway.charges.values()))
+    assert stored["amount_cents"] == 2000
+    assert count(app, Order) == 0
+    assert [r["reason"] for r in audit if r["event"] == "payment_rejected"] == [
+        "verification_failed",
+        "gateway_key_conflict",
+    ]
+
+
+@dataclasses.dataclass
+class _TypedPayment:
+    protocol_version: int
+    charge_id: str
+    status: str
+    amount_cents: int
+    currency: str
+    idempotency_key: str
+    request_hash: str
+
+
+def test_typed_payment_results_are_accepted(app, client, ids):
+    """VerifiedPayment is a TypedDict (dict); a dataclass result must also work."""
+    gateway = FakeGateway()
+    app.extensions["checkout_ports"] = checkout_fakes.ports(
+        charge_gateway=lambda payload: _TypedPayment(**gateway.charge_gateway(payload))
+    )
+    login(client)
+    response = post(client, body(ids["Demo Notebook"]))
+    assert response.status_code == 201 and response.json["order"]["status"] == "Paid"
 
 
 def _unsigned_result(**changes):
@@ -577,9 +710,41 @@ def test_helper_that_commits_is_detected_and_no_order_is_created(app, client, ga
         gateway, load_checkout_products=committing_loader
     )
     login(client)
-    with pytest.raises(RuntimeError, match="ended the coordinator's transaction"):
-        post(client, body(ids["Demo Notebook"]))
+    payload = body(ids["Demo Notebook"])
+    with pytest.raises(RuntimeError, match="must not commit"):
+        post(client, payload)
     assert count(app, Order) == 0 and gateway.calls == 0
+    assert count(app, CheckoutAttempt) == 0  # The commit was refused, not just detected.
+    app.extensions["checkout_ports"] = checkout_fakes.ports(gateway)
+    assert post(client, payload).status_code == 201  # Same key still works afterwards.
+
+
+def test_helper_that_swallows_the_refusal_still_aborts_checkout(app, client, gateway, ids):
+    def sneaky_loader(session, items, *, lock):
+        products = checkout_fakes.load_checkout_products(session, items, lock=lock)
+        try:
+            session.commit()
+        except RuntimeError:
+            pass
+        return products
+
+    app.extensions["checkout_ports"] = checkout_fakes.ports(
+        gateway, load_checkout_products=sneaky_loader
+    )
+    login(client)
+    with pytest.raises(RuntimeError, match="tried to end"):
+        post(client, body(ids["Demo Notebook"]))
+    assert count(app, Order) == 0 and count(app, CheckoutAttempt) == 0
+
+
+def test_injected_ports_are_ignored_outside_testing(app):
+    injected = CheckoutPorts()
+    app.extensions["checkout_ports"] = injected
+    app.testing = False
+    try:
+        assert resolve_ports(app) is not injected
+    finally:
+        app.testing = True
 
 
 def test_checkout_requires_csrf_login_and_buyer_role(app, client, gateway, ids):

@@ -199,9 +199,28 @@ honest 501; nothing else changes when it lands. Signatures are exactly as in the
   (502) or `ConflictError` (409, gateway key reused with another request). Any other
   exception is treated as an unverifiable payment (502). The coordinator re-checks the
   returned fields against its own total, currency, key and request hash.
-- Helpers must not commit or roll back. The coordinator detects a helper that ends its
-  transaction and aborts. After `decrement_stock`/`redeem_coupon` it refreshes the rows
-  and requires exactly one decrement per product and exactly one coupon use.
+- Helpers must not commit or roll back. While a helper runs, a `before_commit` hook
+  REFUSES any commit (nothing partial persists) and a rollback is detected; either aborts
+  checkout. After `decrement_stock`/`redeem_coupon` the coordinator refreshes the rows and
+  requires exactly one decrement per product and exactly one coupon use.
+- `charge_gateway` returns `VerifiedPayment`, which is a `TypedDict`: return the plain
+  dict produced by `verify_result`. (A dataclass with the same fields is also accepted.)
+- Lock order inside checkout: buyer row `FOR SHARE` → products `FOR UPDATE` in sorted ID
+  order → coupon `FOR UPDATE`. Admin suspension and product/coupon edits must lock the
+  same rows directly (no reverse multi-row order) so they never deadlock with checkout.
+- Step 6 binding: the gateway persists `(gateway key, request hash)` before answering, so
+  a same-key retry with a recomputed different amount is refused by the gateway (409)
+  and never charged. The coordinator maps that to 409 `conflict` without creating an
+  order and audits `payment_rejected`/`gateway_key_conflict`. If prices are unchanged,
+  a same-key retry after a failure reuses the stored charge and completes the order.
+  A charge that succeeded before a marketplace failure, followed by a price change,
+  still needs manual reconciliation (cross-database limitation below).
+- Rejected gateway results are audited after rollback as event `payment_rejected` with
+  `reason` `verification_failed` or `gateway_key_conflict` and the server amount.
+- A missing product returns 422, matching the central guard's `checkout_context`. A
+  same-key replay after a product became Draft is denied 403 by the route gate (P3
+  runs before the handler); the existing order stays visible in the buyer's orders.
+- `app.extensions["checkout_ports"]` is honoured only when `app.testing` is true.
 - Shared money helpers live in `marketplace/services/pricing.py`
   (`percentage_discount_cents` uses Decimal ROUND_HALF_UP; discounts are capped at the
   subtotal). Coupon preview and checkout should both use them so they agree to the cent.

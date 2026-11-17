@@ -57,19 +57,25 @@ def order_json(order):
     }
 
 
+def _safe_message(exc, fallback):
+    """Domain errors are safe by contract; still bound them to one short line."""
+    text = " ".join(str(exc).split())[:200]
+    return text or fallback
+
+
 def register_checkout(app, checkout_context):
     limiter = app.extensions["team_limiter"]
 
     @app.post("/api/checkout", endpoint="checkout.create")
+    @limiter.limit(CHECKOUT_RATE_LIMIT)  # Outermost, exactly like the former stub wiring.
     @protected("checkout.create", checkout_context)
-    @limiter.limit(CHECKOUT_RATE_LIMIT)
     def checkout_create():
         try:
             result = checkout(current_user._get_current_object(), request.get_json())
         except ValidationError as exc:
-            return error("validation_error", str(exc), 422)
+            return error("validation_error", _safe_message(exc, "Invalid checkout."), 422)
         except ConflictError as exc:
-            return error("conflict", str(exc), 409)
+            return error("conflict", _safe_message(exc, "Checkout conflict."), 409)
         except AuthorizationDenied:
             return error("forbidden", "This action is not permitted.", 403)
         except PaymentVerificationError:

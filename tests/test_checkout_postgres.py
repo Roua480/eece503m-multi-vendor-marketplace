@@ -94,9 +94,18 @@ def world():
             max_uses=1,
             created_by=finance.id,
         )
-        db.session.add(coupon)
+        per_buyer = Coupon(
+            code=f"ONCE{uuid.uuid4().hex[:12].upper()}",
+            type="percentage",
+            value=10,
+            valid_from=now - timedelta(days=1),
+            valid_until=now + timedelta(days=1),
+            max_uses=10,
+            created_by=finance.id,
+        )
+        db.session.add_all([coupon, per_buyer])
         db.session.commit()
-        ids["coupons"] = [coupon.id]
+        ids["coupons"] = [coupon.id, per_buyer.id]
         state = {
             "app": app,
             "gateway": gateway,
@@ -104,6 +113,7 @@ def world():
             "last_unit": products[0],
             "plenty": products[1:],
             "coupon": coupon.code,
+            "per_buyer_coupon": per_buyer.code,
         }
     try:
         yield state
@@ -211,6 +221,23 @@ def test_two_buyers_racing_for_the_last_coupon_use_redeem_it_once(world):
     assert sorted(status for status, _ in results) == [201, 409], results
     with app.app_context():
         coupon = db.session.scalar(select(Coupon).where(Coupon.code == world["coupon"]))
+        assert coupon.uses_count == 1
+        uses = db.session.scalar(
+            select(func.count()).select_from(CouponUse).where(CouponUse.coupon_id == coupon.id)
+        )
+        assert uses == 1
+    assert gateway.calls == 1
+
+
+def test_one_buyer_two_keys_cannot_use_a_coupon_twice_concurrently(world):
+    app, gateway = world["app"], world["gateway"]
+    email = world["buyers"][0]
+    code = world["per_buyer_coupon"]  # Plenty of global uses; only once-per-buyer applies.
+    attempts = [(email, _payload(product, coupon_code=code)) for product in world["plenty"]]
+    results = _race(app, attempts)
+    assert sorted(status for status, _ in results) == [201, 409], results
+    with app.app_context():
+        coupon = db.session.scalar(select(Coupon).where(Coupon.code == code))
         assert coupon.uses_count == 1
         uses = db.session.scalar(
             select(func.count()).select_from(CouponUse).where(CouponUse.coupon_id == coupon.id)
