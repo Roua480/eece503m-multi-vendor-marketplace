@@ -1,0 +1,11 @@
+flowchart TD
+    R["AT2 Goal: obtain another buyer's private order data<br/>OR"]
+    R --> A["Change order ID or access another owner's list<br/>T01: gates tested, list handlers pending"]
+    R --> B["Act as the victim<br/>OR"]
+    R --> C["Read outside the normal order API<br/>OR"]
+    B --> B1["Steal / guess login credentials<br/>T07 / T15: session foundation, account integration pending"]
+    B --> B2["Use a leaked session-signing secret<br/>T23: secret handling / deployment review open"]
+    C --> C1["Read DB with compromised excessive privileges<br/>T22: runtime DB least privilege open"]
+    C --> C2["Read logs, errors or retained personal records<br/>T14 / T16 / T25: safe baseline, privacy decisions open"]
+    classDef goal fill:#fee2e2,stroke:#991b1b,color:#3f1414
+    class R goal

@@ -1,0 +1,11 @@
+flowchart TD
+    R["AT3 Goal: exceed stock or discount entitlement<br/>OR"]
+    R --> A["Race the final unit<br/>AND"]
+    A --> A1["Issue competing valid checkouts<br/>normal attacker capability"]
+    A --> A2["Exploit missing / incompatible locks or incorrect decrement<br/>T09 / T21: fake-adapter PG evidence; real inventory pending"]
+    R --> B["Exceed coupon use rules<br/>OR"]
+    B --> B1["Redeem last global use concurrently<br/>T10: real coupon integration pending"]
+    B --> B2["Reuse with another checkout key as same Buyer<br/>T10 / T12: DB uniqueness and coordinator tests; integration pending"]
+    R --> C["Use multiple real accounts as one person<br/>T27: residual product decision proposed, not an assigned per-person rule"]
+    classDef goal fill:#fee2e2,stroke:#991b1b,color:#3f1414
+    class R goal

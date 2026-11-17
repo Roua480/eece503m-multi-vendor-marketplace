@@ -1,0 +1,22 @@
+flowchart TD
+    R["AT1 Goal: obtain a Paid order without the correct payment<br/>OR"]
+    A["Reduce the server total<br/>OR"]
+    B["Make an invalid approval look valid<br/>OR"]
+    C["Reuse one charge for multiple orders<br/>AND"]
+    R --> A
+    R --> B
+    R --> C
+    A --> A1["Edit client prices / quantities<br/>T08: coordinator validation tested"]
+    A --> A2["Exploit discount math or eligibility<br/>T19 / T10: math tested, coupon integration pending"]
+    B --> B1["Send browser status Paid<br/>T08: rejected field"]
+    B --> B2["Forge / substitute gateway result<br/>T11 / T18: verifier tested, live integration pending"]
+    C --> C1["Obtain an old Approved result / charge ID<br/>T12 / T18 / T23"]
+    C --> C2["Choose a replay path<br/>OR"]
+    C2 --> CS["Identical request replay<br/>AND"]
+    CS --> CS1["Bypass persisted checkout idempotency<br/>T12: coordinator tests; real gateway persistence pending"]
+    CS --> CS2["Bypass unique charge-to-order binding<br/>T18: constraint and coordinator tests"]
+    C2 --> CD["Different request substitution<br/>AND"]
+    CD --> CD1["Bypass amount / key / request binding<br/>T18: coordinator tests; real verifier integration pending"]
+    CD --> CD2["Bypass unique charge-to-order binding<br/>T18: constraint and coordinator tests"]
+    classDef goal fill:#fee2e2,stroke:#991b1b,color:#3f1414
+    class R goal
