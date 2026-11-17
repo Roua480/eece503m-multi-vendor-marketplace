@@ -7,3 +7,10 @@ class ValidationError(ValueError):
 
 class ConflictError(ValueError):
     """State, stock, usage or idempotency conflict (HTTP 409)."""
+
+
+class AuthorizationDenied(PermissionError):
+    """A central-policy recheck on locked, fresh rows denied the action (HTTP 403).
+
+    Raised only after marketplace.policy.authorize has already audited the denial.
+    """

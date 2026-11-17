@@ -35,13 +35,15 @@ final feature-level authorization/attack tests as the implementations land.
 | --- | --- |
 | Joud | Registration, password update, seller application, Admin bootstrap and operations, Buyer checkout UI |
 | Roua | Seller CRUD/publish, seller order views/shipping, transactional inventory service, full Seller UI |
-| Abd Rahman | Actual checkout, totals, locking/idempotency, Paid/Failed creation and transaction coordination |
+| Abd Rahman | Checkout coordinator written and tested with contract fakes (`marketplace/services/checkout.py`, `checkout_input.py`, `pricing.py`, `marketplace/checkout_routes.py`): strict input, server totals, idempotency, locked P3 recheck, payment binding checks, Paid/Failed creation, single commit, audit. **Integration pending**: the endpoint returns 501 until Roua's inventory and Nour's gateway client modules merge; concurrency evidence must then be re-run with the real modules. Not complete until then |
 | Mhamad | Coupon creation/quote/preview/redemption, Finance payment list and concurrency enforcement |
 | Nour | Actual gateway charge/idempotency, gateway client integration, Buyer history/delivery UI |
 | Everyone | Feature tests/docs/threat evidence, concurrency/attack suite, final Swagger UI or Postman demo |
 
-No order is created and no payment is charged by the starter. No stock or coupon
-counter is consumed. Admin first-login restrictions are enforced, but bootstrap is
+`POST /api/checkout` is implemented but returns 501 until the inventory and gateway
+client modules named in CONTRACTS.md are merged (and coupons, when a code is sent).
+Its tests use contract fakes (`tests/checkout_fakes.py`); they do not claim that the
+teammates' modules are complete. Admin first-login restrictions are enforced, but bootstrap is
 a stub until Joud implements it; the Admin cannot perform other operations meanwhile.
 API docs are downloadable and importable into Swagger/Postman; the starter docs page
 does not embed Swagger UI. Human approval-free merging is documented; enforcement
