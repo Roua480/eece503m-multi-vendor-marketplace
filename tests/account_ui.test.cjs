@@ -10,9 +10,10 @@ function browser(storage = new Map()) {
   const node = (extra = {}) => ({textContent: "", handlers: {}, addEventListener(type, fn) {this.handlers[type] = fn;}, ...extra});
   const inputs = [{value: "1", max: "5", dataset: {product: "product-a", seller: "seller-a"}}];
   const form = node({dataset: {buyer: "buyer-a"}, elements: {shipping_address: {value: "Test address"}, coupon_code: {value: ""}, test_card_label: {value: "TEST-APPROVE"}}, querySelectorAll: () => inputs});
-  const nodes = {checkout: form, result: node(), quote: node(), preview: node(), pay: node(), "new-order": node({hidden: true})};
+  const nodes = {checkout: form, result: node(), quote: node(), preview: node(), pay: node(), "new-order": node({hidden: true}), "retry-payment": node({hidden: true}), "payment-recovery": node({hidden: true})};
   const requests = [];
   let status = 201;
+  let paymentAttempted;
   const context = {
     document: {getElementById: id => nodes[id] || null},
     sessionStorage: {getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key)},
@@ -23,11 +24,11 @@ function browser(storage = new Map()) {
       requests.push({path, options, payload: JSON.parse(options.body)});
       if (status === 0) throw new Error("Connection lost");
       if (path === "/api/coupons/preview") return {ok: true, status: 200, json: async () => ({subtotal_cents: 2000, discount_cents: 500, total_cents: 1500, currency: "USD"})};
-      return {ok: status < 400, status, json: async () => status < 400 ? {order: {id: "order-a", status: "Paid", total_cents: 1234}, replayed: requests.length > 1} : {error: {message: "Rejected"}}};
+      return {ok: status < 400, status, json: async () => status < 400 ? {order: {id: "order-a", status: "Paid", total_cents: 1234}, replayed: requests.length > 1} : {error: {message: "Rejected", details: {payment_attempted: paymentAttempted}}}};
     },
   };
   vm.runInNewContext(source, context);
-  return {nodes, inputs, storage, requests, setStatus(value) {status = value;}, submit: () => form.handlers.submit({preventDefault() {}})};
+  return {context, nodes, inputs, storage, requests, setStatus(value, attempted) {status = value; paymentAttempted = attempted;}, submit: () => form.handlers.submit({preventDefault() {}}), retry: () => nodes["retry-payment"].handlers.click()};
 }
 
 test("checkout sends only contract inputs and CSRF; identical retries retain the key", async () => {
@@ -92,4 +93,187 @@ test("double-clicking Pay submits one request", async () => {
   const ui = browser();
   await Promise.all([ui.submit(), ui.submit()]);
   assert.equal(ui.requests.length, 1);
+});
+
+for (const status of [400, 401, 403, 422, 429, 501]) {
+  test(`an uncertain payment retains its original key after retry HTTP ${status}`, async () => {
+    const ui = browser();
+    ui.setStatus(0);
+    await ui.submit();
+    const original = ui.requests[0].payload;
+    ui.setStatus(status);
+    await ui.retry();
+    const reloaded = browser(ui.storage);
+    await reloaded.retry();
+    assert.deepEqual(reloaded.requests[0].payload, original);
+  });
+}
+
+test("only a confirmed first-request pre-payment validation failure releases its key", async () => {
+  const ui = browser();
+  ui.setStatus(422, false);
+  await ui.submit();
+  assert.equal(ui.storage.size, 0);
+  ui.inputs[0].value = "2";
+  ui.setStatus(201);
+  await ui.submit();
+  assert.notEqual(ui.requests[0].payload.idempotency_key, ui.requests[1].payload.idempotency_key);
+});
+
+for (const [status, attempted] of [[422, true], [422, undefined], [403, true], [403, undefined]]) {
+  test(`first-request HTTP ${status} with payment_attempted=${attempted} preserves recovery`, async () => {
+    const ui = browser();
+    ui.setStatus(status, attempted);
+    await ui.submit();
+    const original = ui.requests[0].payload;
+    ui.setStatus(201);
+    await ui.retry();
+    assert.deepEqual(ui.requests[1].payload, original);
+  });
+}
+
+test("a last-unit purchase can be recovered after reload without a catalog item", async () => {
+  const ui = browser();
+  ui.setStatus(0);
+  await ui.submit();
+  const original = ui.requests[0].payload;
+  const reloaded = browser(ui.storage);
+  reloaded.inputs.length = 0;
+  reloaded.nodes.checkout.elements.shipping_address.value = "";
+  await reloaded.retry();
+  assert.equal(reloaded.requests.length, 0);
+  reloaded.nodes.checkout.elements.shipping_address.value = "Wrong address";
+  await reloaded.retry();
+  assert.equal(reloaded.requests.length, 0);
+  reloaded.nodes.checkout.elements.shipping_address.value = "Test address";
+  await reloaded.retry();
+  assert.deepEqual(reloaded.requests[0].payload, original);
+  assert.match(reloaded.nodes.result.textContent, /Paid/);
+  assert.ok(!JSON.stringify([...ui.storage.values()]).includes("Test address"));
+});
+
+test("recovery uses the original items coupon and card after the visible form changes", async () => {
+  const ui = browser();
+  ui.nodes.checkout.elements.coupon_code.value = "FIXED500";
+  ui.nodes.checkout.elements.test_card_label.value = "TEST-DECLINE";
+  ui.setStatus(0);
+  await ui.submit();
+  const original = ui.requests[0].payload;
+  ui.inputs[0].value = "3";
+  ui.nodes.checkout.elements.coupon_code.value = "OTHER";
+  ui.nodes.checkout.elements.test_card_label.value = "TEST-APPROVE";
+  ui.setStatus(201);
+  await ui.retry();
+  assert.deepEqual(ui.requests[1].payload, original);
+});
+
+test("older saved attempts remain bound and upgrade when the original form is resubmitted", async () => {
+  const ui = browser();
+  ui.setStatus(0);
+  await ui.submit();
+  const [storageKey, value] = [...ui.storage][0];
+  const saved = JSON.parse(value);
+  delete saved.request;
+  ui.storage.set(storageKey, JSON.stringify(saved));
+  const reloaded = browser(ui.storage);
+  await reloaded.retry();
+  assert.equal(reloaded.requests.length, 0);
+  await reloaded.submit();
+  assert.equal(reloaded.requests[0].payload.idempotency_key, saved.key);
+});
+
+test("a confirmed order survives reload and only an explicit new purchase clears it", async () => {
+  const ui = browser();
+  await ui.submit();
+  const reloaded = browser(ui.storage);
+  assert.match(reloaded.nodes.result.textContent, /order-a.*Paid/);
+  assert.equal(reloaded.nodes["new-order"].hidden, false);
+  reloaded.nodes["new-order"].handlers.click();
+  assert.equal(ui.storage.size, 0);
+});
+
+test("an unresolved attempt cannot be cleared by the new-order handler", async () => {
+  const ui = browser();
+  ui.setStatus(0);
+  await ui.submit();
+  const before = [...ui.storage.values()];
+  ui.nodes["new-order"].handlers.click();
+  assert.deepEqual([...ui.storage.values()], before);
+});
+
+test("unavailable or damaged storage prevents a new payment", async () => {
+  for (const storage of [new Map([["checkout-attempt-buyer-a", "not-json"]]), {get() {throw new Error("Storage blocked");}}]) {
+    const ui = browser(storage);
+    await ui.submit();
+    assert.equal(ui.requests.length, 0);
+    assert.equal(ui.nodes.pay.disabled, true);
+  }
+  const ui = browser();
+  ui.context.sessionStorage.setItem = () => {throw new Error("Quota exceeded");};
+  await ui.submit();
+  assert.equal(ui.requests.length, 0);
+});
+
+function deferPreviews(ui) {
+  const pending = [];
+  const original = ui.context.fetch;
+  ui.context.fetch = (path, options) => {
+    if (path !== "/api/coupons/preview") return original(path, options);
+    return new Promise(resolve => pending.push({resolve, payload: JSON.parse(options.body)}));
+  };
+  const waitFor = async count => {
+    for (let tries = 0; pending.length < count && tries < 100; tries += 1) {
+      await new Promise(resolve => setImmediate(resolve));
+    }
+    assert.ok(pending.length >= count, "Expected preview request did not start");
+  };
+  const complete = (index, total, status = 200) => pending[index].resolve({
+    ok: status < 400, status,
+    json: async () => status < 400 ? {subtotal_cents: total, discount_cents: 0, total_cents: total} : {error: {message: "Old quote error"}},
+  });
+  return {pending, waitFor, complete};
+}
+
+test("editing the cart discards a late coupon quote", async () => {
+  const ui = browser();
+  ui.nodes.checkout.elements.coupon_code.value = "FIXED500";
+  const deferred = deferPreviews(ui);
+  const preview = ui.nodes.preview.handlers.click();
+  await deferred.waitFor(1);
+  ui.inputs[0].value = "2";
+  ui.nodes.checkout.handlers.input();
+  deferred.complete(0, 1500);
+  await preview;
+  assert.equal(ui.nodes.quote.textContent, "");
+});
+
+test("the latest preview wins when responses arrive out of order", async () => {
+  const ui = browser();
+  ui.nodes.checkout.elements.coupon_code.value = "FIXED500";
+  const deferred = deferPreviews(ui);
+  const first = ui.nodes.preview.handlers.click();
+  await deferred.waitFor(1);
+  ui.inputs[0].value = "2";
+  ui.nodes.checkout.handlers.change();
+  const second = ui.nodes.preview.handlers.click();
+  await deferred.waitFor(2);
+  deferred.complete(1, 4000);
+  await second;
+  deferred.complete(0, 2000);
+  await first;
+  assert.match(ui.nodes.quote.textContent, /40.00/);
+  assert.doesNotMatch(ui.nodes.quote.textContent, /20.00/);
+});
+
+test("a stale preview failure cannot overwrite a payment outcome", async () => {
+  const ui = browser();
+  ui.nodes.checkout.elements.coupon_code.value = "FIXED500";
+  const deferred = deferPreviews(ui);
+  const preview = ui.nodes.preview.handlers.click();
+  await deferred.waitFor(1);
+  await ui.submit();
+  deferred.complete(0, 0, 422);
+  await preview;
+  assert.match(ui.nodes.result.textContent, /Paid/);
+  assert.equal(ui.nodes.quote.textContent, "");
 });

@@ -73,11 +73,21 @@ def register_checkout(app, checkout_context):
         try:
             result = checkout(current_user._get_current_object(), request.get_json())
         except ValidationError as exc:
-            return error("validation_error", _safe_message(exc, "Invalid checkout."), 422)
+            return error(
+                "validation_error",
+                _safe_message(exc, "Invalid checkout."),
+                422,
+                details={"payment_attempted": getattr(exc, "payment_attempted", True)},
+            )
         except ConflictError as exc:
             return error("conflict", _safe_message(exc, "Checkout conflict."), 409)
-        except AuthorizationDenied:
-            return error("forbidden", "This action is not permitted.", 403)
+        except AuthorizationDenied as exc:
+            return error(
+                "forbidden",
+                "This action is not permitted.",
+                403,
+                details={"payment_attempted": getattr(exc, "payment_attempted", True)},
+            )
         except PaymentVerificationError:
             return error(
                 "payment_verification_failed",

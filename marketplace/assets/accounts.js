@@ -15,6 +15,7 @@
       const message = response.status === 501 ? "This feature is awaiting service integration. Please try again later." : data.error?.message;
       const error = new Error(message || "Request failed. Please try again.");
       error.status = response.status;
+      error.paymentAttempted = data.error?.details?.payment_attempted;
       throw error;
     }
     return data;
@@ -44,11 +45,53 @@
   const checkout = document.getElementById("checkout");
   if (!checkout) return;
   const storageKey = "checkout-attempt-" + checkout.dataset.buyer;
-  let attempt = JSON.parse(sessionStorage.getItem(storageKey) || "null");
+  let attempt = null;
   let busy = false;
+  let storageBlocked = false;
+  let quoteRevision = 0;
+  const retryButton = document.getElementById("retry-payment");
+  const newOrderButton = document.getElementById("new-order");
+  function saveAttempt(next) {
+    try {
+      if (next) sessionStorage.setItem(storageKey, JSON.stringify(next));
+      else sessionStorage.removeItem(storageKey);
+    } catch {
+      throw new Error("Unable to save payment recovery information. No new payment can be started. Check My orders before retrying.");
+    }
+    attempt = next;
+  }
+  function syncControls() {
+    document.getElementById("pay").disabled = busy || storageBlocked;
+    retryButton.hidden = !attempt;
+    retryButton.disabled = busy || storageBlocked;
+    newOrderButton.hidden = !attempt?.order;
+    newOrderButton.disabled = busy || storageBlocked;
+    document.getElementById("payment-recovery").hidden = !attempt || Boolean(attempt.order);
+  }
+  const money = cents => "$" + Math.floor(cents / 100) + "." + String(cents % 100).padStart(2, "0");
+  function showOrder(order, replayed) {
+    result.textContent = `Order ${order.id}: ${order.status}. Total ${money(order.total_cents)} USD${replayed ? " (existing order)" : ""}.`;
+  }
+  try {
+    const saved = sessionStorage.getItem(storageKey);
+    if (saved != null) {
+      attempt = JSON.parse(saved);
+      if (!attempt || typeof attempt !== "object" || Array.isArray(attempt)
+        || typeof attempt.key !== "string" || !/^[A-Za-z0-9_-]{16,128}$/.test(attempt.key)
+        || typeof attempt.fingerprint !== "string" || !/^[a-f0-9]{64}$/.test(attempt.fingerprint)) {
+        throw new Error("Invalid saved attempt");
+      }
+    }
+    if (attempt?.order) showOrder(attempt.order, true);
+  } catch {
+    storageBlocked = true;
+    result.textContent = "Payment recovery information is unavailable. Check My orders before starting another payment.";
+  }
+  syncControls();
   document.getElementById("new-order").addEventListener("click", () => {
-    sessionStorage.removeItem(storageKey);
-    location.reload();
+    if (busy || storageBlocked || !attempt?.order) return;
+    try { saveAttempt(null); location.reload(); }
+    catch (error) { result.textContent = error.message; }
   });
   function items() {
     const selected = [...checkout.querySelectorAll("[data-product]")].filter(input => Number(input.value) !== 0);
@@ -60,42 +103,72 @@
       return {product_id: input.dataset.product, quantity};
     });
   }
-  const money = cents => "$" + Math.floor(cents / 100) + "." + String(cents % 100).padStart(2, "0");
-  checkout.addEventListener("input", () => { document.getElementById("quote").textContent = ""; });
+  function invalidateQuote() {
+    quoteRevision += 1;
+    document.getElementById("quote").textContent = "";
+  }
+  checkout.addEventListener("input", invalidateQuote);
+  checkout.addEventListener("change", invalidateQuote);
   document.getElementById("preview").addEventListener("click", async () => {
     if (busy) return;
+    invalidateQuote();
+    const revision = quoteRevision;
     try {
       const code = checkout.elements.coupon_code.value.trim();
       if (!code) throw new Error("Enter a coupon code to preview.");
       const quote = await api("/api/coupons/preview", "POST", {items: items(), coupon_code: code});
+      if (revision !== quoteRevision) return;
       document.getElementById("quote").textContent = `Subtotal ${money(quote.subtotal_cents)}; discount ${money(quote.discount_cents)}; total ${money(quote.total_cents)} USD. Final total is checked at payment.`;
-    } catch (error) { result.textContent = error.message; }
+    } catch (error) { if (revision === quoteRevision) result.textContent = error.message; }
   });
-  checkout.addEventListener("submit", async event => {
-    event.preventDefault();
-    if (busy) return;
+  async function pay(recoverPrevious) {
+    if (busy || storageBlocked) return;
+    const previousAttempt = attempt;
     busy = true;
-    document.getElementById("pay").disabled = true;
+    invalidateQuote();
+    syncControls();
     try {
-      const payload = {items: items(), shipping_address: checkout.elements.shipping_address.value.trim(), test_card_label: checkout.elements.test_card_label.value};
-      const coupon = checkout.elements.coupon_code.value.trim();
-      if (coupon) payload.coupon_code = coupon;
+      let payload;
+      const address = checkout.elements.shipping_address.value.trim();
+      if (!address || address.length > 1000) throw new Error("Enter the original shipping address to retry, or a shipping address for a new order.");
+      if (recoverPrevious) {
+        if (!attempt?.request) throw new Error("Re-enter the original cart and shipping address, then use Pay to recover this older checkout.");
+        // Retry the saved request even if the current catalog no longer lists an item.
+        // The server alone checks authorization, stock and any existing order.
+        payload = {...attempt.request, shipping_address: address};
+      } else {
+        payload = {items: items(), test_card_label: checkout.elements.test_card_label.value, shipping_address: address};
+        const coupon = checkout.elements.coupon_code.value.trim();
+        if (coupon) payload.coupon_code = coupon;
+      }
+      // Fixed field order also preserves fingerprints from the earlier controller.
+      payload = {items: payload.items, shipping_address: payload.shipping_address, test_card_label: payload.test_card_label, ...(payload.coupon_code ? {coupon_code: payload.coupon_code} : {})};
       const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(payload)));
       const fingerprint = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
       if (attempt && attempt.fingerprint !== fingerprint) throw new Error("The previous payment attempt must be resolved before changing this checkout. Retry the original selection or check My orders.");
-      if (!attempt) attempt = {fingerprint, key: crypto.randomUUID()};
-      sessionStorage.setItem(storageKey, JSON.stringify(attempt));
+      const recoverableRequest = {items: payload.items, test_card_label: payload.test_card_label, ...(payload.coupon_code ? {coupon_code: payload.coupon_code} : {})};
+      saveAttempt({...attempt, fingerprint, key: attempt?.key || crypto.randomUUID(), request: recoverableRequest});
       result.textContent = "Processing payment…";
       const data = await api("/api/checkout", "POST", {...payload, idempotency_key: attempt.key});
-      result.textContent = `Order ${data.order.id}: ${data.order.status}. Total ${money(data.order.total_cents)} USD${data.replayed ? " (existing order)" : ""}.`;
-      document.getElementById("new-order").hidden = false;
+      const order = {id: data.order.id, status: data.order.status, total_cents: data.order.total_cents};
+      saveAttempt({...attempt, order});
+      showOrder(order, data.replayed);
     } catch (error) {
       result.textContent = error.message;
-      if ([400, 401, 403, 422, 429, 501].includes(error.status)) {
-        attempt = null;
-        sessionStorage.removeItem(storageKey);
+      // A rejection on a retry says nothing about the original payment's outcome.
+      // Only a first request's definitive pre-charge rejection can release its key.
+      const beforeCharge = [400, 401, 429, 501].includes(error.status)
+        || ([403, 422].includes(error.status) && error.paymentAttempted === false);
+      if (!previousAttempt && beforeCharge) {
+        try { saveAttempt(null); }
+        catch (storageError) { result.textContent = storageError.message; }
       }
     }
-    finally { busy = false; document.getElementById("pay").disabled = false; }
+    finally { busy = false; syncControls(); }
+  }
+  checkout.addEventListener("submit", event => {
+    event.preventDefault();
+    return pay(false);
   });
+  retryButton.addEventListener("click", () => pay(true));
 })();

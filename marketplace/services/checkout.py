@@ -370,6 +370,7 @@ def _locked_checkout(session, ports, buyer_id, request, attempt, now, trace):
         "idempotency_key": gateway_idempotency_key(buyer_id, request.idempotency_key),
     }
     trace["amount_cents"] = total
+    trace["payment_attempted"] = True
     payment = verify_payment_binding(_charge(session, ports, charge_request), charge_request)
     if session.scalar(select(Payment.id).where(Payment.charge_id == payment["charge_id"])):
         raise PaymentVerificationError("Charge is already bound to another order.")
@@ -467,7 +468,11 @@ def _audit_rejection(buyer_id, reason, trace):
 def checkout(user, payload, *, ports=None, now=None):
     """Contract entry point. Raises ValidationError, ConflictError, AuthorizationDenied,
     PaymentVerificationError or CheckoutUnavailable; the route maps them to HTTP."""
-    request = parse_checkout_request(payload)
+    try:
+        request = parse_checkout_request(payload)
+    except ValidationError as exc:
+        exc.payment_attempted = False
+        raise
     ports = ports if ports is not None else resolve_ports(current_app)
     _require_ports(ports, request)
     session = db.session()  # The request's Session, adopted as-is (CONTRACTS.md).
@@ -487,6 +492,10 @@ def checkout(user, payload, *, ports=None, now=None):
         session.commit()
     except BaseException as exc:
         session.rollback()
+        if isinstance(exc, (ValidationError, AuthorizationDenied)):
+            # A helper can fail validation even after charging. Do not let a
+            # browser treat every 422 as proof that no payment was attempted.
+            exc.payment_attempted = trace.get("payment_attempted", False)
         if isinstance(exc, PaymentVerificationError):
             _audit_rejection(buyer_id, "verification_failed", trace)
         elif isinstance(exc, GatewayConflict):

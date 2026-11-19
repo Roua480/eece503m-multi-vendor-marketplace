@@ -221,6 +221,14 @@ honest 501; nothing else changes when it lands. Signatures are exactly as in the
   same-key replay after a product became Draft is denied 403 by the route gate (P3
   runs before the handler); the existing order stays visible in the buyer's orders.
 - `app.extensions["checkout_ports"]` is honoured only when `app.testing` is true.
+- Checkout service validation/authorization failures add the optional boolean
+  `error.details.payment_attempted` to their existing 422/403 response. False means
+  this request stopped before the gateway call; true means payment may have happened.
+  The route defaults unknown phase to true. This does not prove any earlier request
+  was uncharged: browser retries must retain the original key after an uncertain
+  response, including after a later validation, permission or rate-limit error.
+  Central guard errors retain their existing envelope. No helper signature, request
+  body, transaction boundary or payment policy changes.
 - Shared money helpers live in `marketplace/services/pricing.py`
   (`percentage_discount_cents` uses Decimal ROUND_HALF_UP; discounts are capped at the
   subtotal). Coupon preview and checkout should both use them so they agree to the cent.
