@@ -20,6 +20,8 @@ jobs:
       - run: python -m pip check
       - run: python -m ruff check .
       - run: python -m ruff format --check .
+      - name: Test account and checkout browser controller
+        run: node --test tests/account_ui.test.cjs
       - run: python -m pytest -m 'not postgres' --cov=marketplace --cov=gateway --cov=shared --cov-report=term-missing
   postgres:
     runs-on: ubuntu-24.04
