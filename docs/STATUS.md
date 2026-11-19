@@ -33,7 +33,7 @@ final feature-level authorization/attack tests as the implementations land.
 
 | Owner | Current status / remaining work |
 | --- | --- |
-| Joud | Account/Admin APIs and registration/Buyer checkout UI implemented on this branch. Real payment/coupon integration, supported-runtime CI and PostgreSQL evidence remain pending; see JOUD_VALIDATION.md |
+| Joud | Account/Admin APIs and registration/Buyer checkout UI implemented on this branch. Retry/reload/coupon-preview review fixes added. Previous head passed quality/postgres/compose-smoke CI; updated-head CI and real payment/coupon integration evidence remain pending; see JOUD_VALIDATION.md |
 | Roua | Seller CRUD/publish, seller order views/shipping, transactional inventory service, full Seller UI |
 | Abd Rahman | Checkout coordinator written and tested with contract fakes (`marketplace/services/checkout.py`, `checkout_input.py`, `pricing.py`, `marketplace/checkout_routes.py`): strict input, server totals, idempotency, locked P3 recheck, payment binding checks, Paid/Failed creation, single commit, audit. **Integration pending**: the endpoint returns 501 until Roua's inventory and Nour's gateway client modules merge; concurrency evidence must then be re-run with the real modules. Not complete until then |
 | Mhamad | Coupon creation/quote/preview/redemption, Finance payment list and concurrency enforcement |

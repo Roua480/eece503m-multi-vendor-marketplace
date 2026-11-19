@@ -27,11 +27,16 @@ No database schema or teammate service interfaces changed.
 - Browser requests obtain CSRF tokens from the server. Scripts are local files and
   run under the existing CSP without inline-script exceptions. Templates retain
   escaping and API output enters the page through `textContent`.
-- A pending checkout key and SHA-256 request fingerprint are retained in tab-scoped
-  session storage, scoped by Buyer ID. No shipping address or card data is stored.
-  Identical retries/reloads reuse the key; changes to an uncertain attempt are blocked.
-  Definitive pre-payment rejection permits correction; returned orders offer an
-  explicit button to begin another purchase.
+- A pending checkout key, SHA-256 request fingerprint and recoverable request
+  (item IDs/quantities, optional coupon and simulated test-card label) are retained
+  in tab-scoped session storage, scoped by Buyer ID. Shipping addresses, credentials,
+  and real card data are not stored. An explicit retry control uses the saved items
+  even if they disappeared from the catalog; the buyer re-enters the original address
+  and the fingerprint must match. Changes to an uncertain attempt are blocked.
+  A first request's confirmed pre-charge rejection permits correction; later errors
+  never discard an earlier uncertain key. Validation phase comes from the server
+  rather than assuming every 422 is uncharged. Returned orders store only ID, status
+  and total so reload can show the outcome; starting another purchase is explicit.
 - Buyer password change, seller application and logout controls are on `/checkout`.
   Admin and Finance remain API-only, as required by the brief.
 
@@ -102,3 +107,43 @@ the documented local loopback setup. Do not enable demo seed on a public deploym
 No public TLS deployment or secret rotation was performed. T25 retention/disposal
 and T15/T27 multiple-account discount abuse remain team decisions; email uniqueness
 does not prove a unique person. This implementation does not silently accept those risks.
+
+
+## Review fixes, November 19, 2026
+
+Self-review reproduced three controller bugs: lost-response then rejected retry
+forgot its key; reloading after a last-unit purchase lost the recoverable selection;
+an old coupon preview could overwrite the current cart's display. All three were
+fixed with behavior-based regression tests in `tests/account_ui.test.cjs`.
+
+The follow-up review also checked failures after gateway invocation. Checkout now
+marks service validation/authorization errors with `payment_attempted` using its
+existing transaction trace. The route exposes that boolean through the existing
+optional error-details field. This small compatible addition is a handoff for
+Abd Rahman and Nour; no teammate architecture or helper interface was replaced.
+No external notifications were sent. `tests/test_checkout.py` covers validation and
+permission errors both before and after a fake gateway call, plus replay after a
+last-unit product disappears from the checkout page. Assertions verify no second
+charge, no extra order and no negative stock; this is SQLite/contract-fake evidence.
+
+The 26 Node tests cover the three original findings, all six retry rejection statuses,
+pre-charge versus post-charge validation, empty/mismatched recovery address, saved
+card/coupon binding, legacy key preservation, storage failures, confirmed-order reload,
+unresolved new-order prevention, reversed preview response order and stale preview
+errors after payment. Lint, formatting and JavaScript syntax checks passed.
+
+Self-review found no remaining blocker in the updated paths after these checks.
+This is the authoring chat's review, not the separate reviewer required before merge.
+Existing legacy fingerprint-only entries cannot reconstruct items already absent
+from the catalog; their key is preserved and the UI directs the buyer to recover the
+original selection or inspect orders. Clearing browser storage or closing the tab
+still removes local recovery data. Backend idempotency remains authoritative, and
+real inventory/gateway/coupon and Buyer-order integration must still be rehearsed
+when the respective owners' modules land. No real payment end-to-end result is claimed.
+
+Final local rerun after the fixes: **541 Python tests passed, 9 PostgreSQL tests
+skipped**, using the documented Python 3.11 compatibility environment; **26 Node
+tests passed**. The five OpenAPI checks, lint and formatting checks passed.
+The previous pushed head passed all three GitHub CI jobs; the new head must be
+checked again after pushing. Local Docker startup and smoke were also verified
+after the initial implementation; the running images need rebuilding for these fixes.
