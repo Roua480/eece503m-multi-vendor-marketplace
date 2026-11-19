@@ -39,3 +39,10 @@ Buyer checkout-controller evidence: `node --test tests/account_ui.test.cjs` cove
 minimal request fields, CSRF, single-seller/quantity checks, same-key retries after
 reload, and unavailable integration messaging. DOM/HTTP doubles are not a live
 browser/payment demo; A18 remains integration-dependent.
+
+Account security addendum: `tests/test_account_hardening.py` covers copied-cookie
+logout revocation, absolute session expiry, distributed-source guessing, Admin
+self-suspension, field tampering, page escaping and secure cookie configuration.
+It includes a dedicated PostgreSQL cross-instance revocation test. See
+[ACCOUNT_SECURITY_REVIEW.md](ACCOUNT_SECURITY_REVIEW.md) for actual execution
+evidence and limits; account hardening does not close real payment integration.

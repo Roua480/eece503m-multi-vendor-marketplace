@@ -42,8 +42,9 @@ not something solved by a marketplace SQL transaction.
 
 Current evidence: policy/audit/login/catalog foundations are present. Checkout
 validation, pricing, idempotency and transaction coordination are implemented and
-tested with **contract fakes**. Real inventory/coupon/gateway adapters and most
-account/seller/buyer handlers remain pending. See [STATUS.md](STATUS.md).
+tested with **contract fakes**. Real inventory/coupon/gateway adapters and most Seller/order handlers remain
+pending. Account/Admin handlers and Buyer checkout UI are implemented on this
+branch; their latest security evidence is in ACCOUNT_SECURITY_REVIEW.md. See [STATUS.md](STATUS.md).
 The HTTP checkout endpoint reports `integration-pending` and returns 501 until its
 required adapters exist; a fake-backed test is not a successful real gateway flow.
 
@@ -144,8 +145,8 @@ or passing gate does not close a threat whose real feature integration is pendin
 | T03 | Buyer+Seller purchases own listing | Role union plus P3; locked recheck | `tests/test_authorization_matrix.py`, `tests/test_authorization_routes.py`; checkout: `services/checkout.py::_locked_checkout` re-runs `authorize` on locked rows, `tests/test_checkout.py::test_draft_and_self_purchase_are_denied_by_policy`, `::test_policy_is_rechecked_on_locked_rows` | Zakaria/Abd Rahman |
 | T04 | User skips/repeats order state | P1/P4 and conditional locked update | Route gates test all four states/wrong owners; `tests/test_authorization_postgres.py` tests refreshed locked state; real shipping/delivery writes Pending | Zakaria/Roua/Nour |
 | T05 | New route or policy error bypasses permissions | Global guard, missing grants deny, errors fail closed | `tests/test_http.py`, `tests/test_authorization_matrix.py`, `tests/test_authorization_routes.py`: every policy error denies/logs; full role/action/config checks | Zakaria |
-| T06 | Role or verification spoofed in browser | Server-loaded attributes, registration allowlist | Route tests reject body/query/session role claims and tampered cookies, observe DB role changes; registration tests Pending | Zakaria/Joud |
-| T07 | Suspended/stolen old session remains usable | DB suspension + version check each request | Session foundation tests; Admin suspension endpoint Pending | Joud |
+| T06 | Role or verification spoofed in browser | Server-loaded attributes, registration allowlist | Route tests reject body/query/session role claims and tampered cookies, observe DB role changes; registration and tampering tests in `tests/test_accounts.py` and `tests/test_account_hardening.py`; real Seller/order serialization still owner-dependent | Zakaria/Joud |
+| T07 | Suspended/stolen old session remains usable | DB suspension + version check each request | Account/Admin suspension, password/bootstrap/logout revocation and absolute session-age tests in `tests/test_accounts.py` and `tests/test_account_hardening.py`; dedicated PostgreSQL logout test included | Joud |
 | T08 | Forged prices/negative/fractional quantities | Exact request schemas, strict integers, server calculations | `services/checkout_input.py`, `services/pricing.py`; `tests/test_checkout.py` (client money/status fields, quantities), `tests/test_checkout_money_and_input.py` | Abd Rahman |
 | T09 | Concurrent overselling | Product locks, ordered lock acquisition, bounded updates | Coordinator: sorted IDs, expired identity map, exact-once decrement check; `tests/test_checkout_postgres.py::test_two_buyers_racing_for_the_last_unit_produce_one_paid_order` (contract fakes; re-run with Roua's module) | Roua/Abd Rahman |
 | T10 | Coupon reused/exhausted concurrently | Coupon lock, unique buyer-use row, cap constraint | Constraints present; redemption/concurrency Pending | Mhamad |
@@ -153,9 +154,9 @@ or passing gate does not close a threat whose real feature integration is pendin
 | T12 | Duplicate request double charges or creates two orders | Persisted scoped idempotency, request hashes, unique charge/order | `services/checkout.py::_replay/_reserve`; `tests/test_checkout.py` (replay, 409, per-buyer scope, charge-ID reuse), `tests/test_checkout_postgres.py::test_concurrent_retries_with_one_key_create_one_order_and_one_charge`; gateway side Pending (Nour) | Abd Rahman/Nour |
 | T13 | CSRF changes state through logged-in browser | Global CSRF incl login; same-site cookie | `tests/test_http.py`; each feature preserves control | Joud/all |
 | T14 | Injection or script execution | Bound SQL, escaped Jinja, CSP, strict validation | Foundation catalog/header tests; feature checks Pending | All |
-| T15 | Credential/coupon guessing | Login/preview/checkout rate limits | Wiring/tests present; completed feature scenarios Pending | Joud/Mhamad/Abd Rahman |
+| T15 | Credential/coupon guessing | Login/preview/checkout rate limits | IP limits plus shared login-email/per-Buyer limits; cross-IP and cross-login-route tests in `tests/test_account_hardening.py`; real coupon/checkout scenarios still integration-dependent | Joud/Mhamad/Abd Rahman |
 | T16 | Untraceable attack or sensitive log leak | Required event schemas, bounded machine values, safe errors, UTC/request correlation | `tests/test_audit.py`, checkout/HTTP policy log tests; helpers implemented, owner feature-event calls Pending | Zakaria/all |
-| T17 | Default Admin bypass / Finance privilege mixing | Bootstrap restriction, constrained staff roles | Foundation policy/constraints; bootstrap endpoint Pending | Joud |
+| T17 | Default Admin bypass / Finance privilege mixing | Bootstrap restriction, constrained staff roles | Bootstrap/default replacement and self-suspension safeguard tested in `tests/test_accounts.py` / `tests/test_account_hardening.py` | Joud |
 | T18 | Gateway result substituted, altered or replayed onto another order | HMAC verify (Nour) + coordinator re-checks amount/currency/key/request hash; unique charge ID | `services/checkout.py::verify_payment_binding`; `tests/test_checkout.py::test_unverifiable_gateway_result_never_creates_an_order`, `::test_coordinator_rechecks_payment_bindings`, `::test_a_charge_id_can_be_bound_to_only_one_order` | Abd Rahman/Nour |
 | T19 | Discount abuse: rounding, oversize fixed coupon, negative total | Decimal ROUND_HALF_UP, cap at subtotal, integer cents only | `services/pricing.py`; `tests/test_checkout_money_and_input.py`, `tests/test_checkout.py::test_fixed_coupon_never_makes_total_negative` | Abd Rahman/Mhamad |
 | T20 | Mixed-seller cart or decline that still moves stock/coupon | Single-seller check on locked rows; decline writes no stock/coupon | `tests/test_checkout.py::test_products_from_two_sellers_are_rejected`, `::test_declined_card_creates_failed_order_and_leaves_stock_and_coupon` | Abd Rahman |
@@ -195,3 +196,10 @@ Joud's account/Admin APIs and Buyer checkout controller are implemented on the
 feature branch. See [JOUD_VALIDATION.md](JOUD_VALIDATION.md) for F01/F04/F12 and
 T06/T07/T13/T15/T17/T23/T25 controls, negative tests, and evidence limits. This
 does not establish real payment integration or close the shared deployment risks.
+
+## Word-model account hardening addendum
+
+[ACCOUNT_SECURITY_REVIEW.md](ACCOUNT_SECURITY_REVIEW.md) maps the original Word
+T06/T07/T13/T15/T17/T23/T25/T28/T29/T34 to actual controls, regression tests and
+remaining owner work. It supersedes historical account-stub status, while leaving
+real gateway/coupon/inventory, deployment and residual decisions explicitly open.
