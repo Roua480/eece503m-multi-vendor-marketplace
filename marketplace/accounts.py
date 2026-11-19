@@ -1,0 +1,236 @@
+"""Account and Admin operations using fresh, locked database attributes."""
+
+import re
+
+from flask import jsonify, render_template, request, session
+from flask_login import current_user, login_user
+from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError
+from werkzeug.security import check_password_hash, generate_password_hash
+
+from marketplace.audit import admin_operation, emit
+from marketplace.auth import user_json
+from marketplace.models import User, db
+from marketplace.policy import authorize, protected
+from marketplace.seed import DEMO_PASSWORD
+from marketplace.services.errors import AuthorizationDenied, ConflictError, ValidationError
+from shared.http import error
+
+
+def body(fields):
+    data = request.get_json()
+    if not isinstance(data, dict) or set(data) != set(fields):
+        raise ValidationError("Provide exactly the documented fields.")
+    return data
+
+
+def text(value, label, maximum, minimum=1, *, trim=True):
+    if not isinstance(value, str):
+        raise ValidationError(f"Invalid {label}.")
+    value = value.strip() if trim else value
+    if not minimum <= len(value) <= maximum or (trim and any(ord(c) < 32 for c in value)):
+        raise ValidationError(f"Invalid {label}.")
+    return value
+
+
+def email(value):
+    value = text(value, "email", 254).lower()
+    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", value):
+        raise ValidationError("Invalid email.")
+    return value
+
+
+def locked_user(user_id):
+    return db.session.scalar(
+        select(User)
+        .where(User.id == user_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+
+
+def actor(action):
+    user = locked_user(current_user.id)
+    if user is None or session.get("session_version") != user.session_version:
+        raise AuthorizationDenied()
+    if not authorize(user, action):
+        raise AuthorizationDenied()
+    return user
+
+
+def refresh_session(user, version):
+    session.clear()
+    login_user(user, remember=False, fresh=True)
+    # Preserve this operation's version if another change commits immediately after it.
+    session["session_version"] = version
+
+
+def register_accounts(app):
+    # Domain errors roll back any account mutation before returning a safe envelope.
+    def handle(function):
+        from functools import wraps
+
+        @wraps(function)
+        def wrapped(*args, **kwargs):
+            try:
+                return function(*args, **kwargs)
+            except ValidationError as exc:
+                db.session.rollback()
+                return error("validation_error", str(exc), 422)
+            except ConflictError as exc:
+                db.session.rollback()
+                return error("conflict", str(exc), 409)
+            except AuthorizationDenied:
+                db.session.rollback()
+                return error("forbidden", "This action is not permitted.", 403)
+            except IntegrityError:
+                db.session.rollback()
+                return error(
+                    "conflict", "Account information conflicts with an existing account.", 409
+                )
+
+        return wrapped
+
+    @app.get("/register")
+    @protected("auth.register")
+    def registration_page():
+        return render_template("register.html")
+
+    @app.post("/api/auth/register")
+    @protected("auth.register")
+    @handle
+    def registration():
+        data = body({"full_name", "email", "phone", "password"})
+        user = User(
+            full_name=text(data["full_name"], "name", 120),
+            email=email(data["email"]),
+            phone=text(data["phone"], "phone", 32),
+            password_hash=generate_password_hash(
+                text(data["password"], "password", 128, 12, trim=False)
+            ),
+            is_buyer=True,
+        )
+        db.session.add(user)
+        db.session.commit()
+        emit("account_registered", actor_id=user.id, resource_type="User", resource_id=user.id)
+        return jsonify(user=user_json(user)), 201
+
+    @app.patch("/api/auth/password")
+    @protected("auth.password")
+    @handle
+    def password_change():
+        data = body({"current_password", "new_password"})
+        old = text(data["current_password"], "current password", 128, trim=False)
+        new = text(data["new_password"], "new password", 128, 12, trim=False)
+        user = actor("auth.password")
+        if not check_password_hash(user.password_hash, old):
+            return error("invalid_credentials", "Invalid current password.", 401)
+        if check_password_hash(user.password_hash, new):
+            raise ConflictError("Choose a different password.")
+        user.password_hash = generate_password_hash(new)
+        user.session_version += 1
+        version = user.session_version
+        db.session.commit()
+        refresh_session(user, version)
+        emit("password_changed", actor_id=user.id, resource_type="User", resource_id=user.id)
+        return jsonify(user=user_json(user))
+
+    @app.post("/api/seller/application")
+    @protected("seller.apply")
+    @handle
+    def seller_application():
+        data = body({"store_name"})
+        store_name = text(data["store_name"], "store name", 120)
+        user = actor("seller.apply")
+        if user.is_seller:
+            raise ConflictError("A seller application already exists.")
+        user.store_name = store_name
+        user.is_seller = True
+        user.seller_verified = False
+        db.session.commit()
+        emit("seller_applied", actor_id=user.id, resource_type="User", resource_id=user.id)
+        return jsonify(user=user_json(user))
+
+    @app.post("/api/admin/bootstrap")
+    @protected("admin.bootstrap")
+    @handle
+    def bootstrap():
+        data = body({"current_password", "new_email", "new_password"})
+        old = text(data["current_password"], "current password", 128, trim=False)
+        new_email = email(data["new_email"])
+        new_password = text(data["new_password"], "new password", 128, 12, trim=False)
+        user = actor("admin.bootstrap")
+        if not user.must_reset_credentials:
+            raise ConflictError("Admin bootstrap is already complete.")
+        if not check_password_hash(user.password_hash, old):
+            return error("invalid_credentials", "Invalid current password.", 401)
+        if (
+            new_email in {"admin@demo.local", user.email}
+            or new_password == DEMO_PASSWORD
+            or check_password_hash(user.password_hash, new_password)
+        ):
+            raise ValidationError("Replace both the default email and password.")
+        user.email = new_email
+        user.password_hash = generate_password_hash(new_password)
+        user.must_reset_credentials = False
+        user.session_version += 1
+        version = user.session_version
+        db.session.commit()
+        refresh_session(user, version)
+        admin_operation(actor_id=user.id, action="admin.bootstrap", target_user_id=user.id)
+        return jsonify(user=user_json(user))
+
+    def operation(action, user_id):
+        # A single sorted lock order also handles two admins targeting each other.
+        if request.content_length and body(set()) != {}:
+            raise ValidationError("This operation takes no fields.")
+        actor_id = current_user.id
+        users = {
+            u.id: u
+            for u in db.session.scalars(
+                select(User)
+                .where(User.id.in_(sorted({actor_id, user_id})))
+                .order_by(User.id)
+                .with_for_update()
+                .execution_options(populate_existing=True)
+            )
+        }
+        admin = users.get(actor_id)
+        target = users.get(user_id)
+        if (
+            admin is None
+            or session.get("session_version") != admin.session_version
+            or not authorize(admin, action)
+        ):
+            raise AuthorizationDenied()
+        if target is None:
+            return error("not_found", "Account not found.", 404)
+        if action == "admin.verify_seller":
+            if not target.is_seller or target.suspended:
+                raise ConflictError("Only an active seller can be verified.")
+            target.seller_verified = True
+        elif action == "admin.suspend":
+            if not target.suspended:
+                target.suspended = True
+                target.session_version += 1
+        else:
+            target.suspended = False
+        db.session.commit()
+        admin_operation(actor_id=actor_id, action=action, target_user_id=target.id)
+        return jsonify(user=user_json(target))
+
+    for suffix, action in (
+        ("sellers/<user_id>/verify", "admin.verify_seller"),
+        ("accounts/<user_id>/suspend", "admin.suspend"),
+        ("accounts/<user_id>/reactivate", "admin.reactivate"),
+    ):
+
+        def admin_view(user_id, action=action):
+            return operation(action, user_id)
+
+        app.add_url_rule(
+            "/api/admin/" + suffix,
+            endpoint=action,
+            view_func=protected(action)(handle(admin_view)),
+            methods=["POST"],
+        )

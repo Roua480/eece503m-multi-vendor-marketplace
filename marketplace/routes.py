@@ -69,14 +69,9 @@ def product_json(product):
 
 # method, path, action, owner, context loader. Shared with contract generation/tests.
 FEATURE_ROUTES = [
-    ("GET", "/register", "auth.register", "Joud", None),
-    ("GET", "/checkout", "checkout.page", "Joud", None),
     ("GET", "/seller", "product.list_own", "Roua", None),
     ("GET", "/seller/orders", "order.list_seller", "Roua", None),
     ("GET", "/orders", "order.list_buyer", "Nour", None),
-    ("POST", "/api/auth/register", "auth.register", "Joud", None),
-    ("PATCH", "/api/auth/password", "auth.password", "Joud", None),
-    ("POST", "/api/seller/application", "seller.apply", "Joud", None),
     ("GET", "/api/seller/products", "product.list_own", "Roua", None),
     ("POST", "/api/seller/products", "product.create", "Roua", None),
     ("PATCH", "/api/seller/products/<product_id>", "product.update", "Roua", product_context),
@@ -96,17 +91,39 @@ FEATURE_ROUTES = [
     ("POST", "/api/seller/orders/<order_id>/ship", "order.ship", "Roua", order_context),
     ("POST", "/api/finance/coupons", "coupon.create", "Mhamad", None),
     ("GET", "/api/finance/payments", "payment.list", "Mhamad", None),
-    ("POST", "/api/admin/bootstrap", "admin.bootstrap", "Joud", None),
-    ("POST", "/api/admin/sellers/<user_id>/verify", "admin.verify_seller", "Joud", user_context),
-    ("POST", "/api/admin/accounts/<user_id>/suspend", "admin.suspend", "Joud", user_context),
-    ("POST", "/api/admin/accounts/<user_id>/reactivate", "admin.reactivate", "Joud", user_context),
 ]
 
 
 def register_routes(app):
+    from marketplace.accounts import register_accounts
     from marketplace.checkout_routes import register_checkout
 
     register_checkout(app, checkout_context)
+    register_accounts(app)
+
+    @app.get("/assets/accounts.js")
+    @protected("catalog.browse")
+    def accounts_script():
+        return send_file(Path(app.root_path) / "assets/accounts.js", mimetype="text/javascript")
+
+    @app.get("/checkout")
+    @protected("checkout.page")
+    def checkout_page():
+        from flask_login import current_user
+
+        products = list(
+            db.session.scalars(
+                select(Product)
+                .where(
+                    Product.status == "Published",
+                    Product.seller_id != current_user.id,
+                    Product.stock > 0,
+                )
+                .order_by(Product.id)
+                .limit(100)
+            )
+        )
+        return render_template("checkout.html", products=products)
 
     @app.get("/healthz")
     @protected("system.health")
