@@ -2,14 +2,14 @@
 
 import re
 
-from flask import jsonify, render_template, request, session
-from flask_login import current_user, login_user
+from flask import jsonify, render_template, request
+from flask_login import current_user
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from marketplace.audit import admin_operation, emit
-from marketplace.auth import user_json
+from marketplace.auth import credential_action_key, start_session, user_json, valid_session
 from marketplace.models import User, db
 from marketplace.policy import authorize, protected
 from marketplace.seed import DEMO_PASSWORD
@@ -35,7 +35,7 @@ def text(value, label, maximum, minimum=1, *, trim=True):
 
 def email(value):
     value = text(value, "email", 254).lower()
-    if not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", value):
+    if len(value) > 254 or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", value):
         raise ValidationError("Invalid email.")
     return value
 
@@ -51,7 +51,7 @@ def locked_user(user_id):
 
 def actor(action):
     user = locked_user(current_user.id)
-    if user is None or session.get("session_version") != user.session_version:
+    if not valid_session(user):
         raise AuthorizationDenied()
     if not authorize(user, action):
         raise AuthorizationDenied()
@@ -59,10 +59,8 @@ def actor(action):
 
 
 def refresh_session(user, version):
-    session.clear()
-    login_user(user, remember=False, fresh=True)
     # Preserve this operation's version if another change commits immediately after it.
-    session["session_version"] = version
+    start_session(user, version)
 
 
 def register_accounts(app):
@@ -98,6 +96,7 @@ def register_accounts(app):
 
     @app.post("/api/auth/register")
     @protected("auth.register")
+    @app.extensions["team_limiter"].limit("10 per hour")
     @handle
     def registration():
         data = body({"full_name", "email", "phone", "password"})
@@ -106,7 +105,7 @@ def register_accounts(app):
             email=email(data["email"]),
             phone=text(data["phone"], "phone", 32),
             password_hash=generate_password_hash(
-                text(data["password"], "password", 128, 12, trim=False)
+                text(data["password"], "password", 128, 12, trim=False), method="scrypt"
             ),
             is_buyer=True,
         )
@@ -117,6 +116,7 @@ def register_accounts(app):
 
     @app.patch("/api/auth/password")
     @protected("auth.password")
+    @app.extensions["team_limiter"].limit("5 per 15 minutes", key_func=credential_action_key)
     @handle
     def password_change():
         data = body({"current_password", "new_password"})
@@ -127,7 +127,7 @@ def register_accounts(app):
             return error("invalid_credentials", "Invalid current password.", 401)
         if check_password_hash(user.password_hash, new):
             raise ConflictError("Choose a different password.")
-        user.password_hash = generate_password_hash(new)
+        user.password_hash = generate_password_hash(new, method="scrypt")
         user.session_version += 1
         version = user.session_version
         db.session.commit()
@@ -153,6 +153,7 @@ def register_accounts(app):
 
     @app.post("/api/admin/bootstrap")
     @protected("admin.bootstrap")
+    @app.extensions["team_limiter"].limit("5 per 15 minutes", key_func=credential_action_key)
     @handle
     def bootstrap():
         data = body({"current_password", "new_email", "new_password"})
@@ -171,7 +172,7 @@ def register_accounts(app):
         ):
             raise ValidationError("Replace both the default email and password.")
         user.email = new_email
-        user.password_hash = generate_password_hash(new_password)
+        user.password_hash = generate_password_hash(new_password, method="scrypt")
         user.must_reset_credentials = False
         user.session_version += 1
         version = user.session_version
@@ -197,11 +198,7 @@ def register_accounts(app):
         }
         admin = users.get(actor_id)
         target = users.get(user_id)
-        if (
-            admin is None
-            or session.get("session_version") != admin.session_version
-            or not authorize(admin, action)
-        ):
+        if not valid_session(admin) or not authorize(admin, action):
             raise AuthorizationDenied()
         if target is None:
             return error("not_found", "Account not found.", 404)
@@ -210,6 +207,15 @@ def register_accounts(app):
                 raise ConflictError("Only an active seller can be verified.")
             target.seller_verified = True
         elif action == "admin.suspend":
+            if target.id == actor_id:
+                admin_operation(
+                    actor_id=actor_id,
+                    action=action,
+                    target_user_id=target.id,
+                    decision="deny",
+                    reason="self_suspension",
+                )
+                raise ConflictError("An Admin cannot suspend their own account.")
             if not target.suspended:
                 target.suspended = True
                 target.session_version += 1

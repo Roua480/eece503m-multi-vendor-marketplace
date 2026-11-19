@@ -80,6 +80,18 @@ each request. `session_version` in the cookie must match the database. Suspensio
 sets `suspended=true` and increments `session_version`; reactivation never revives
 old sessions. Password changes/bootstrap also increment it. Reissue the current
 session after a successful password change if keeping that login active.
+Logout also locks the current account, rechecks its session, increments the version,
+commits, then clears the cookie. It intentionally signs out EVERY session for that
+account, including copied cookies. Other accounts are unaffected. Repeat seed must
+not undo this revocation. No per-browser revocation table or migration is introduced.
+
+All authenticated sessions carry a server-issued `authenticated_at` timestamp and
+expire absolutely after eight hours. `AUTH_SESSION_MAX_AGE_SECONDS` may configure a
+shorter positive integer lifetime, never more than 28800 seconds. Ordinary reads,
+CSRF refresh and session-cookie refresh do not renew it. A successful login, password
+change or bootstrap verifies credentials and starts a fresh lifetime. Missing,
+malformed, future or expired timestamps fail closed; older cookies must log in again.
+Cookie-signature maximum age is bounded too; no browser-persistent login is enabled.
 
 All browser mutations, including JSON APIs, require CSRF. First get
 `GET /api/auth/csrf` with a cookie jar, then send the token in `X-CSRFToken` and the
@@ -92,6 +104,9 @@ before other actions. Permit only bootstrap, logout, CSRF, own-user inspection,
 and own-password change while the flag is set; password change alone does not clear
 the flag. Reject reuse of the default email/password. Log the bootstrap operation.
 Admin and Finance remain API-only; no administrative dashboards are required.
+Self-suspension is rejected with 409 as an account-state safety constraint, after the
+central role grant and locked recheck. A denied Admin operation is audited without
+changing suspension or session version. Admin roles/Finance grants are unchanged.
 
 ## Central authorization
 
@@ -335,12 +350,26 @@ authorization headers, signing keys, test-card requests, or shipping addresses.
 - Abd Rahman/Nour/Roua: payment outcomes and committed order state changes.
 - Mhamad: coupon creation/redemption events using approved fields.
 
-Login: 5/minute/IP per API or HTML login endpoint. Coupon preview: 20/minute/IP.
-Checkout: 10/minute/IP. These are explicit initial team choices, not rates specified
-by the professor. Use `get_remote_address` in local Compose; do not trust arbitrary
+Login: 5/minute/IP per API or HTML login endpoint, plus one shared 10/15-minute
+normalized-email bucket across BOTH login endpoints and all source IPs. The bucket
+is an HMAC identifier using the server secret; raw email is not stored as a limit key.
+Registration: 10/hour/IP. Password change and bootstrap: 5/15-minute/account per
+endpoint, counted before password comparison. All attempts count, without a
+permanent account lockout; known-email throttling can temporarily deny legitimate
+new logins, a residual availability tradeoff.
+Coupon preview: 20/minute/IP AND 20/minute/Buyer. Checkout: 10/minute/IP AND
+10/minute/Buyer. Authenticated limit keys are hashed account identifiers; source-IP
+rotation does not reset a Buyer's budget. Existing authorization/CSRF checks remain.
+Limits still use the documented single-process storage; production scaling needs
+shared storage and trusted proxy configuration. These are explicit team choices,
+not rates specified by the professor. Use `get_remote_address` in local Compose; do not trust arbitrary
 forwarded headers. If introducing a reverse proxy, configure trusted hops explicitly.
 All SQL uses SQLAlchemy bound values; templates retain escaping. CSRF is global.
 Session cookies use Secure when HTTPS is enabled; local HTTP uses Secure=false.
+Configured session, gateway authentication and payment signing secrets must all be
+distinct; marketplace startup rejects reuse without echoing secret values. Gateway
+keys may remain absent in the integration-pending starter, never synthesized as
+insecure defaults.
 
 ## Changes and acceptance
 

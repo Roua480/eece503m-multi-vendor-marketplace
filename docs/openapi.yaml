@@ -245,7 +245,7 @@ paths:
     post:
       operationId: auth_register_POST__api_auth_register
       summary: auth.register
-      description: See shared business rules in CONTRACTS.md.
+      description: Accept only the documented Buyer fields. Passwords are 12-128 characters and hashed with scrypt. Registration is limited to 10 per hour per IP.
       tags:
       - Joud
       x-owner: Joud
@@ -295,7 +295,7 @@ paths:
     patch:
       operationId: auth_password_PATCH__api_auth_password
       summary: auth.password
-      description: See shared business rules in CONTRACTS.md.
+      description: Require the current password and only documented fields. Limited to 5 attempts per 15 minutes per account. Changes revoke other sessions and reauthenticate the caller for up to eight hours.
       tags:
       - Joud
       x-owner: Joud
@@ -638,7 +638,7 @@ paths:
         failure: 502. Never trust client price/status. Duplicate product IDs are rejected.
         Implemented by Abd Rahman in marketplace/services/checkout.py; returns 501 only
         while the inventory, gateway client (or, with a coupon, coupon) modules from
-        CONTRACTS.md are not merged. Rate limit: 10 per minute per IP.
+        CONTRACTS.md are not merged. Rate limit: 10 per minute per IP and per Buyer.
         Checkout service 422/403 errors include error.details.payment_attempted;
         false confirms this request did not call the gateway. A rejected retry
         cannot establish the outcome of an earlier attempt.'
@@ -718,6 +718,7 @@ paths:
       operationId: coupon_preview_POST__api_coupons_preview
       summary: coupon.preview
       description: See shared business rules in CONTRACTS.md.
+      x-rate-limit: 20 per minute per IP and per Buyer
       tags:
       - Mhamad
       x-owner: Mhamad
@@ -1220,7 +1221,7 @@ paths:
     post:
       operationId: admin_bootstrap_POST__api_admin_bootstrap
       summary: admin.bootstrap
-      description: See shared business rules in CONTRACTS.md.
+      description: Replace both default credentials after verifying the current password. Limited to 5 attempts per 15 minutes per account. Revoke older sessions and start a fresh eight-hour session. Bootstrap cannot run twice.
       tags:
       - Joud
       x-owner: Joud
@@ -1321,7 +1322,7 @@ paths:
     post:
       operationId: admin_suspend_POST__api_admin_accounts_user_id_suspend
       summary: admin.suspend
-      description: See shared business rules in CONTRACTS.md.
+      description: Suspend an account and revoke its sessions. Self-suspension returns 409 without changing the account, preventing Admin lockout. The rejection is audited.
       tags:
       - Joud
       x-owner: Joud
@@ -1513,7 +1514,9 @@ paths:
       operationId: auth_login_POST__login
       summary: auth.login
       description: Form login with hidden CSRF token. Successful login redirects to
-        /api/auth/me. Invalid credentials re-render HTML with 401.
+        /api/auth/me. Invalid credentials re-render HTML with 401. Login is limited
+        to 5 per minute per IP and 10 per 15 minutes per normalized email shared
+        with JSON login. Sessions expire absolutely after eight hours.
       tags:
       - Joud
       x-owner: Joud
@@ -1726,7 +1729,7 @@ paths:
     post:
       operationId: auth_login_POST__api_auth_login
       summary: auth.login
-      description: See shared business rules in CONTRACTS.md.
+      description: Login is limited to 5 per minute per IP on this endpoint plus 10 per 15 minutes per normalized email shared with form login. Successful login starts an absolute eight-hour session.
       tags:
       - Joud
       x-owner: Joud
@@ -1776,7 +1779,7 @@ paths:
     post:
       operationId: auth_logout_POST__api_auth_logout
       summary: auth.logout
-      description: See shared business rules in CONTRACTS.md.
+      description: Logout revokes every session for the current account, including copied cookies, before clearing the browser cookie. Other accounts are unaffected.
       tags:
       - Joud
       x-owner: Joud
@@ -2116,8 +2119,9 @@ components:
       type: apiKey
       in: cookie
       name: session
-      description: Signed session cookie. Roles and suspension are loaded from the
-        database.
+      description: Signed session cookie with an absolute eight-hour lifetime. Roles,
+        suspension and revocation version are checked from the database. Logout
+        revokes all sessions for that account.
     csrfToken:
       type: apiKey
       in: header

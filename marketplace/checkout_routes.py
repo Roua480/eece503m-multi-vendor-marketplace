@@ -10,6 +10,7 @@ from flask import jsonify, request
 from flask_login import current_user
 from sqlalchemy import select
 
+from marketplace.auth import credential_action_key
 from marketplace.models import OrderItem, db
 from marketplace.policy import protected
 from marketplace.services.checkout import CheckoutUnavailable, checkout
@@ -68,6 +69,7 @@ def register_checkout(app, checkout_context):
 
     @app.post("/api/checkout", endpoint="checkout.create")
     @limiter.limit(CHECKOUT_RATE_LIMIT)  # Outermost, exactly like the former stub wiring.
+    @limiter.limit(CHECKOUT_RATE_LIMIT, key_func=credential_action_key, scope="checkout-account")
     @protected("checkout.create", checkout_context)
     def checkout_create():
         try:

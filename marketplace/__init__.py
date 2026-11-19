@@ -1,6 +1,7 @@
 """Marketplace application factory. Flask CLI: flask --app marketplace ..."""
 
 import os
+from datetime import timedelta
 from pathlib import Path
 
 from flask import Flask
@@ -25,6 +26,8 @@ def create_app(config=None):
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
         SESSION_COOKIE_SECURE=os.environ.get("COOKIE_SECURE", "false").lower() == "true",
+        AUTH_SESSION_MAX_AGE_SECONDS=8 * 60 * 60,
+        SESSION_REFRESH_EACH_REQUEST=False,
         MAX_CONTENT_LENGTH=64 * 1024,
         WTF_CSRF_TIME_LIMIT=3600,
         AUTHORIZATION_CONFIG=str(ROOT / "config/authorization.yaml"),
@@ -40,6 +43,19 @@ def create_app(config=None):
             raise RuntimeError(f"Required configuration missing: {name}")
     if len(app.config["SECRET_KEY"]) < 32:
         raise RuntimeError("SECRET_KEY must contain at least 32 characters")
+    secrets = [
+        app.config[name]
+        for name in ("SECRET_KEY", "GATEWAY_API_TOKEN", "PAYMENT_SIGNING_KEY")
+        if app.config.get(name)
+    ]
+    if len(set(secrets)) != len(secrets):
+        raise RuntimeError(
+            "Session, gateway authentication and payment signing secrets must be distinct"
+        )
+    age = app.config["AUTH_SESSION_MAX_AGE_SECONDS"]
+    if type(age) is not int or not 1 <= age <= 8 * 60 * 60:
+        raise RuntimeError("AUTH_SESSION_MAX_AGE_SECONDS must be an integer from 1 to 28800")
+    app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(seconds=age)
     db.init_app(app)
     login_manager.init_app(app)
     install_http(app)

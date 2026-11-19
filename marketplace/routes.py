@@ -183,24 +183,35 @@ def register_routes(app):
     @app.post("/login")
     @protected("auth.login")
     @app.extensions["team_limiter"].limit("5 per minute", scope="html-login")
+    @app.extensions["login_account_limit"]
     def login_form():
-        from flask import redirect, session
-        from flask_login import login_user
+        from flask import redirect
         from werkzeug.security import check_password_hash
 
         from marketplace.audit import emit
+        from marketplace.auth import start_session
 
-        email = request.form.get("email", "").strip().lower()[:254]
+        if not {"email", "password"} <= set(request.form) or set(request.form) - {
+            "email",
+            "password",
+            "csrf_token",
+        }:
+            return error("validation_error", "Provide email and password only.", 422)
+        raw_email = request.form.get("email", "")
+        email = raw_email.strip().lower()
         password = request.form.get("password", "")
         user = db.session.scalar(select(User).where(User.email == email))
         stored = user.password_hash if user else app.config["DUMMY_PASSWORD_HASH"]
-        valid = len(password) <= 128 and check_password_hash(stored, password)
+        valid = (
+            len(raw_email) <= 254
+            and len(email) <= 254
+            and len(password) <= 128
+            and check_password_hash(stored, password)
+        )
         if user is None or not valid or user.suspended:
             emit("login_failed", actor_id=None, reason="invalid_credentials")
             return render_template("login.html", failure=True), 401
-        session.clear()
-        login_user(user, remember=False, fresh=True)
-        session["session_version"] = user.session_version
+        start_session(user)
         emit("login_succeeded", actor_id=user.id)
         return redirect("/api/auth/me")
 
@@ -219,5 +230,10 @@ def register_routes(app):
         view = protected(action, context)(unfinished)
         if action == "coupon.preview":
             view = app.extensions["team_limiter"].limit("20 per minute")(view)
+            from marketplace.auth import credential_action_key
+
+            view = app.extensions["team_limiter"].limit(
+                "20 per minute", key_func=credential_action_key, scope="coupon-preview-account"
+            )(view)
         endpoint = action + (".page" if not path.startswith("/api/") else "")
         app.add_url_rule(path, endpoint=endpoint, view_func=view, methods=[method])
