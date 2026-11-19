@@ -11,8 +11,8 @@ and are deliberately not represented by skipped or fake passing tests.
 | A04 | Foundation | Login, bad credentials, CSRF, session-version revocation, suspension | Joud/Zakaria |
 | A05 | Foundation | Draft hidden from public, owner can see, published search works | Roua/Zakaria |
 | A06 | Foundation | Signature tampering, wrong amount/currency/key/hash/status rejected | Nour/Zakaria |
-| A07 | Feature | Register only Buyer, seller application keeps Buyer, staff separation | Joud |
-| A08 | Feature | Admin must replace BOTH defaults; suspension kills existing sessions immediately | Joud |
+| A07 | Feature | Register only Buyer, seller application keeps Buyer, staff separation | Joud; tests/test_accounts.py, docs/JOUD_VALIDATION.md (local compatibility evidence; supported-runtime/PG verification pending) |
+| A08 | Feature | Admin must replace BOTH defaults; suspension kills existing sessions immediately | Joud; tests/test_accounts.py, docs/JOUD_VALIDATION.md (local compatibility evidence; supported-runtime/PG verification pending) |
 | A09 | Feature | Seller draft/edit/publish and own-order access; cross-owner calls denied | Roua |
 | A10 | Feature | Server totals, strict quantities, single seller, unknown fields rejected | Abd Rahman; tests/test_checkout.py, tests/test_checkout_money_and_input.py |
 | A11 | Feature | Approval Paid; decline Failed with unchanged stock/coupon; invalid signature never Paid | Abd Rahman/Nour; coordinator side in tests/test_checkout.py (real gateway Pending) |
@@ -34,3 +34,8 @@ and are deliberately not represented by skipped or fake passing tests.
 For concurrency tests use independent PostgreSQL connections and a synchronization
 barrier, then assert committed rows/counters and gateway charge counts. A serial test
 or SQLite test is not concurrency evidence. Use fixed clocks for coupon boundary tests.
+
+Buyer checkout-controller evidence: `node --test tests/account_ui.test.cjs` covers
+minimal request fields, CSRF, single-seller/quantity checks, same-key retries after
+reload, and unavailable integration messaging. DOM/HTTP doubles are not a live
+browser/payment demo; A18 remains integration-dependent.
