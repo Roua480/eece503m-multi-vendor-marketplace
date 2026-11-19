@@ -31,9 +31,9 @@ final feature-level authorization/attack tests as the implementations land.
 
 ## Remaining feature work
 
-| Owner | Not implemented in starter |
+| Owner | Current status / remaining work |
 | --- | --- |
-| Joud | Registration, password update, seller application, Admin bootstrap and operations, Buyer checkout UI |
+| Joud | Account/Admin APIs and registration/Buyer checkout UI implemented on this branch. Real payment/coupon integration, supported-runtime CI and PostgreSQL evidence remain pending; see JOUD_VALIDATION.md |
 | Roua | Seller CRUD/publish, seller order views/shipping, transactional inventory service, full Seller UI |
 | Abd Rahman | Checkout coordinator written and tested with contract fakes (`marketplace/services/checkout.py`, `checkout_input.py`, `pricing.py`, `marketplace/checkout_routes.py`): strict input, server totals, idempotency, locked P3 recheck, payment binding checks, Paid/Failed creation, single commit, audit. **Integration pending**: the endpoint returns 501 until Roua's inventory and Nour's gateway client modules merge; concurrency evidence must then be re-run with the real modules. Not complete until then |
 | Mhamad | Coupon creation/quote/preview/redemption, Finance payment list and concurrency enforcement |
@@ -43,8 +43,9 @@ final feature-level authorization/attack tests as the implementations land.
 `POST /api/checkout` is implemented but returns 501 until the inventory and gateway
 client modules named in CONTRACTS.md are merged (and coupons, when a code is sent).
 Its tests use contract fakes (`tests/checkout_fakes.py`); they do not claim that the
-teammates' modules are complete. Admin first-login restrictions are enforced, but bootstrap is
-a stub until Joud implements it; the Admin cannot perform other operations meanwhile.
+teammates' modules are complete. Admin first-login restrictions remain enforced;
+bootstrap now replaces both credentials and invalidates older sessions before
+unlocking Admin operations.
 API docs are downloadable and importable into Swagger/Postman; the starter docs page
 does not embed Swagger UI. Human approval-free merging is documented; enforcement
 depends on repository permissions/settings, not on files alone.
