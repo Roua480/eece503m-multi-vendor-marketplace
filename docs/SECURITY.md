@@ -188,3 +188,10 @@ transaction guarantee; explain it honestly rather than claiming distributed atom
 - [Python HMAC and constant-time digest comparison](https://docs.python.org/3/library/hmac.html)
 - [HMAC construction in RFC 2104](https://www.rfc-editor.org/info/rfc2104/)
 - [Flask-WTF global CSRF and AJAX tokens](https://flask-wtf.readthedocs.io/en/1.2.x/csrf/)
+
+## Account and Buyer UI implementation evidence
+
+Joud's account/Admin APIs and Buyer checkout controller are implemented on the
+feature branch. See [JOUD_VALIDATION.md](JOUD_VALIDATION.md) for F01/F04/F12 and
+T06/T07/T13/T15/T17/T23/T25 controls, negative tests, and evidence limits. This
+does not establish real payment integration or close the shared deployment risks.

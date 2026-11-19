@@ -1,0 +1,104 @@
+# Accounts, Admin and Buyer checkout UI
+
+Implemented on `feature/accounts-admin-checkout`; unmerged and AI-assisted.
+No database schema or teammate service interfaces changed.
+
+## Behavior and handoff
+
+- `/register` submits exactly name/email/phone/password to the existing registration
+  API. The API normalizes email, hashes the untrimmed password and creates only Buyer.
+  Registration does not log the user in. Duplicate normalized email returns 409.
+- Password changes verify the old password, increment session version, retain only
+  the changing session and preserve any Admin bootstrap restriction.
+- Seller applications add Seller while keeping Buyer and start Unverified. Repeated
+  applications return 409 without changing the store or verification state.
+- Admin bootstrap requires the current password and replacement of both credentials.
+  Reuse of either default is rejected, even after a separate password change.
+  Bootstrap cannot run again once complete. Existing stable seed identities prevent
+  recreation of the default Admin when fixtures are seeded again.
+- Admin verification, suspension and reactivation reload/lock current account rows,
+  repeat central authorization and emit the Admin audit helper after commit.
+  Suspension increments session version; reactivation never revives old cookies.
+  These operations accept no body or an empty JSON object; supplied fields are rejected.
+- `/checkout` lists available Published products other than the Buyer's own products.
+  The UI selects quantities from one seller, accepts address/optional coupon/exact
+  test card label, previews coupons and submits the existing checkout contract.
+  It displays the returned order status/total, including declines and replays.
+- Browser requests obtain CSRF tokens from the server. Scripts are local files and
+  run under the existing CSP without inline-script exceptions. Templates retain
+  escaping and API output enters the page through `textContent`.
+- A pending checkout key and SHA-256 request fingerprint are retained in tab-scoped
+  session storage, scoped by Buyer ID. No shipping address or card data is stored.
+  Identical retries/reloads reuse the key; changes to an uncertain attempt are blocked.
+  Definitive pre-payment rejection permits correction; returned orders offer an
+  explicit button to begin another purchase.
+- Buyer password change, seller application and logout controls are on `/checkout`.
+  Admin and Finance remain API-only, as required by the brief.
+
+Inventory and gateway modules are still owned by Roua/Nour. Coupon preview and
+redemption are owned by Mhamad. Their 501 responses are displayed as unavailable
+integration; the UI does not manufacture a successful order, price or discount.
+Buyer order history remains Nour's route. No external notifications were sent.
+
+## Reproducible checks
+
+With the supported Python 3.12 runtime and pinned requirements installed:
+
+```sh
+python -m ruff check .
+python -m ruff format --check .
+python -m pytest
+node --test tests/account_ui.test.cjs
+```
+
+`tests/test_accounts.py` exercises real Flask handlers with SQLite, not sentinel
+handlers. The Node tests execute the actual browser controller with DOM/HTTP doubles;
+they do not establish a real-browser or live-payment end-to-end result.
+
+Local execution results are recorded below after verification. PostgreSQL locking,
+Compose smoke, the pinned Python 3.12 suite and independent AI diff review must pass
+before self-merging; none is implied by compatibility checks.
+
+### Local results, November 19, 2026
+
+- `python -m ruff check .` and `python -m ruff format --check .`: passed.
+- `.local/system-tests/Scripts/python -m pytest -q`: **537 passed, 9 skipped**.
+  This is a Python 3.11 compatibility run reusing installed working libraries
+  (including SQLAlchemy 2.0.45), not the pinned Python 3.12 CI environment.
+  All five OpenAPI tests and all 24 account tests passed in this run.
+- `node --test tests/account_ui.test.cjs`: **6 passed**, including coupon preview
+  totals and duplicate-click suppression. `node --check` also passed.
+- `git diff --check`: passed. The pre-existing oversized-request test now uses
+  short explicit case IDs; otherwise Windows rejects pytest's environment variable
+  containing its 70,000-character auto-generated test name before execution.
+- PostgreSQL's nine tests skipped because dedicated test database URLs are unset.
+  Docker's engine is unavailable locally, so Compose smoke was not run.
+- The pinned install cannot run on the host's Python 3.11. A project-local 3.12
+  runtime downloaded successfully, but Windows application control blocks that
+  executable. A separate compatibility environment could not load freshly downloaded
+  SQLAlchemy native extensions under the same control. The successful environment
+  uses the machine's working libraries plus missing test packages; dependency files
+  were not changed to accommodate this machine.
+- Added the Node controller tests to the existing CI quality job. CI has not been
+  run remotely. Self-review completed; separate AI diff review remains pending.
+
+## Threat traceability and negative scenarios
+
+| Flows/threats | Attack and expected safe outcome | Control/evidence |
+| --- | --- | --- |
+| F01/F04; T06/T07/T13 | Register with roles, staff flags or verification fields: 422; ordinary account remains Buyer only | `accounts.body`, `registration`; `test_registration_rejects_malformed_and_privileged_fields` |
+| F01/F04; T06/T07 | Change password with wrong current credential: 401 and no mutation; valid change revokes other sessions | `password_change`, version-bound `refresh_session`; `test_password_change_revokes_other_sessions_and_keeps_current` |
+| F04; T13/T17 | Repeat a verified Seller's application: 409 without resetting verification or creating another account | Locked `seller_application`; `test_seller_application_retains_buyer_and_reapply_does_not_reset` |
+| F04; T07/T17 | Bootstrap using either default or conflicting email: denied, reset restriction remains; non-Admin calls denied | `bootstrap`, central RBAC; `test_bootstrap_failure_preserves_restriction`, `test_non_admin_cannot_operate` |
+| F04; T07/T17 | Reuse suspended cookie after reactivation: 401; old default Admin session after bootstrap: 401 | Locked account mutations and version increment; `test_admin_verify_suspend_reactivate_and_audit`, `test_bootstrap_unlocks_admin_revokes_sessions_and_seed_preserves` |
+| F12; T15/T25 | Send unrequested account data or inject script through names/store fields: rejected fields, escaped templates, minimal User schema, text-only output | Exact body allowlists, `user_json`, Jinja and local JS; account tests inspect safe output |
+| F12; T13/T15 | Forge displayed price/discount/payment result: UI never submits these fields; server remains authoritative | Existing checkout contract; `account_ui.test.cjs` checks exact request fields and mixed-seller/quantity rejection |
+| F12; T06/T07 | Repeat payment after lost response: same key; mutate request while uncertain: blocked | Tab-scoped key/request hash; Node retry/reload test; server checkout idempotency remains authoritative |
+| F04; T17/T25 | Admin mutation without a corresponding committed event, or secrets in events | Post-commit `admin_operation`; `test_admin_verify_suspend_reactivate_and_audit` checks all actions and credential absence |
+
+T23 transport and demo credential exposure remain shared deployment work. Demo seed
+is explicitly gated by `ALLOW_DEMO_SEED=true` outside tests; use synthetic data on
+the documented local loopback setup. Do not enable demo seed on a public deployment.
+No public TLS deployment or secret rotation was performed. T25 retention/disposal
+and T15/T27 multiple-account discount abuse remain team decisions; email uniqueness
+does not prove a unique person. This implementation does not silently accept those risks.
