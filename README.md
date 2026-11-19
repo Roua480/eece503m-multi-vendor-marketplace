@@ -202,3 +202,11 @@ shipping/delivery, and complete Buyer/Seller pages. Keep UI scope small.
 Final submission: **December 1, 2026, 11:59 PM**. Deliver both services, Buyer/Seller
 frontend, all-endpoint OpenAPI, security document with threat-to-code/test traceability,
 and member contributions. Everyone must understand the whole system for the interview.
+
+
+Account security: sessions expire absolutely after eight hours; logout signs out
+all sessions for that account, including copied cookies. Password changes and
+Admin bootstrap also revoke older sessions. Admin cannot suspend their own account.
+Login has both IP and shared account limits, and credential changes are throttled.
+See [account security review](docs/ACCOUNT_SECURITY_REVIEW.md) for threat mapping,
+limits, verification and remaining deployment/integration work.

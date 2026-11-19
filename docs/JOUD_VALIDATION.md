@@ -147,3 +147,10 @@ tests passed**. The five OpenAPI checks, lint and formatting checks passed.
 The previous pushed head passed all three GitHub CI jobs; the new head must be
 checked again after pushing. Local Docker startup and smoke were also verified
 after the initial implementation; the running images need rebuilding for these fixes.
+
+## Subsequent Word-model review
+
+See [ACCOUNT_SECURITY_REVIEW.md](ACCOUNT_SECURITY_REVIEW.md) for the newer logout
+revocation, eight-hour absolute session limit, account-aware limits, Admin
+self-suspension safeguard, escaping/tampering tests and execution evidence.
+Historical counts above describe their original source snapshot.
