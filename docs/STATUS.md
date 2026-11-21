@@ -4,6 +4,14 @@ This repository is a tested STARTER, not the finished coursework application.
 OpenAPI describes the complete planned HTTP surface. `x-status: stub` means the
 route returns 501 after permission checks; validation/auth failures can occur first.
 
+## Agreed security baseline
+
+The [November 21 threat model v2](threat_model/Marketplace_Threat_Model_v2.pdf)
+replaces the earlier shared model. See [SECURITY.md](SECURITY.md) and
+[team actions](threat_model/TEAM_ACTIONS.md) before implementing features.
+Its November 19 snapshot labels do not change the implementation status below;
+real-module evidence remains required. This replacement changes documentation only.
+
 ## Working foundation
 
 - Flask factories, separate SQLAlchemy metadata/databases, initial Alembic histories.

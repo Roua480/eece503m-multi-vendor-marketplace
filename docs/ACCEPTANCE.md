@@ -34,3 +34,28 @@ and are deliberately not represented by skipped or fake passing tests.
 For concurrency tests use independent PostgreSQL connections and a synchronization
 barrier, then assert committed rows/counters and gateway charge counts. A serial test
 or SQLite test is not concurrency evidence. Use fixed clocks for coupon boundary tests.
+
+## Threat model v2 evidence
+
+Use the agreed [PDF](threat_model/Marketplace_Threat_Model_v2.pdf), sections 8-12,
+as the security baseline for A20. T01-T27 retain their meanings; T40-T42 are added.
+The old shared register is superseded. The PDF's historical evidence labels are
+not new test results, and section 12C recommendations remain optional.
+
+For each feature PR, append actual evidence here: PDF threat ID, attacker/request,
+expected safe outcome, control code, named test/command, result, evidence layer
+(unit/gate/fake/PostgreSQL/real integration), and remaining limits. Keep current
+feature completion in STATUS and OpenAPI; do not mark a threat closed merely
+because the PDF was added. Real-module races and section 11 attacks remain pending
+until actually run. No runtime code or endpoint status changes with this adoption.
+
+Adoption validation (November 21, 2026): the 31-page PDF matches the supplied
+attachment byte for byte (SHA-256
+`e32ba26b1cfa1e610a131c1cb7163f0fd6d6b9a013a9e3bf7e118cf32634810e`).
+All 38 relative Markdown links in the changed documents resolve; `git diff --check`
+passes. Self-review confirmed documentation-only scope and removal of obsolete
+shared model links. `python -m ruff check .` and `python -m ruff format --check .`
+could not run because Ruff is not installed. `python -m pytest` stopped during
+collection because `flask_wtf` is missing. No PostgreSQL/integration results or
+independent AI review are claimed for this branch. Required CI and independent
+review must be completed before merge; this adoption does not authorize self-merge.
