@@ -173,12 +173,7 @@ def test_unknown_routes_preserve_404_and_transport_options(client):
 def test_stub_is_honest_and_privileged_stub_still_denied(app, client):
     login(client)
     assert client.post("/api/finance/coupons", json={}, headers=csrf(client)).status_code == 403
-    products = client.get("/api/products").json["items"]
-    response = client.post(
-        "/api/coupons/preview",
-        json={"items": [{"product_id": products[0]["id"], "quantity": 1}]},
-        headers=csrf(client),
-    )
+    response = client.get("/api/buyer/orders")
     assert response.status_code == 501 and response.json["error"]["code"] == "not_implemented"
 
 
@@ -312,5 +307,6 @@ def test_checkout_and_coupon_rate_limits_are_independent(app, client):
         client.post("/api/coupons/preview", json=payload, headers=headers).status_code
         for _ in range(21)
     ]
-    assert preview[:20] == [501] * 20
+    # Preview is implemented: this body lacks coupon_code (422), still limited at 20/min.
+    assert preview[:20] == [422] * 20
     assert preview[20] == 429
