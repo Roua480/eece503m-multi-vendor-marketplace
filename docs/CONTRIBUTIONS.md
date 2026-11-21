@@ -4,6 +4,16 @@ Keep actual contributions distinct from planned assignments in OWNERSHIP.md. Eac
 member updates their row with merged PRs, implemented features, tests and security
 documentation. Everyone must be able to explain their code and the overall system.
 
+## Shared team contribution
+
+The agreed [Marketplace Threat Model v2](threat_model/Marketplace_Threat_Model_v2.pdf)
+is shared work by Roua, Mhamad and Joud. Its threat
+analysis, controls and implementation guidance are their joint contribution, separate
+from the individual implementation contributions below. Uploading the agreed
+document on behalf of the team does not imply sole authorship.
+
+## Individual contributions
+
 | Member | Actual contribution recorded so far | Evidence |
 | --- | --- | --- |
 | Zakaria | Coordinated the AI-assisted starter and Section 2 policy/audit work; prepared the earlier shared lecture-based model and handoff (merged in PR #6, superseded by the agreed v2 PDF), preserving feature-owner contributions | Bootstrap PR #1; docs/VALIDATION.md; docs/AUTHORIZATION_AUDIT.md; PR #6 (historical model) |
