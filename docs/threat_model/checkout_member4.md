@@ -1,3 +1,8 @@
+> Supporting checkout evidence retained for the agreed v2 PDF appendix.
+> The shared threat model and risk register are now in
+> [Marketplace Threat Model v2](Marketplace_Threat_Model_v2.pdf), sections 8-12.
+> Historical scores/status below do not override that baseline or current test results.
+
 # Threat model: checkout, inventory and order workflow
 
 **Author:** Member 4, Abd Rahman (checkout service and marketplace transaction coordination).
