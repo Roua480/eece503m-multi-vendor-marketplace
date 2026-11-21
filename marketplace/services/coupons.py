@@ -50,12 +50,17 @@ COUPON_TYPES = frozenset({"percentage", "fixed"})
 MAX_USES = 2_147_483_647  # coupons.max_uses is a 32-bit INTEGER column.
 DEFINITION_FIELDS = frozenset({"code", "type", "value", "valid_from", "valid_until", "max_uses"})
 PREVIEW_FIELDS = frozenset({"items", "coupon_code"})
-# RFC 3339 with an explicit offset. Naive local times are ambiguous and rejected.
+# RFC 3339 with an explicit, in-range offset. Naive local times are ambiguous and rejected.
 TIMESTAMP = re.compile(
-    r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})\Z", re.ASCII
+    r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)\Z",
+    re.ASCII,
 )
+# Far-edge years (0001, 9999) overflow when PostgreSQL renders them in a non-UTC
+# session time zone, which would make the stored coupon unreadable.
+MIN_YEAR, MAX_YEAR = 2000, 9000
 # One message for unknown, expired and not-yet-valid codes: a guesser cannot tell
-# whether a code exists but is outside its dates.
+# whether a code exists but is outside its dates. An exhausted or already-used code
+# answers 409 like checkout does; that only reveals a code that can no longer be used.
 INVALID_COUPON = "This coupon is not valid."
 
 
@@ -89,9 +94,12 @@ def _timestamp(value, name):
     if not isinstance(value, str) or not TIMESTAMP.fullmatch(value):
         raise ValidationError(f"{name} must be an RFC 3339 timestamp with a UTC offset.")
     try:
-        return datetime.fromisoformat(value).astimezone(UTC)
+        parsed = datetime.fromisoformat(value).astimezone(UTC)
     except (ValueError, OverflowError):
         raise ValidationError(f"{name} is not a valid date and time.") from None
+    if not MIN_YEAR <= parsed.year <= MAX_YEAR:
+        raise ValidationError(f"{name} must be between the years {MIN_YEAR} and {MAX_YEAR}.")
+    return parsed
 
 
 def parse_coupon_definition(data):
@@ -190,8 +198,14 @@ def quote_coupon(session, code, buyer_id, subtotal_cents, *, lock, now):
 _PENDING_EVENTS = "coupon_redeemed_events"
 
 
+# SQLAlchemy also fires after_commit/after_rollback when a SAVEPOINT is released or
+# rolled back. Only the outermost transaction decides whether a redemption happened.
+
+
 def _emit_after_commit(session):
     """Audit only committed redemptions. Never raise out of a successful commit."""
+    if session.in_nested_transaction():
+        return
     for fields in session.info.pop(_PENDING_EVENTS, ()):
         try:
             emit("coupon_redeemed", **fields)
@@ -200,7 +214,8 @@ def _emit_after_commit(session):
 
 
 def _discard_after_rollback(session):
-    session.info.pop(_PENDING_EVENTS, None)
+    if not session.in_nested_transaction():
+        session.info.pop(_PENDING_EVENTS, None)
 
 
 def _audit_when_committed(session, **fields):

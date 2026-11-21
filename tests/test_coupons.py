@@ -344,6 +344,29 @@ def test_redemption_is_audited_only_after_commit(app, ids, audit):
     assert (event["amount_cents"], event["currency"]) == (250, "USD")
 
 
+def test_savepoints_do_not_decide_the_redemption_audit(app, ids, audit):
+    """A released SAVEPOINT is not a commit, and a rolled-back one is not a rollback."""
+    coupon_id = add_coupon(app, "SAVEPOINT", kind="fixed", value=100)
+
+    def redeemed():
+        return [r for r in audit if r["event"] == "coupon_redeemed"]
+
+    with app.app_context():
+        session = db.session()
+        order = add_order(session, ids["buyer"], ids["seller"])
+        redeem_coupon(session, CouponQuote(coupon_id, 100), ids["buyer"], order)
+        session.begin_nested().commit()
+        assert redeemed() == []  # Outer transaction still open.
+        session.rollback()
+        assert redeemed() == [] and uses(app, "SAVEPOINT") == 0
+        order = add_order(session, ids["buyer"], ids["seller"])
+        redeem_coupon(session, CouponQuote(coupon_id, 100), ids["buyer"], order)
+        session.begin_nested().rollback()  # Unrelated savepoint; the redemption stays.
+        session.commit()
+    assert [event["resource_ids"] for event in redeemed()] == [[order]]
+    assert uses(app, "SAVEPOINT") == 1
+
+
 # ---------------------------------------------------------------- Finance coupon API
 
 
@@ -417,6 +440,11 @@ def test_fixed_coupon_value_is_cents(client):
         {"valid_from": "2026-13-01T00:00:00Z"},
         {"valid_from": 1_700_000_000},
         {"valid_from": "0001-01-01T00:00:00+01:00"},  # Overflows when converted to UTC.
+        {"valid_from": "1999-12-31T23:59:59Z"},  # Outside the supported year range.
+        {"valid_until": "9999-12-31T23:59:59.999999Z"},  # Unreadable in non-UTC sessions.
+        {"valid_from": "2026-11-01T00:00:00+05:60"},  # Offset minutes out of range.
+        {"valid_from": "2026-11-01T00:00:00+24:00"},
+        {"valid_from": "2026-11-01t00:00:00z"},
         {"valid_until": "2026-11-01T00:00:00Z"},  # Equal to valid_from.
         {"valid_until": "2026-10-31T23:59:59Z"},  # Before valid_from.
     ],

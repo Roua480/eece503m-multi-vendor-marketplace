@@ -217,20 +217,45 @@ def test_one_buyer_sending_one_code_in_parallel_gets_one_discount(world):
     assert gateway.calls == 1
 
 
-def test_preview_during_a_race_never_reserves_or_blocks_a_use(world):
+def test_preview_never_reserves_or_waits_for_a_checkout_holding_the_coupon(world):
+    """A checkout holds the coupon row FOR UPDATE during a slow gateway call; previews
+    by other Buyers still answer at once, reserve nothing, and the checkout redeems."""
     app, code = world["app"], world["cap_two"]
-    previews = [
-        (
-            email,
-            "/api/coupons/preview",
-            {"items": _checkout(product, code)["items"], "coupon_code": code},
+    gateway = FakeGateway(delay=3.0)
+    app.extensions["checkout_ports"] = checkout_fakes.ports(gateway)
+    viewers = [_client(app, email) for email in world["buyers"][1:]]
+    buyer, token = _client(app, world["buyers"][0])
+    result = {}
+    checkout = threading.Thread(
+        target=lambda: result.update(
+            response=buyer.post(
+                "/api/checkout",
+                json=_checkout(world["products"][0], code),
+                headers={"X-CSRFToken": token},
+            )
         )
-        for email, product in zip(world["buyers"], world["products"], strict=True)
+    )
+    checkout.start()
+    for _ in range(200):  # The charge starts only after the locked coupon quote.
+        if gateway.calls:
+            break
+        time.sleep(0.01)
+    assert gateway.calls == 1
+    item = _checkout(world["products"][1], code)["items"]
+    previews = [
+        client.post(
+            "/api/coupons/preview",
+            json={"items": item, "coupon_code": code},
+            headers={"X-CSRFToken": viewer_token},
+        )
+        for client, viewer_token in viewers
     ]
-    results = _race(app, previews)
-    assert [status for status, _ in results] == [200] * PARALLEL, results
-    assert all(body["discount_cents"] == 100 for _, body in results)
-    assert _redeemed(app, code) == (0, 0, 0)
+    assert checkout.is_alive(), "previews must finish while the coupon lock is still held"
+    assert [p.status_code for p in previews] == [200] * len(viewers)
+    assert all(p.json["discount_cents"] == 100 for p in previews)
+    checkout.join(timeout=30)
+    assert result["response"].status_code == 201, result["response"].json
+    assert _redeemed(app, code) == (1, 1, 1)  # Only the real checkout used the coupon.
 
 
 def test_concurrent_finance_creates_of_one_code_store_one_coupon(world):

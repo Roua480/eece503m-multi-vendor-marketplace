@@ -242,7 +242,8 @@ the routes are in `marketplace/coupon_routes.py`. No schema or permission change
   `uses_count < max_uses`, then that no `coupon_uses` row exists for (coupon, buyer).
   Unknown, expired and not-yet-valid codes raise the SAME `ValidationError` (422) so a
   guesser cannot tell them apart; exhausted or already-used coupons raise
-  `ConflictError` (409). Discounts come from `pricing.py`, never separate arithmetic.
+  `ConflictError` (409), which reveals only a code that can no longer be used.
+  Discounts come from `pricing.py`, never separate arithmetic.
 - `redeem_coupon` runs only after approval and does not re-judge dates (refusing after
   a charge would strand a paid buyer). It increments `uses_count` with a conditional
   `UPDATE ... WHERE uses_count < max_uses`, inserts the `coupon_uses` row and flushes;
@@ -251,11 +252,16 @@ the routes are in `marketplace/coupon_routes.py`. No schema or permission change
   checkout's item parser, one-seller and stock checks, and calls `quote_coupon` with
   `lock=False`. It writes nothing and ends its read transaction with a rollback.
 - Finance coupon input is exactly `code, type, value, valid_from, valid_until, max_uses`.
-  Timestamps must be RFC 3339 with an offset and are stored in UTC; `valid_until` must
-  be later than `valid_from`; `max_uses` is 1–2,147,483,647. A duplicate code is 409,
+  Timestamps must be RFC 3339 with an in-range offset and are stored in UTC; years
+  2000–9000 only (edge years overflow in non-UTC PostgreSQL sessions); `valid_until`
+  must be later than `valid_from`; `max_uses` is 1–2,147,483,647. A duplicate code is 409,
   including a concurrent create that loses on the unique index.
 - The payment list returns the OpenAPI `Payment` fields only (IDs, status, amount,
   currency, time), ordered by ID and capped at 100: no buyer contact data or address.
+  Known limitation: past 100 payments Finance sees only the first 100 by ID, so "view
+  all payments" needs the team's planned list pagination (a coordinated contract change).
+- `coupon_redeemed` ignores SAVEPOINT release/rollback; only the outermost commit emits
+  it and only the outermost rollback discards it.
 
 Service exceptions: `ValidationError` → 422; `ConflictError` → 409;
 `PaymentVerificationError` → 502; authorization denial → 403. Owners add the shared
@@ -360,7 +366,8 @@ authorization headers, signing keys, test-card requests, or shipping addresses.
 
 Login: 5/minute/IP per API or HTML login endpoint. Coupon preview: 20/minute/IP AND
 20/minute/Buyer account (Mhamad), so rotating IP addresses does not reset one Buyer's
-coupon-guessing budget.
+preview budget. Checkout also validates coupon codes and is a second guessing path;
+it is limited per IP only until a per-Buyer checkout limit lands (T15 residual).
 Checkout: 10/minute/IP. These are explicit initial team choices, not rates specified
 by the professor. Use `get_remote_address` in local Compose; do not trust arbitrary
 forwarded headers. If introducing a reverse proxy, configure trusted hops explicitly.
