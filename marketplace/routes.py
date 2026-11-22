@@ -88,7 +88,7 @@ def register_routes(app):
     register_checkout(app, checkout_context)
     register_accounts(app)
     register_coupons(app, checkout_context)
-    register_products(app, product_context)
+    register_products(app, product_json)
     register_seller_orders(app, order_context)
 
     @app.get("/assets/accounts.js")
