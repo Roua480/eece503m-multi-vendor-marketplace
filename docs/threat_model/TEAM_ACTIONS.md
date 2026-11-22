@@ -62,3 +62,16 @@ reports that a separate follow-up review confirmed both fixes with no new blocke
 147 tests passed and 11 PostgreSQL tests skipped. These results are distinguished
 from the author's 866-pass Linux run and real PostgreSQL evidence; the exact
 reviewer command/model was not supplied.
+
+## Roua Seller order and shipping evidence
+
+[Seller order backend and shipping evidence](../ACCEPTANCE.md#seller-order-backend-and-shipping-evidence-roua-codexroua-seller-orders)
+records T01/T04/T05/T06/T07/T13/T14/T16/T20/T21/T25 controls, fixture-based route
+tests and real PostgreSQL lock-wait races. The concurrent-shipping test requires
+one successful transition, one P4 denial, one post-commit event and no tracking
+overwrite. No gateway or checkout fake is used for this feature's tests. Buyer
+delivery remains Nour's stub and Seller HTML remains deferred. Roua reports an
+independent review with no blocking defects: Windows 898 passed and 56 PostgreSQL
+skips, distinct from the author-reported Linux 954 passed including 56 PostgreSQL
+cases. The optional serialization optimization is deferred. No full ship/deliver
+end-to-end result is claimed.
