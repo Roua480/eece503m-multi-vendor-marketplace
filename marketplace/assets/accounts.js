@@ -160,7 +160,7 @@
       // A rejection on a retry says nothing about the original payment's outcome.
       // Only a first request's definitive pre-charge rejection can release its key.
       const beforeCharge = [400, 401, 429, 501].includes(error.status)
-        || ([403, 422].includes(error.status) && error.paymentAttempted === false);
+        || ([403, 409, 422].includes(error.status) && error.paymentAttempted === false);
       if (!previousAttempt && beforeCharge) {
         try { saveAttempt(null); }
         catch (storageError) { result.textContent = storageError.message; }
