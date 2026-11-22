@@ -60,3 +60,16 @@ depends on repository permissions/settings, not on files alone.
 
 Update this file and each operation's `x-status` when replacing a stub. A feature is
 complete only with tests and evidence; never remove a failing test to mark it complete.
+
+
+## Verified-phone promotion support
+
+Accounts adds a real Twilio Verify adapter and Buyer checkout settings forms. The
+optional production profile enforces coupon use once per verified phone across
+accounts, preserving Mhamad's coupon locks/caps and Abd Rahman's transaction.
+Migration `0003_verified_phone` follows `0002_seed_identity`; affected owners should
+review this shared schema/contract change before integrating their next revisions.
+No teammate message or independent review has been sent or claimed here.
+Delivery is unavailable until real provider credentials are configured locally.
+Default demo mode retains per-Buyer eligibility; it does not claim T27 is solved.
+Current evidence and remaining limits are recorded in ACCEPTANCE.md.

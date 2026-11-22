@@ -420,3 +420,54 @@ allow and deny per policy plus bypass/config/error/dual-role cases. Add actual
 PostgreSQL concurrency tests when checkout/coupon/gateway implementations land.
 The full acceptance backlog is in [ACCEPTANCE.md](ACCEPTANCE.md), with threat links in
 [SECURITY.md](SECURITY.md). Pending checks are not passing checks.
+
+
+## Optional verified-phone promotion profile (T27)
+
+User-authorized addition, November 22, 2026. Accounts owns verification; the coupon
+helper preserves its existing quote/redeem signatures and checkout owns the commit.
+`COUPON_REQUIRE_VERIFIED_PHONE=false` preserves the coursework per-Buyer rule.
+When true, both preview and checkout require server-verified phone possession;
+without a coupon, checkout remains available. Unknown/unverified promotion eligibility
+returns 422 before any gateway call. A different Buyer using the same verified phone
+for a redeemed coupon receives 409. Existing global/per-Buyer caps still apply.
+The real coupon row lock serializes eligibility before charging; a unique
+`(coupon_id, verified_phone_key)` constraint provides an additional database guard.
+The use row snapshots the HMAC identity, so changing the account phone cannot erase it.
+No helper commits. Failed/declined checkouts do not consume phone eligibility.
+
+Buyer-only routes (Seller retains Buyer), protected by central `auth.phone` and CSRF:
+
+- GET `/api/auth/phone`: own phone, verified, available, required_for_coupons.
+- POST `/api/auth/phone/verification`: exactly phone (E.164, + and 8-15 digits) and
+  current_password. Sends SMS only after password verification, records provider SID,
+  ten-minute expiry and session version. Changing phone clears verification and
+  revokes other sessions. Returns status=pending; never returns an OTP.
+- POST `/api/auth/phone/verification/check`: exactly code (six ASCII digits).
+  Checks stored SID with Twilio Verify, binds account/service/channel/phone/SID,
+  requires provider status=approved, then consumes the pending challenge. Expired,
+  replayed, revoked or wrong codes return 422; provider/configuration failure 503.
+
+Send limits: 10/hour/IP AND 3/hour/account AND 5/hour/destination phone. Check limits:
+20/10 minutes/IP AND 5/10 minutes/account AND 10/10 minutes/phone. Account/phone
+limits survive IP rotation. Phone rate keys are HMACs; no OTP/provider secret/raw
+phone enters audit events. Production must use shared limiter storage across workers.
+Twilio Fraud Guard, destination geo restrictions and account spending caps should
+also be configured in the provider console before offering public SMS delivery.
+
+Deployment requires all four local environment settings: TWILIO_ACCOUNT_SID,
+TWILIO_AUTH_TOKEN, TWILIO_VERIFY_SERVICE_SID and PHONE_IDENTITY_HMAC_KEY. The service
+must use six-digit SMS codes. Generate an independent random identity key of at least
+32 characters and keep it stable; changing it invalidates verified identities and
+requires a deliberate migration of historical coupon-use identities. Enable
+COUPON_REQUIRE_VERIFIED_PHONE=true before creating new production campaigns. All
+four settings are mandatory together; enabled enforcement with missing settings
+refuses startup. There is no production fake/bypass and startup sends no SMS.
+Real credentials belong only in local .env or the deployment secret store.
+Provider reference: https://www.twilio.com/docs/verify/api/verification-check
+
+This reduces T27; it does not establish one unique human per coupon. Multiple SIMs,
+shared/recycled numbers, SIM takeover, and historical uses without a phone snapshot
+remain limitations. Do not enable this against an old campaign and claim its earlier
+redemptions were phone-bound. The earlier proposed acceptance of T27 remains
+unapproved. Further identity proofing/business eligibility is a separate decision.

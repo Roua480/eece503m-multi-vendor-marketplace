@@ -542,3 +542,31 @@ and validate bounded bodies even without Content-Length (T07/T13/T14/T15/T17).
 `tests/test_account_review_regressions.py`: 41 passed locally; this uses SQLite
 and a fake gateway, not real gateway or PostgreSQL evidence. T27 acceptance was
 not approved; verified-phone mitigation is being implemented separately.
+
+
+### Verified-phone promotion evidence (T07, T15, T27)
+
+The user chose SMS verification support rather than accepting T27's proposed
+coursework-only residual. `marketplace/phone.py`, migration 0003, central auth.phone
+and the checkout account settings implement password-authorized SMS challenges,
+server-side approval/binding, session-version/expiry/replay checks and dual account/
+phone/IP throttles. `services/coupons.py` gates quotes and snapshots HMAC identities
+in CouponUse when COUPON_REQUIRE_VERIFIED_PHONE is enabled. Global and Buyer caps
+are unchanged. Optional enforcement is explicit; default demo mode is not phone-gated.
+
+`tests/test_phone_verification.py` covers input/role/CSRF/password rejection,
+wrong/expired/revoked/replayed codes, phone change, provider failure/bindings,
+configuration fail-closed behavior, IP-rotation throttling and two-account reuse.
+Tests mock the provider: no actual SMS delivery or unique-person proof is claimed.
+`test_accounts_sharing_a_verified_phone_race_for_only_one_redemption` adds real
+PostgreSQL contention evidence using real inventory/coupons and only a fake gateway.
+Record executed results below after validation. No independent diff reviewer has
+been used in this chat. T27 still has multiple-number/recycling limitations; no
+section 12B acceptance decision was silently recorded.
+
+Threat-model review: the agreed PDF remains authoritative. Its historical snapshot
+is superseded by actual real-module evidence above. T40's cross-database charge/
+commit recovery remains a gateway/checkout integration gap; SMS cannot close it.
+T41 self-suspension is already denied on this branch. The optional T42 suspended
+Seller catalog recommendation and remaining Buyer-order/Seller-page stubs require
+their owners' implementation/evidence before declaring the entire project complete.
