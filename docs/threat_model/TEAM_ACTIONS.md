@@ -47,3 +47,18 @@ T20/T25 (also T21/T40) evidence are in
 Checkout tests now use real inventory and coupons; only the gateway remains fake.
 This does not complete Seller handlers, pages, shipping or W4 real-gateway attacks.
 See the validation results there before treating a test as executed evidence.
+
+## Roua product API evidence
+
+The four Seller product JSON APIs now have code/test/evidence references under
+[Seller product backend evidence](../ACCEPTANCE.md#seller-product-backend-evidence-roua-codexroua-product-api),
+covering T01/T02/T05/T06/T07/T09/T13/T14/T16/T20/T21/T25 and historical price/name
+snapshots. PostgreSQL tests distinguish direct inventory contention from checkout
+with a fake gateway. Seller pages, shipping, full gateway integration and W4 live
+attacks remain pending. The user-reported separate AI review, the author's
+before/after reproductions, T16 locked-denial correction and explicit absolute-stock
+PATCH race are recorded in the acceptance follow-up. The user subsequently
+reports that a separate follow-up review confirmed both fixes with no new blocker:
+147 tests passed and 11 PostgreSQL tests skipped. These results are distinguished
+from the author's 866-pass Linux run and real PostgreSQL evidence; the exact
+reviewer command/model was not supplied.

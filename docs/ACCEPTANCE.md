@@ -13,7 +13,7 @@ and are deliberately not represented by skipped or fake passing tests.
 | A06 | Foundation | Signature tampering, wrong amount/currency/key/hash/status rejected | Nour/Zakaria |
 | A07 | Feature | Register only Buyer, seller application keeps Buyer, staff separation | Joud |
 | A08 | Feature | Admin must replace BOTH defaults; suspension kills existing sessions immediately | Joud |
-| A09 | Feature | Seller draft/edit/publish and own-order access; cross-owner calls denied | Roua |
+| A09 | Feature | Seller draft/edit/publish and own-order access; cross-owner calls denied | Roua; product JSON APIs implemented/tested in `tests/test_product_api.py` and `tests/test_product_api_postgres.py`; Seller pages and order handlers still pending |
 | A10 | Feature | Server totals, strict quantities, single seller, unknown fields rejected | Abd Rahman; tests/test_checkout.py, tests/test_checkout_money_and_input.py |
 | A11 | Feature | Approval Paid; decline Failed with unchanged stock/coupon; invalid signature never Paid | Abd Rahman/Nour; coordinator side in tests/test_checkout.py (real gateway Pending) |
 | A12 | Feature | Percentage half-up rounding, fixed cap, UTC boundaries, expiry, global cap, once per buyer | Mhamad; tests/test_coupons.py (`test_validity_window_is_inclusive_start_exclusive_end_in_utc` with fixed clocks, `test_percentage_discount_rounds_half_up_to_the_cent`, `test_fixed_discount_is_capped_at_the_subtotal`, `test_global_cap_and_once_per_buyer_are_checked_in_the_quote`, `test_preview_matches_checkout_to_the_cent`) |
@@ -189,3 +189,224 @@ observed psycopg DLL application-control restriction; Linux execution succeeded.
 Local full Compose smoke and live real-gateway attacks were not run. The PR will
 record `quality`, `postgres`, and `compose-smoke` results for its exact head;
 no merge is authorized.
+
+### Seller product backend evidence (Roua, `codex/roua-product-api`)
+
+Scope: GET/POST `/api/seller/products`, PATCH `/api/seller/products/{product_id}`,
+and POST `/api/seller/products/{product_id}/publish` only. The four affected
+OpenAPI `x-status` values change to `implemented` and their obsolete foundation
+501 response entries are removed; all other operations, request/response schemas,
+policy configuration and model/migration files are unchanged. Seller HTML routes remain labelled 501 stubs. Inventory is preserved.
+
+`marketplace/product_routes.py` replaces the four stubs through the existing route
+registration architecture and reuses `routes.product_json`. Lists filter by the
+session Seller ID in SQL, order by ID, and apply LIMIT 100 before ORM loading.
+Creation requires the four contracted fields, generates an ID, sets server-derived
+ownership and always stores Draft. PATCH requires at least one editable field and
+changes only supplied fields. No status, owner, verification, ID or currency input
+is accepted. Integers are strict (no booleans/floats/coercion), monetary and stock
+bounds match OpenAPI, names/descriptions are trimmed and bounded, and NUL/unpaired
+surrogates are rejected as unstorable text. Unknown fields/business input are 422;
+malformed JSON is 400 and wrong JSON media types are 415 through shared handlers.
+
+Publish accepts **no body bytes** (including no `{}` or `null`); a nonempty body is
+422. A repeated permitted publish returns the current Published product with 200,
+without inventing a new state-transition rule or emitting another change event.
+An unchanged PATCH similarly emits no change event. Missing mutation resources
+are 404 from the product context loader; a different Seller's resource is denied
+403 by central P1. Public hidden Drafts remain 404. No central policy is replaced.
+
+Mutations validate before locking, then adopt the request Session's active
+transaction: `User FOR SHARE` -> one `Product FOR UPDATE`, each with
+`populate_existing=True`. They check the current session version and reauthorize
+through the central policy using fresh actor/resource rows before writing. The
+user lock serializes role, verification and suspension changes; the product lock
+is compatible with checkout/inventory. PATCH `stock` is the contracted **absolute
+count**, not a delta/reservation; competing operations have serialized semantics.
+Metadata-only edits preserve stock decrements committed while the edit waited;
+partial edits never write omitted fields. No optimistic version/schema change or
+new inventory commit behavior is introduced. The outer product handler owns
+commit/rollback. Response data is snapshotted before releasing locks. Events
+`product_created`, `product_updated`, `product_published` use existing `audit.emit`
+allowlisted IDs/action/resource fields after commit only, with no raw product text.
+DB exceptions return a generic 500 with rollback; logging failures do not retry or
+undo a committed write.
+
+| Threat / acceptance | Attack or sequence and expected safe outcome | Control / named tests | Evidence layer and limits |
+| --- | --- | --- | --- |
+| T01, T06, T25 / A09 | Change product/owner IDs; request another seller's list; ask for over 100 results. No cross-owner rows or mutations; only Product response fields | SQL owner predicate, central P1 and explicit serializer; `test_product_api.py::test_own_listing_filters_before_limit_and_orders_in_sql` (observes only 100 own Product rows materialized), `::test_cross_owner_and_missing_resources_are_denied`, `::test_noncontracted_fields_are_rejected` | Real route/SQLite; actual PostgreSQL ownership change recheck below. No Seller order views claimed |
+| T02, T05, T06 / A09 | Unverified seller forges status/verification or loses verification after the gate. Draft creation/edit only; publish and Published edits denied | Central P2 on both gate and locked recheck; `::test_creation_is_draft_and_uses_server_identity`, `::test_unverified_seller_can_edit_draft_but_not_publish_or_edit_published`, `::test_current_locked_attributes_override_gate_state`; `test_product_api_postgres.py::test_mutation_rechecks_actor_after_a_concurrent_commit`, `::test_mutation_rechecks_product_after_a_concurrent_commit` | Real route/SQLite and PostgreSQL with observed lock waits, separate connections and committed changes between gate and locked read. No fake policy decisions |
+| T07, T13 / A04, A09 | Visitor/other role/suspended account calls a mutation; missing CSRF; session revoked after gate. Deny, no product change | Existing policy/session/CSRF plus fresh version check; `test_product_api.py::test_authentication_and_roles_are_required`, `::test_product_mutations_require_csrf`, `::test_suspended_session_cannot_use_product_api`; PostgreSQL actor cases include role, suspension, verification and version | Real route/SQLite and PostgreSQL. Existing gate denial codes preserved; a revocation discovered inside the transaction is generic 403 |
+| T09, T20, T21 / A14 | Metadata edit waits behind inventory decrement; two partial edits overlap; stock edit precedes checkout; checkout precedes metadata edit. Serialize, preserve unsent fields/stock, refuse exhausted stock before charge, retain order snapshots | User/product lock order and refreshed ORM state; `test_product_api_postgres.py::test_metadata_edit_waits_for_inventory_and_preserves_stock_decrement`, `::test_parallel_partial_updates_preserve_both_changes`, `::test_stock_edit_before_checkout_is_seen_before_any_charge`, `::test_checkout_before_metadata_edit_keeps_stock_and_order_snapshots` | Direct real PostgreSQL inventory/edit test has no fake gateway. The two checkout cases use real inventory/coupons plus FakeGateway, not end-to-end payment evidence. W4 still pending |
+| T14, T25 | Inject SQL/script product names, malformed shapes/types, negative/oversized values, booleans or invalid text. Treat stored text as data; reject invalid input safely; public catalog excludes Drafts | ORM bound values, explicit validation/serialization and existing Jinja escaping; `test_product_api.py::test_input_types_and_bounds`, `::test_request_must_be_a_nonempty_json_object`, `::test_json_transport_errors_use_shared_envelope`, `::test_published_catalog_and_search_stay_draft_free_and_escape_names` | Real route/SQLite, existing catalog page only. No new page or template; raw HTML strings remain valid JSON text, escaped on existing HTML render |
+| T16, T21 | Commit fails after the write is flushed, or a change is logged before persistence. Roll back and emit no successful operation event; success visible to a separate connection when audited | Handler owns transaction and audits only after commit; `test_product_api.py::test_commit_failure_rolls_back_and_emits_no_success_audit`, `::test_success_events_follow_the_database_commit`, `::test_draft_patch_publication_and_noop_publish` | Real route/SQLite with injected commit failure and actual post-commit visibility. Audit retention remains a section 12B decision |
+| T08, T19, T20 | Product price/name edits rewrite earlier purchases. Stored order-item name/price stay unchanged | Product-only updates; `test_product_api.py::test_product_edits_do_not_rewrite_order_item_snapshots`; PostgreSQL checkout-before-edit case above | Real checkout/inventory/coupons with FakeGateway. T40 cross-database recovery limit remains unchanged |
+
+Lecture context consulted from the user's local, untracked copies (not added to
+this change): `Access_Control_Attacks.pdf` (object-level checks, deny by default,
+server-trusted attributes); `API_security_OWASP_Top10_Flask.pdf` (API1 BOLA, API3
+property allowlists/minimal responses, API4 limits, API5 function authorization);
+`Business_Logic_Vulnerabilities_illustrated.pdf` (server-side business invariants);
+`CSRF_revised.pdf` (tokens in addition to SameSite); `SQL_Injection.pdf` (ORM bound
+values and safe errors). Their sample roles, payloads and HTTP codes are examples,
+not replacement contracts; for example invalid business fields use this project's
+422 rather than adopting a lecture example's 400. No assignment-versus-contract
+conflict requiring a change was found. T42 remains an optional proposal: this PR
+does not change whether already-Published suspended sellers' listings are public.
+
+At the initial product API handoff, no separate AI review had been reported.
+The user subsequently supplied independent-review findings; the correction record
+below distinguishes those findings from author-run checks. No commit, push, PR,
+merge or teammate message is authorized at delivery. Coordination drafts:
+
+- Abd Rahman: Product APIs use `User FOR SHARE` then `Product FOR UPDATE` in the caller's request transaction; metadata PATCHes leave omitted stock untouched. A supplied stock value is an absolute count. Real PostgreSQL contention tests cover both edit/checkout orders, with the gateway still fake; rerun W4 with the real gateway once available.
+- Joud / Zakaria: Product mutations reload/lock the Seller before central reauthorization. Keep verification/suspension writers compatible with that user-row lock; no policy configuration or account handler changes were made here.
+
+Exact validation results and self-review follow below.
+
+
+Initial author validation before the review corrections (November 22, 2026):
+
+| Exact command | Result / environment |
+| --- | --- |
+| `python -m ruff check .` | Passed on the final source using `.venv/Scripts/python`; also passed in the initial Linux validation pipeline |
+| `python -m ruff format --check .` | Passed, 72 files already formatted (final source, local venv; initial Linux pipeline also passed) |
+| `python -m pytest tests/test_product_api_postgres.py -p no:cacheprovider` | 10 passed in 3.79s, Linux Python 3.12.13 / PostgreSQL 17 |
+| `python -m pytest -p no:cacheprovider` | **858 passed, 0 skipped**, 174.22s, final complete Linux Python 3.12.13 run with both dedicated PostgreSQL URLs; includes all 47 PostgreSQL cases and 140 new route cases |
+| `python -m alembic upgrade head`; `python -m alembic -n gateway upgrade head` | Both passed against the two dedicated test databases |
+| `python -m alembic check`; `python -m alembic -n gateway check` | Both passed: no new upgrade operations |
+| `git diff --check` | Passed; all three new source/test files were also inspected through `git diff --no-index -- /dev/null <file>` |
+
+The cache provider alone was disabled for Linux pytest to avoid Windows bind-mount
+cache permissions; no test marker or test was excluded. PostgreSQL ran only in
+fresh, disposable `product_api_test` / `gateway_product_api_test` databases, never
+project/demo databases. Native Windows PostgreSQL execution remains unavailable
+under the previously observed psycopg DLL application-control restriction; Linux
+execution succeeded. The final Ruff recheck used the local venv because the copied
+Linux dependency cache omitted Ruff's standalone binary; both required Ruff checks
+completed successfully locally. Local Compose smoke, remote CI and real-gateway
+live/end-to-end attacks were not run for this uncommitted change.
+
+The initial self-review covered the complete tracked diff and all three new files, routes and
+policy metadata, input/response schemas, user-before-product lock order, current
+attribute rechecks, transaction ownership, post-commit event timing, errors and
+all test evidence labels. It missed the two subsequently reported findings below.
+At that initial snapshot, semantic comparison confirmed that OpenAPI changed only
+the four affected `x-status` values; the follow-up also removes their obsolete
+501s. Models, merged inventory,
+checkout, policy configuration and shared contracts have no diff. All 16 untracked
+lecture files were hash-checked against their temporary preservation stash and
+are unchanged. At that snapshot nothing was staged or committed and no separate
+AI review had been reported. The later review report does not imply any push, PR,
+merge or teammate message.
+
+#### Independent review corrections: denial audit and obsolete 501 responses
+
+The user reports a separate AI review identifying a priority-P2 unaudited locked
+actor/session rejection and a priority-P3 obsolete 501 documentation issue, plus
+an optional absolute-stock PATCH concurrency case. These review priority labels
+are not the policy module's P1-P4 IDs. The reviewer's identity/model, full transcript,
+and independently executed command/results were not supplied. The authoring
+session independently reproduced both reported defects before modifying runtime
+code or OpenAPI: `python -m pytest tests/test_product_api.py -k
+'locked_actor_session_denial or unimplemented_operations' -q` failed **7 cases,
+140 deselected**, in 2.75s. Six create/PATCH/publish cases returned 403 with no
+structured denial; the seventh found an obsolete 501 entry. This reproduction is
+author-executed evidence, not an assertion about checks run by the independent
+reviewer. Earlier 858-pass results above are historical author results and did not
+cover these regressions. At that correction handoff, no separate follow-up AI
+review of the fixes had yet been reported; the subsequent review is recorded below.
+
+Corrections:
+
+- T16/T07/T05/T25: before raising `AuthorizationDenied` for a missing locked actor
+  or changed session version, `product_routes.py` calls the existing central
+  `audit.authorization_decision` helper with `allowed=False`, policy `account`,
+  safe reason `actor_missing` or `session_revoked`, trusted actor ID, action and
+  Product resource metadata. The 403/rollback path is unchanged; no session version,
+  cookie, token or session payload is logged. The helper remains unchanged.
+  `test_locked_actor_session_denial_is_audited_without_product_success` covers both
+  failure branches on all three mutation operations, exact allowlisted event
+  fields, request correlation, no product mutation and no product success event.
+  The PostgreSQL actor-recheck test now also asserts the denial event and absence
+  of product success events after real concurrently committed session revocation.
+- Documentation: removed `responses['501']` only from the four implemented Seller
+  product API operations. Real Seller HTML/page stubs and all other operations
+  retain their responses. `test_only_unimplemented_operations_keep_foundation_stub_responses`
+  guards the correction, and a semantic comparison confirms the four removals are
+  the only further OpenAPI changes beyond the original four status updates.
+- T09/T20/T21: new PostgreSQL
+  `test_checkout_before_absolute_stock_patch_replaces_stock_without_rewriting_snapshots`
+  shares synchronization with the existing metadata-edit case. Checkout holds
+  the product lock while the PATCH is observed in `pg_blocking_pids`; release lets
+  checkout decrement 5 -> 3 and commit. The waiting PATCH's locked authorization
+  hook must observe 3 before it explicitly replaces stock with 9 (not 7 or 12).
+  Both the returned product and final DB stock must be exactly 9. A simultaneous
+  product name/price edit leaves order-item name `Original name`, price 1000,
+  quantity 2, and Paid order total 2000 unchanged. Events have five/fifteen-second
+  bounds, DB statement timeout is ten seconds, future waits are twelve seconds,
+  and release runs in `finally`. Both HTTP operations use independent connections
+  and actual product/inventory/checkout code. The gateway is still fake; this does
+  not close W4 or prove full payment integration. The original metadata-only case
+  remains and still requires stock 3.
+
+Focused corrected regression run on the final source:
+`python -m pytest tests/test_product_api.py -k
+'locked_actor_session_denial or unimplemented_operations' -q`: **7 passed,
+140 deselected**, 2.74s. This was run by the authoring session using the local venv.
+Final full-suite, dedicated PostgreSQL and static-check results follow below.
+
+
+Correction validation (author-executed, November 22, 2026):
+
+| Exact command | Current result |
+| --- | --- |
+| `python -m ruff check .` | Passed using the repository venv |
+| `python -m ruff format --check .` | Passed; 72 files already formatted |
+| `python -m pytest tests/test_product_api.py -k 'locked_actor_session_denial or unimplemented_operations' -q` | 7 passed, 140 deselected, 2.74s (after the initial 7 failing reproductions) |
+| `python -m pytest tests/test_product_api_postgres.py -p no:cacheprovider` | **11 passed**, 4.42s, dedicated PostgreSQL 17 / Linux Python 3.12.13 |
+| `python -m pytest -p no:cacheprovider` | **866 passed, 0 skipped**, 168.91s, final Linux Python 3.12.13 run including all **48 PostgreSQL cases** |
+| `python -m alembic upgrade head`; `python -m alembic -n gateway upgrade head` | Passed against fresh `product_api_review_test` and `gateway_product_api_review_test` databases |
+| `git diff --check` | Passed |
+
+Both databases were dedicated to this correction run in a disposable PostgreSQL
+container and removed after validation. No shared/demo database was used. Only
+the pytest cache provider was disabled to avoid bind-mount cache permissions;
+all tests were selected. Native Windows PostgreSQL remains unavailable under the
+previously observed psycopg DLL policy restriction; the required database/full
+checks succeeded in Linux instead. Remote CI, local Compose smoke and real-gateway
+live attacks were not run for this uncommitted correction. Earlier reported run
+counts remain above as historical evidence, not substituted for these reruns.
+
+Correction self-review inspected the actual updated runtime helper call, all
+new/modified regressions and concurrency synchronization, OpenAPI semantic diff,
+and acceptance/threat records, including untracked source files. No remaining
+finding identified. No changes to central policy/audit helpers, inventory,
+checkout, models, migrations, authorization configuration or agreed internal
+interfaces. All 16 lecture PDFs still match their original preservation hashes;
+other uncommitted work was retained. At that correction handoff, everything was
+unstaged and uncommitted on `codex/roua-product-api`, with no commit, push, PR,
+merge, teammate message or separate AI follow-up review yet reported.
+
+
+#### Independent follow-up review and publishing handoff
+
+The user subsequently reports that the independent follow-up AI review confirmed
+both findings resolved, with no new blocking findings. Its reported checks were
+**147 passing tests and 11 PostgreSQL skips**. The reviewer did not thereby
+reproduce PostgreSQL concurrency results. The exact reviewer command, reviewer
+identity/model and full transcript have not been supplied here; none is invented.
+Those user-reported independent results are separate from the author's earlier
+**866 passed, 0 skipped** Linux Python 3.12.13 run with **48 actual PostgreSQL
+cases**, and the author's focused **11 passed** dedicated PostgreSQL run. The
+original review, before/after reproductions and correction details remain above.
+No implementation or test code changed after the reported follow-up review;
+this handoff adds review provenance and publishing status documentation only.
+
+The user now authorizes committing and pushing `codex/roua-product-api` and opening
+a PR into `main`. The final staged scope is limited to the product API module,
+route registration, the two product API test files and the four affected
+documentation files. The 16 unchanged lecture PDFs and unrelated files are
+excluded. Self-review checks the actual final staged diff. Latest-commit
+`quality`, `postgres`, and `compose-smoke` results will be recorded in the PR.
+No merge or teammate message is authorized.

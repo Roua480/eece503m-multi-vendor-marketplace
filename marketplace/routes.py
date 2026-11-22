@@ -77,16 +77,6 @@ FEATURE_ROUTES = [
     ("POST", "/api/auth/register", "auth.register", "Joud", None),
     ("PATCH", "/api/auth/password", "auth.password", "Joud", None),
     ("POST", "/api/seller/application", "seller.apply", "Joud", None),
-    ("GET", "/api/seller/products", "product.list_own", "Roua", None),
-    ("POST", "/api/seller/products", "product.create", "Roua", None),
-    ("PATCH", "/api/seller/products/<product_id>", "product.update", "Roua", product_context),
-    (
-        "POST",
-        "/api/seller/products/<product_id>/publish",
-        "product.publish",
-        "Roua",
-        product_context,
-    ),
     ("GET", "/api/buyer/orders", "order.list_buyer", "Nour", None),
     ("GET", "/api/buyer/orders/<order_id>", "order.view_buyer", "Nour", order_context),
     ("POST", "/api/buyer/orders/<order_id>/deliver", "order.deliver", "Nour", order_context),
@@ -103,9 +93,11 @@ FEATURE_ROUTES = [
 def register_routes(app):
     from marketplace.checkout_routes import register_checkout
     from marketplace.coupon_routes import register_coupons
+    from marketplace.product_routes import register_products
 
     register_checkout(app, checkout_context)
     register_coupons(app, checkout_context)
+    register_products(app, product_json)
 
     @app.get("/healthz")
     @protected("system.health")
