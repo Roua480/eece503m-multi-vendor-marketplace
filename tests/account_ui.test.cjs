@@ -277,3 +277,39 @@ test("a stale preview failure cannot overwrite a payment outcome", async () => {
   assert.match(ui.nodes.result.textContent, /Paid/);
   assert.equal(ui.nodes.quote.textContent, "");
 });
+
+
+test("phone forms send protected contract inputs and clear sensitive fields on success", async () => {
+  const requests = [];
+  const result = {textContent: ""};
+  function form(fields) {
+    return {fields, resetCount: 0, button: {disabled: false}, handlers: {},
+      querySelector() {return this.button;}, reset() {this.resetCount++;},
+      addEventListener(event, callback) {this.handlers[event] = callback;}};
+  }
+  const send = form({phone: "+96170123456", current_password: "Test password"});
+  const verify = form({code: "123456"});
+  const nodes = {result, "phone-start": send, "phone-check": verify};
+  const context = {
+    document: {getElementById: id => nodes[id] || null},
+    FormData: class {constructor(form) {return Object.entries(form.fields)[Symbol.iterator]();}},
+    fetch: async (path, options) => {
+      if (path === "/api/auth/csrf") return {ok: true, json: async () => ({csrf_token: "fresh-token"})};
+      requests.push({path, options});
+      return {ok: true, status: 200, json: async () => ({status: "pending"})};
+    },
+  };
+  vm.runInNewContext(source, context);
+  await send.handlers.submit({preventDefault() {}});
+  assert.equal(requests[0].path, "/api/auth/phone/verification");
+  assert.deepEqual(JSON.parse(requests[0].options.body), send.fields);
+  assert.equal(requests[0].options.headers["X-CSRFToken"], "fresh-token");
+  assert.equal(send.resetCount, 1);
+  assert.equal(send.button.disabled, false);
+  assert.match(result.textContent, /Code sent/);
+  await verify.handlers.submit({preventDefault() {}});
+  assert.equal(requests[1].path, "/api/auth/phone/verification/check");
+  assert.deepEqual(JSON.parse(requests[1].options.body), {code: "123456"});
+  assert.equal(verify.resetCount, 1);
+  assert.match(result.textContent, /Phone verified/);
+});

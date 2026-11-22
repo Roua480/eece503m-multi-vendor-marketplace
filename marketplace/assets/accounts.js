@@ -35,6 +35,8 @@
       finally { button.disabled = false; }
     });
   }
+  attach("phone-start", "/api/auth/phone/verification", "POST", "Code sent. Enter the six-digit code within 10 minutes.");
+  attach("phone-check", "/api/auth/phone/verification/check", "POST", "Phone verified. Coupon eligibility will be checked again at checkout.");
   attach("registration", "/api/auth/register", "POST", "Account created. You can now sign in.");
   attach("password-change", "/api/auth/password", "PATCH", "Password updated. Other sessions have been signed out.");
   attach("seller-application", "/api/seller/application", "POST", "Application received. An Admin must verify your store before you publish.");

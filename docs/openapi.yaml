@@ -11,6 +11,117 @@ servers:
 - url: http://localhost:5000
   description: Local marketplace, loopback only
 paths:
+  /api/auth/phone:
+    get:
+      operationId: phoneStatus
+      summary: Own phone verification
+      x-action: auth.phone
+      x-owner: Joud
+      x-service: marketplace
+      x-status: implemented
+      security:
+      - cookieAuth: []
+      responses:
+        '200':
+          description: Own phone status or verification result
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /api/auth/phone/verification:
+    post:
+      operationId: phoneStart
+      summary: Own phone verification
+      x-action: auth.phone
+      x-owner: Joud
+      x-service: marketplace
+      x-status: implemented
+      security:
+      - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - phone
+              - current_password
+              properties:
+                phone:
+                  type: string
+                  pattern: ^\+[1-9][0-9]{7,14}$
+                current_password:
+                  type: string
+                  maxLength: 128
+      responses:
+        '200':
+          description: Own phone status or verification result
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+  /api/auth/phone/verification/check:
+    post:
+      operationId: phoneCheck
+      summary: Own phone verification
+      x-action: auth.phone
+      x-owner: Joud
+      x-service: marketplace
+      x-status: implemented
+      security:
+      - cookieAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+              - code
+              properties:
+                code:
+                  type: string
+                  pattern: ^[0-9]{6}$
+      responses:
+        '200':
+          description: Own phone status or verification result
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
   /register:
     get:
       operationId: auth_register_GET__register
