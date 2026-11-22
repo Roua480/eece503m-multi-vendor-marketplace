@@ -250,7 +250,10 @@ honest 501; nothing else changes when it lands. Signatures are exactly as in the
   Checkout rechecks valid_session against the freshly locked Buyer row and again
   immediately before dispatch, including session version and absolute expiry. A
   failed recheck is an audited 403, with no gateway call and no checkout commit.
-  Central guard errors retain their existing envelope. No helper signature, request
+  Checkout guard validation/authorization rejections also include false: the
+  checkout handler has not run. This permits a first attempt to be corrected when
+  products become Draft or disappear after the page loads. Other actions retain
+  their existing envelopes; an earlier uncertain retry must still keep its key. No helper signature, request
   body, transaction boundary or payment policy changes.
 - Shared money helpers live in `marketplace/services/pricing.py`
   (`percentage_discount_cents` uses Decimal ROUND_HALF_UP; discounts are capped at the

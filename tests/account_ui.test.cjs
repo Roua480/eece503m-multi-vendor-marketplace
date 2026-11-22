@@ -340,3 +340,30 @@ test("a pre-charge conflict on an uncertain retry never releases the original ke
   await reloaded.retry();
   assert.deepEqual(reloaded.requests[0].payload, original);
 });
+
+
+for (const status of [403, 422]) {
+  test(`a confirmed guard rejection HTTP ${status} permits first-attempt cart correction`, async () => {
+    const ui = browser();
+    ui.setStatus(status, false);
+    await ui.submit();
+    assert.equal(ui.storage.size, 0);
+    ui.inputs[0].value = "2";
+    ui.setStatus(201);
+    await ui.submit();
+    assert.equal(ui.requests.length, 2);
+    assert.notEqual(ui.requests[0].payload.idempotency_key, ui.requests[1].payload.idempotency_key);
+  });
+  test(`a confirmed guard rejection HTTP ${status} retains an earlier uncertain attempt`, async () => {
+    const ui = browser();
+    ui.setStatus(0);
+    await ui.submit();
+    const original = ui.requests[0].payload;
+    ui.setStatus(status, false);
+    await ui.retry();
+    assert.equal(ui.storage.size, 1);
+    const reloaded = browser(ui.storage);
+    await reloaded.retry();
+    assert.deepEqual(reloaded.requests[0].payload, original);
+  });
+}

@@ -203,6 +203,9 @@ def install_policy(app):
         if action is None:
             log_decision(user, "unmapped_route", Decision(False, "RBAC", "unprotected_route"))
             return error("forbidden", "This route has no authorization rule.", 403)
+        # A rejected checkout never reaches its handler or gateway. This is
+        # this request's phase only, not proof about any earlier retry.
+        details = {"payment_attempted": False} if action == "checkout.create" else None
         engine = app.extensions["policy_engine"]
         decision = engine.role_decision(user, action)
         context = {}
@@ -217,7 +220,7 @@ def install_policy(app):
                 raise  # Preserve safe 400/413/415 handlers; never run the feature.
             except ValidationError as exc:
                 log_decision(user, action, Decision(False, "input", "invalid_context"))
-                return error("validation_error", str(exc), 422)
+                return error("validation_error", str(exc), 422, details=details)
             except Exception:
                 # Unexpected database/load/policy failures deny. No feature runs.
                 decision = Decision(False, "context", "context_unavailable")
@@ -232,5 +235,5 @@ def install_policy(app):
                 if decision.reason == "credential_reset_required"
                 else "forbidden"
             )
-            return error(code, "This action is not permitted.", status)
+            return error(code, "This action is not permitted.", status, details=details)
         return None

@@ -11,7 +11,7 @@ from marketplace.models import CheckoutAttempt, Coupon, Order, Product, User, db
 from marketplace.services import checkout as service
 from marketplace.services.errors import ConflictError
 from tests.checkout_fakes import FakeGateway, ports
-from tests.conftest import login
+from tests.conftest import csrf, login
 from tests.test_checkout import body, count, post
 
 
@@ -179,3 +179,43 @@ def test_reused_or_unresolved_keys_never_report_safe_to_discard(app, client, wor
     assert response.status_code == 409
     assert response.json["error"]["details"]["payment_attempted"] is True
     assert gateway.calls == (1 if previous == "paid" else 0)
+
+
+@pytest.mark.parametrize("change", ["draft", "deleted"])
+def test_guard_rejections_allow_a_new_corrected_checkout(app, client, world, audit, change):
+    gateway, _, product_id = world
+    assert client.get("/checkout").status_code == 200
+    with app.app_context():
+        product = db.session.get(Product, product_id)
+        if change == "draft":
+            product.status = "Draft"
+        else:
+            db.session.delete(product)
+        replacement = db.session.scalar(select(Product.id).where(Product.name == "Last Unit"))
+        db.session.commit()
+    response = post(client, body(product_id))
+    assert response.status_code == (403 if change == "draft" else 422)
+    assert response.json["error"]["details"]["payment_attempted"] is False
+    assert gateway.calls == 0
+    assert count(app, Order) == count(app, CheckoutAttempt) == 0
+    assert any(
+        row.get("action") == "checkout.create" and row.get("decision") == "deny" for row in audit
+    )
+    assert post(client, body(replacement)).status_code == 201
+    assert gateway.calls == 1
+
+
+def test_checkout_role_denial_reports_no_payment_without_weakening_rbac(app, world):
+    gateway, _, product_id = world
+    staff = app.test_client()
+    login(staff, "finance")
+    response = post(staff, body(product_id))
+    assert response.status_code == 403
+    assert response.json["error"]["details"]["payment_attempted"] is False
+    assert gateway.calls == 0
+
+
+def test_noncheckout_guard_errors_keep_their_existing_envelope(client, world):
+    response = client.post("/api/admin/accounts/unknown/suspend", json={}, headers=csrf(client))
+    assert response.status_code == 403
+    assert "details" not in response.json["error"]
