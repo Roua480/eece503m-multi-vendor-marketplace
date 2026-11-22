@@ -231,6 +231,41 @@ honest 501; nothing else changes when it lands. Signatures are exactly as in the
 - Tests inject ports with `app.extensions["checkout_ports"] = CheckoutPorts(...)`. The
   test-only fakes in `tests/checkout_fakes.py` follow these rules and never commit.
 
+### Coupon integration details (Mhamad, compatible clarification)
+
+Implemented in `marketplace/services/coupons.py` with the signatures in the table above;
+the routes are in `marketplace/coupon_routes.py`. No schema or permission change.
+
+- `quote_coupon` normalizes the code exactly like checkout (`normalize_coupon_code`),
+  requires a timezone-aware `now`, and with `lock=True` selects the coupon `FOR UPDATE`
+  with `populate_existing=True`. It checks `valid_from <= now < valid_until` (UTC), then
+  `uses_count < max_uses`, then that no `coupon_uses` row exists for (coupon, buyer).
+  Unknown, expired and not-yet-valid codes raise the SAME `ValidationError` (422) so a
+  guesser cannot tell them apart; exhausted or already-used coupons raise
+  `ConflictError` (409), which reveals only a code that can no longer be used.
+  Discounts come from `pricing.py`, never separate arithmetic.
+- `redeem_coupon` runs only after approval and does not re-judge dates (refusing after
+  a charge would strand a paid buyer). It increments `uses_count` with a conditional
+  `UPDATE ... WHERE uses_count < max_uses`, inserts the `coupon_uses` row and flushes;
+  a failed condition or unique violation raises `ConflictError`. It never commits.
+- Preview (`POST /api/coupons/preview`) uses the guard's P3-checked products, applies
+  checkout's item parser, one-seller and stock checks, and calls `quote_coupon` with
+  `lock=False`. It writes nothing and ends its read transaction with a rollback.
+- Finance coupon input is exactly `code, type, value, valid_from, valid_until, max_uses`.
+  Timestamps must be RFC 3339 with an uppercase `T` and either an uppercase `Z` or an
+  in-range offset, and are stored in UTC; years
+  2000–9000 only (edge years overflow in non-UTC PostgreSQL sessions); `valid_until`
+  must be later than `valid_from`; `max_uses` is 1–2,147,483,647. A duplicate code is 409,
+  including a concurrent create that loses on the unique index.
+- The payment list returns the OpenAPI `Payment` fields only (IDs, status, amount,
+  currency, time), ordered by ID and capped at 100: no buyer contact data or address.
+  Known limitation: past 100 payments Finance sees only the first 100 by ID, so "view
+  all payments" needs the team's planned list pagination (a coordinated contract change).
+- `coupon_redeemed` is emitted only by the outermost commit; releasing a SAVEPOINT emits
+  nothing. A rollback discards exactly the redemptions it undid: the outermost rollback
+  discards all of them, a SAVEPOINT rollback only those recorded inside that SAVEPOINT
+  (including inner SAVEPOINTs already released).
+
 Service exceptions: `ValidationError` → 422; `ConflictError` → 409;
 `PaymentVerificationError` → 502; authorization denial → 403. Owners add the shared
 business exception classes in `marketplace/services/errors.py` before implementing
@@ -325,9 +360,19 @@ authorization headers, signing keys, test-card requests, or shipping addresses.
 - Zakaria: automatic authorization decisions, infrastructure and format.
 - Joud: login success/failure and every Admin operation.
 - Abd Rahman/Nour/Roua: payment outcomes and committed order state changes.
-- Mhamad: coupon creation/redemption events using approved fields.
+- Mhamad: coupon creation/redemption events using approved fields. `coupon_created`
+  (Finance actor, `action` `coupon.create`, `resource_type` `Coupon`, `resource_id`) is
+  emitted after the Finance commit. `coupon_redeemed` (Buyer actor, `action`
+  `checkout.create`, Coupon resource, `resource_ids` = [order ID], `amount_cents` =
+  discount, `currency`) is queued by `redeem_coupon` and emitted by an `after_commit`
+  session hook only when checkout's commit succeeds; a rollback discards it.
 
-Login: 5/minute/IP per API or HTML login endpoint. Coupon preview: 20/minute/IP.
+Login: 5/minute/IP per API or HTML login endpoint. Coupon preview: 20/minute/IP AND
+20/minute/Buyer account (Mhamad), so rotating IP addresses does not reset one Buyer's
+preview budget. The per-Buyer key applies the threat model v2 optional recommendation
+C3 to the coupon check only; it does not accept C3 for login or checkout. Checkout also
+validates coupon codes and is a second guessing path; it is limited per IP only until
+a per-Buyer checkout limit lands (T15 residual, see ACCEPTANCE.md coupon evidence).
 Checkout: 10/minute/IP. These are explicit initial team choices, not rates specified
 by the professor. Use `get_remote_address` in local Compose; do not trust arbitrary
 forwarded headers. If introducing a reverse proxy, configure trusted hops explicitly.

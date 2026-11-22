@@ -20,7 +20,7 @@ document on behalf of the team does not imply sole authorship.
 | Joud | Feature implementation not recorded yet | Add merged account/Admin/UI PRs |
 | Roua | Feature implementation not recorded yet | Add merged catalog/Seller/stock PRs |
 | Abd Rahman | Checkout coordinator (strict input, server pricing/discount math, buyer-scoped idempotency, locked P3 recheck, payment binding checks, Paid/Failed orders, single-commit transaction, post-commit audit), checkout route, integration + PostgreSQL concurrency tests, checkout/inventory/order-workflow threat model and attack demo (AI-assisted) | Checkout PR (add link after merge); docs/threat_model/checkout_member4.md |
-| Mhamad | Feature implementation not recorded yet | Add merged Finance/coupon PRs |
+| Mhamad | Coupon service (`quote_coupon`/`redeem_coupon` used by checkout: UTC validity window, global cap, once-per-Buyer, half-up percentage and capped discounts, conditional redemption, audit after commit), Finance coupon creation and payment list APIs, Buyer coupon preview with per-IP and per-Buyer limits, SQLite and PostgreSQL concurrency tests, switched checkout's coupon port from fakes to the real module (AI-assisted) | PR #8; `tests/test_coupons.py`, `tests/test_coupons_postgres.py` |
 | Nour | Feature implementation not recorded yet | Add merged gateway/Buyer-order PRs |
 
 The supplied planning documents are retained as sources. Record their author's

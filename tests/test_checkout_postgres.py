@@ -1,9 +1,10 @@
 """PostgreSQL concurrency evidence for the checkout coordinator (A13/A14/A15).
 
 Real threads, real HTTP requests, independent PostgreSQL connections and a barrier.
-Inventory/coupon/gateway ports are the contract fakes in tests/checkout_fakes.py (they
-take FOR UPDATE row locks as the contract requires). Re-run these with the owners'
-real modules once merged; that run is the final acceptance evidence.
+Inventory and gateway ports are the contract fakes in tests/checkout_fakes.py (they
+take FOR UPDATE row locks as the contract requires); the coupon ports are Mhamad's real
+marketplace.services.coupons module. Re-run these with the remaining owners' real
+modules once merged; that run is the final acceptance evidence.
 """
 
 import os

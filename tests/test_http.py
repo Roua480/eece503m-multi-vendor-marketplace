@@ -7,6 +7,7 @@ from sqlalchemy import select
 from marketplace.audit import emit
 from marketplace.models import Product, User, db
 from marketplace.policy import protected
+from marketplace.routes import FEATURE_ROUTES
 from marketplace.seed import DEMO_PASSWORD, seed
 from tests.conftest import csrf, login
 
@@ -172,13 +173,24 @@ def test_unknown_routes_preserve_404_and_transport_options(client):
 
 def test_stub_is_honest_and_privileged_stub_still_denied(app, client):
     login(client)
+    # RBAC denies a Buyer before any handler runs, whether the route is a stub or not.
+    verify = "/api/admin/sellers/11111111-1111-4111-8111-111111111111/verify"
+    assert client.post(verify, json={}, headers=csrf(client)).status_code == 403
     assert client.post("/api/finance/coupons", json={}, headers=csrf(client)).status_code == 403
-    products = client.get("/api/products").json["items"]
-    response = client.post(
-        "/api/coupons/preview",
-        json={"items": [{"product_id": products[0]["id"], "quantity": 1}]},
-        headers=csrf(client),
-    )
+    # Any Buyer-reachable API stub still left must answer an honest 501. It is taken from
+    # the route registry so this test keeps working as owners replace their stubs.
+    actions = app.extensions["policy_engine"].actions
+    stubs = [
+        path
+        for method, path, action, _owner, context in FEATURE_ROUTES
+        if method == "GET"
+        and path.startswith("/api/")
+        and context is None
+        and "Buyer" in actions[action]["roles"]
+    ]
+    if not stubs:
+        pytest.skip("Every Buyer-reachable API stub has been implemented.")
+    response = client.get(stubs[0])
     assert response.status_code == 501 and response.json["error"]["code"] == "not_implemented"
 
 
@@ -312,5 +324,6 @@ def test_checkout_and_coupon_rate_limits_are_independent(app, client):
         client.post("/api/coupons/preview", json=payload, headers=headers).status_code
         for _ in range(21)
     ]
-    assert preview[:20] == [501] * 20
+    # Preview is implemented: this body lacks coupon_code (422), still limited at 20/min.
+    assert preview[:20] == [422] * 20
     assert preview[20] == 429
