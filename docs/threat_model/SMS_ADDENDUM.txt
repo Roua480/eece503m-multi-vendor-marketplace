@@ -1,0 +1,163 @@
+SMS AND CHECKOUT IMPLEMENTATION ADDENDUM
+23 November 2026
+
+Source for the dated pages appended to Marketplace_Threat_Model_v2.pdf.
+The PDF remains the agreed model. This source does not create a second threat
+register. Original pages 1-31 retain the November 19 implementation snapshot.
+This addendum updates the optional SMS architecture and current evidence using
+existing threat IDs. It does not accept the proposals in section 12B.
+
+ARCHITECTURE AND TRUST BOUNDARIES
+
+Buyer browser -- authenticated HTTPS + CSRF --> Marketplace accounts
+Marketplace accounts -- HTTPS + provider credentials --> Twilio Verify
+Twilio Verify -- SMS code --> Buyer's mobile phone
+Buyer browser -- code + CSRF --> Marketplace --> Twilio verification check
+Marketplace -- local transaction --> User phone/challenge/verified HMAC
+Checkout -- locked quote/redemption --> CouponUse identity snapshot
+
+The provider connection adds an external trust boundary, named TB-SMS here;
+the original TB1-TB4 and F1-F9 keep their meanings. The SMS send/check flow is
+optional and separate from gateway payment authentication. HTTPS on the browser
+edge remains a production requirement; the existing loopback demo uses HTTP.
+
+The browser can request a destination number but cannot assert verified status.
+The server requires the current password before sending or changing phone data.
+Phone numbers are validated in E.164 form. A changed phone clears verification,
+increments session_version and retains only the initiating authenticated session.
+The server binds approved checks to the stored challenge SID, phone, service,
+provider account and SMS channel. No OTP is stored in the marketplace database
+or returned by its API. Pending challenges expire after ten minutes and are
+bound to the session version; successful checks consume the challenge locally.
+
+DATA FLOWS AND STORAGE
+
+Marketplace users.phone contains the current raw contact number. The users row
+also holds a stable HMAC phone identity after approval and pending provider SID,
+expiry and session version. Expired pending metadata is overwritten on a new send
+or cleared after success; there is no automatic purge job or account deletion API.
+CouponUse stores the HMAC identity at redemption, so a later phone change cannot
+erase prior use. HMAC identities are pseudonymous personal data, not anonymous.
+PHONE_IDENTITY_HMAC_KEY is a distinct stable deployment secret. Rotation requires
+an explicit historical-identity migration; changing it is not a safe cap reset.
+
+Twilio receives the destination phone number and check code. Its retention and
+processing policy is external to this repository; local challenge expiry does
+not establish deletion by the provider. Local audit events contain account IDs
+and event names, not phone numbers, OTPs or provider secrets. This project has
+no new retention/deletion control; the T25 retention decision remains explicit
+and must not be inferred from the ten-minute challenge lifetime.
+
+CONTROLS AND REMAINING LIMITS
+23 November 2026
+
+TRACEABILITY TO THE EXISTING THREATS
+
+T07 - Session revocation and expiry
+Checkout rechecks valid_session on the freshly locked Buyer and immediately
+before gateway dispatch. A logout/password/phone version change committed before
+that lock, or expiry during a product/coupon wait, denies with an audited 403.
+The Buyer FOR SHARE lock serializes later version changes with an authorized
+checkout. Revocation cannot undo a payment already dispatched. New regression
+tests cover independent-connection revocation and expiry before dispatch; real
+PostgreSQL tests force the request to wait on Buyer/product locks.
+
+T12/T40 - Payment retry safety
+Service 409 responses now carry error.details.payment_attempted like 422/403.
+Only a first browser attempt with an explicit false flag can release its key.
+Reused-key and unresolved-attempt conflicts default true; failures after gateway
+dispatch stay true. A retry of an earlier uncertain request retains its key even
+when a later response says this request stopped before payment. Stock/coupon
+conflicts therefore permit safe cart correction without weakening recovery.
+The real gateway client and cross-database recovery remain open under T40.
+
+T15/T26 - Guessing, resource exhaustion and SMS-cost abuse
+Sending is limited to 10/hour/IP, 3/hour/account and 5/hour/destination phone.
+Checking is limited to 20/10 minutes/IP, 5/10 minutes/account and 10/10 minutes/
+phone. Phone buckets use HMAC keys; account and phone quotas survive IP rotation.
+These caps do not impose a global spending ceiling against many accounts,
+destinations and source addresses. Production requires shared limiter storage;
+provider-side spending limits, fraud protection and destination restrictions
+are deployment controls, not established test results. No paid SMS was sent.
+
+T25/T16 - Privacy and audit
+Provider HTTPS binds verification responses to expected account/service/phone/
+SID/channel; mismatches fail closed. Provider failures return a generic 503,
+without raw response details or secrets. Audit records exclude OTPs and phone
+numbers. DB phone values, HMACs and challenge metadata require operator access
+control and a recorded retention policy. No residual-risk acceptance is implied.
+
+T27 - Multi-account coupon farming
+The user selected verified-phone mitigation, not the proposed acceptance of
+multi-account farming in section 12B. COUPON_REQUIRE_VERIFIED_PHONE=true requires
+configured real SMS support at startup, then gates preview and checkout quotes.
+Coupon row locking serializes eligibility before charging. The unique coupon/
+verified_phone_key constraint and redemption snapshot prevent a second account
+using the same phone for that coupon. Existing global and per-Buyer caps remain.
+Preview reserves nothing; declined/rolled-back checkouts consume no use.
+
+T27 remains PARTLY MITIGATED, NOT CLOSED. One phone is not one human: multiple
+SIMs, shared/recycled numbers and SIM takeover remain limitations. Verification
+does not expire periodically. Historical redemptions without phone snapshots
+cannot be retroactively bound; enable enforcement before issuing new campaigns.
+
+DEPLOYMENT AND DECISIONS
+
+The local demo defaults to COUPON_REQUIRE_VERIFIED_PHONE=false and uses per-Buyer
+coupon eligibility. Provider credentials and approval/funding are absent, so live
+SMS delivery and the stricter profile are not active. Credentials alone do not
+prove delivery; a six-digit Verify service and live recipient test are required.
+No production fake exists. Automated provider doubles establish behavior only.
+T27 and the other section 12B decisions are not silently accepted by this update.
+
+CURRENT EVIDENCE AND OWNERSHIP
+23 November 2026
+
+CODE REFERENCES
+
+marketplace/auth.py - valid_session and account session-version revocation.
+marketplace/phone.py - SMS adapter, challenge binding, quotas and promotion key.
+marketplace/services/checkout.py - locked session/expiry checks, phase tracking.
+marketplace/checkout_routes.py - optional payment phase on 403/409/422 errors.
+marketplace/assets/accounts.js - safe first-attempt correction and retry binding.
+marketplace/services/coupons.py - phone-gated quote and redemption identity.
+marketplace/models.py; migrations/marketplace/versions/0003_verified_phone.py -
+phone fields and unique per-coupon phone identity.
+
+NAMED TESTS
+
+tests/test_checkout_review_regressions.py:
+- test_committed_session_revocation_after_guard_blocks_payment
+- test_absolute_session_expiry_during_checkout_is_denied_before_gateway
+- test_definitive_new_attempt_conflicts_report_no_payment
+- test_post_charge_conflict_preserves_uncertainty_and_rolls_back
+- test_reused_or_unresolved_keys_never_report_safe_to_discard
+
+tests/test_checkout_postgres.py:
+- test_session_changes_while_checkout_waits_on_postgres_locks_block_payment
+
+tests/test_phone_verification.py covers server approval/bindings, password/CSRF/
+role checks, expiry, replay, provider failures and IP-rotation budgets.
+tests/test_coupons_postgres.py:
+- test_accounts_sharing_a_verified_phone_race_for_only_one_redemption
+
+tests/account_ui.test.cjs covers first pre-charge 409 cart correction and
+preservation of uncertain retries, including a later false payment-phase flag.
+
+Read docs/ACCEPTANCE.md for executed commands, results and evidence layers.
+Names here do not imply a PostgreSQL or live-provider test was executed.
+Contract fakes do not establish real gateway integration. The November 19 PDF
+snapshot's Verified labels remain historical; use current code/tests/evidence.
+
+OWNERSHIP AND STATUS
+
+Joud owns accounts, session behavior and Buyer checkout UI; the SMS support is
+an authorized account-security extension. Mhamad owns coupon rules and Abd
+Rahman owns checkout coordination and marketplace migration integration.
+Nour owns the real gateway and recovery work. Central policy/audit remains
+Zakaria's shared infrastructure. No helper commits or trust rules are bypassed.
+No teammate approval or independent AI review is claimed by this appendix.
+
+The original shared model remains credited to Roua, Mhamad and Joud. This dated
+implementation addendum is AI-assisted work on Joud's branch. It supplements
+architecture/evidence rather than changing scores or recording risk acceptance.

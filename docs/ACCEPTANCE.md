@@ -530,3 +530,129 @@ backend/test/documentation files, commit, push and open a PR targeting main.
 Latest-head CI results will be reported in the PR/handoff. No merge or teammate
 message is authorized. The independent review evidence above is user-reported;
 it is distinct from author-executed validation.
+
+
+### Account integration and review follow-up (November 22, 2026)
+
+Merged the real coupon, inventory, product and shipping implementations from main.
+Preview retains both 20/minute limits; checkout retains its per-Buyer limit.
+No coupon routes remain in the stub registry. Preview is advisory and does not reserve.
+Account review regressions reject malformed Unicode before hashing/database writes
+and validate bounded bodies even without Content-Length (T07/T13/T14/T15/T17).
+`tests/test_account_review_regressions.py`: 41 passed locally; this uses SQLite
+and a fake gateway, not real gateway or PostgreSQL evidence. T27 acceptance was
+not approved; verified-phone mitigation is being implemented separately.
+
+
+### Verified-phone promotion evidence (T07, T15, T27)
+
+The user chose SMS verification support rather than accepting T27's proposed
+coursework-only residual. `marketplace/phone.py`, migration 0003, central auth.phone
+and the checkout account settings implement password-authorized SMS challenges,
+server-side approval/binding, session-version/expiry/replay checks and dual account/
+phone/IP throttles. `services/coupons.py` gates quotes and snapshots HMAC identities
+in CouponUse when COUPON_REQUIRE_VERIFIED_PHONE is enabled. Global and Buyer caps
+are unchanged. Optional enforcement is explicit; default demo mode is not phone-gated.
+
+`tests/test_phone_verification.py` covers input/role/CSRF/password rejection,
+wrong/expired/revoked/replayed codes, phone change, provider failure/bindings,
+configuration fail-closed behavior, IP-rotation throttling and two-account reuse.
+Tests mock the provider: no actual SMS delivery or unique-person proof is claimed.
+`test_accounts_sharing_a_verified_phone_race_for_only_one_redemption` adds real
+PostgreSQL contention evidence using real inventory/coupons and only a fake gateway.
+Record executed results below after validation. No independent diff reviewer has
+been used in this chat. T27 still has multiple-number/recycling limitations; no
+section 12B acceptance decision was silently recorded.
+
+Threat-model review: the agreed PDF remains authoritative. Its historical snapshot
+is superseded by actual real-module evidence above. T40's cross-database charge/
+commit recovery remains a gateway/checkout integration gap; SMS cannot close it.
+T41 self-suspension is already denied on this branch. The optional T42 suspended
+Seller catalog recommendation and remaining Buyer-order/Seller-page stubs require
+their owners' implementation/evidence before declaring the entire project complete.
+
+
+Executed validation for verified-phone support:
+
+- `ruff check .` and `ruff format --check .`: passed.
+- `node --test tests/account_ui.test.cjs`: 27 passed, including SMS form inputs/CSRF/reset.
+- Focused product/shipping/phone follow-up on Windows: 266 passed.
+- Account review/phone follow-up after rejecting NUL before database calls: 87 passed.
+- Isolated PostgreSQL 17, Python 3.12, pinned requirements: 45 passed across phone
+  verification and real coupon concurrency tests. Eight accounts sharing a verified
+  phone produced one Paid redemption and seven 409 responses, one gateway call.
+- `alembic upgrade head`, `alembic check`, `downgrade base`, `upgrade head`, `check`:
+  passed against the isolated database. Marketplace and gateway histories remain separate.
+- The first full Windows run exposed and led to correcting a merge-wiring mistake
+  (product serializer) and oversized pytest parameter IDs; it is not a passing-full-suite
+  claim. Latest-head GitHub CI provides the full Linux and Compose result.
+
+No local real SMS was sent. No full real gateway, identity-proofing, independent AI
+review, or project-wide all-threats-complete claim is made by these tests.
+
+
+### November 23 review corrections: locked sessions and conflict recovery
+
+Before correction, an independent connection could commit session_version revocation
+after the HTTP guard and before Buyer locking; checkout still returned 201/Paid and
+called the fake gateway once. `test_committed_session_revocation_after_guard_blocks_payment`
+now requires 403, payment_attempted=false, zero gateway calls and no Order/Attempt.
+The cases exercise version changes corresponding to logout, password and phone
+updates. `test_absolute_session_expiry_during_checkout_is_denied_before_gateway`
+checks expiry before Buyer locking and after loading products. Both locked entry
+and the pre-dispatch point validate the signed session; denial is audited (T07/T16).
+
+`test_session_changes_while_checkout_waits_on_postgres_locks_block_payment` forces
+real PostgreSQL Buyer/product lock waits, then commits a version change or advances
+the session clock. It must deny without charge/order/attempt or stock decrement.
+Its execution result must be distinguished from the SQLite regressions below.
+
+The browser previously kept a new key after a pre-charge 409 and blocked a corrected
+cart. Service 409 errors now carry optional payment_attempted. Fresh stock/coupon
+conflicts report false; existing-key/unresolved-attempt conflicts default true;
+post-dispatch helper failures report true. The UI releases only a first confirmed
+uncharged attempt. A previous uncertain payment keeps its key even after a later
+409 false result. Tests cover both corrections and the recovery boundaries (T12/T40).
+
+The agreed PDF now has a dated SMS/checkout addendum (pages 32-34). Original pages
+1-31 were text-compared before/after appending and preserved. It models TB-SMS,
+phone/HMAC/challenge data and provider processing, SMS-cost abuse, named controls
+and limits without adding a competing register or accepting section 12B proposals.
+T27 is partly mitigated and inactive until configured/live-tested; T40 remains open.
+The review was in the author chat, not an independent separate AI assessment.
+
+Executed local checks so far: `pytest -q tests/test_checkout_review_regressions.py
+tests/test_checkout.py` -> 102 passed; `node --test tests/account_ui.test.cjs` ->
+32 passed. No actual SMS or real gateway is used by these tests. Full/latest-head
+CI and PostgreSQL results are recorded after completion, rather than inferred.
+
+Account/contract/phone follow-up: `pytest -q tests/test_contract.py
+tests/test_account_review_regressions.py tests/test_account_hardening.py
+tests/test_phone_verification.py` -> 131 passed, 1 PostgreSQL skip on Windows.
+The PostgreSQL lock-wait regressions execute in the CI postgres job; a skip here
+is not claimed as their passing result.
+
+
+### November 23 follow-up: guard rejection cart recovery
+
+A product changed to Draft or deleted after the checkout page loaded produced a
+pre-handler 403/422 without payment-phase information. The original review
+reproduced both with zero gateway calls, yet the browser blocked a corrected cart.
+The central guard now adds payment_attempted=false only to checkout authorization/
+validation rejections. Other actions retain their envelopes. RBAC/P3 denial, audit
+and the prohibition on calling the checkout handler remain intact (T03/T05/T12/T16).
+
+`test_guard_rejections_allow_a_new_corrected_checkout` covers both DB changes,
+zero orders/attempts/charges for the rejected request, denial audit and successful
+fresh checkout of another product. Role-denial and non-checkout envelope tests
+verify the scope. Four browser cases cover first-attempt correction and preservation
+of an uncertain earlier attempt across later 403/422 false flags and reload.
+No test infers that a current-request false flag clears a prior payment outcome.
+
+`node --test tests/account_ui.test.cjs`: 36 passed. Focused Python checks
+(`test_checkout_review_regressions`, `test_contract`, `test_policy`,
+`test_authorization_routes`, `test_authorization_matrix`): 294 passed.
+Final-head GitHub checks are reported in the PR. Existing latest-baseline CI be1e78f passed
+quality, PostgreSQL (including the two session lock-wait regressions) and Compose:
+https://github.com/Roua480/eece503m-multi-vendor-marketplace/actions/runs/45077192643
+That baseline run does not substitute for CI on the new guard correction.

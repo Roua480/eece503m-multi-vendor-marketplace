@@ -9,7 +9,7 @@ from sqlalchemy import select, text
 from marketplace.models import Order, Product, User, db
 from marketplace.policy import protected
 from marketplace.services.errors import ValidationError
-from shared.http import error
+from shared.http import error, valid_unicode_text
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -69,34 +69,51 @@ def product_json(product):
 
 # method, path, action, owner, context loader. Shared with contract generation/tests.
 FEATURE_ROUTES = [
-    ("GET", "/register", "auth.register", "Joud", None),
-    ("GET", "/checkout", "checkout.page", "Joud", None),
     ("GET", "/seller", "product.list_own", "Roua", None),
     ("GET", "/seller/orders", "order.list_seller", "Roua", None),
     ("GET", "/orders", "order.list_buyer", "Nour", None),
-    ("POST", "/api/auth/register", "auth.register", "Joud", None),
-    ("PATCH", "/api/auth/password", "auth.password", "Joud", None),
-    ("POST", "/api/seller/application", "seller.apply", "Joud", None),
     ("GET", "/api/buyer/orders", "order.list_buyer", "Nour", None),
     ("GET", "/api/buyer/orders/<order_id>", "order.view_buyer", "Nour", order_context),
     ("POST", "/api/buyer/orders/<order_id>/deliver", "order.deliver", "Nour", order_context),
-    ("POST", "/api/admin/bootstrap", "admin.bootstrap", "Joud", None),
-    ("POST", "/api/admin/sellers/<user_id>/verify", "admin.verify_seller", "Joud", user_context),
-    ("POST", "/api/admin/accounts/<user_id>/suspend", "admin.suspend", "Joud", user_context),
-    ("POST", "/api/admin/accounts/<user_id>/reactivate", "admin.reactivate", "Joud", user_context),
 ]
 
 
 def register_routes(app):
+    from marketplace.accounts import register_accounts
     from marketplace.checkout_routes import register_checkout
     from marketplace.coupon_routes import register_coupons
     from marketplace.product_routes import register_products
     from marketplace.seller_order_routes import register_seller_orders
 
     register_checkout(app, checkout_context)
+    register_accounts(app)
     register_coupons(app, checkout_context)
     register_products(app, product_json)
     register_seller_orders(app, order_context)
+
+    @app.get("/assets/accounts.js")
+    @protected("catalog.browse")
+    def accounts_script():
+        return send_file(Path(app.root_path) / "assets/accounts.js", mimetype="text/javascript")
+
+    @app.get("/checkout")
+    @protected("checkout.page")
+    def checkout_page():
+        from flask_login import current_user
+
+        products = list(
+            db.session.scalars(
+                select(Product)
+                .where(
+                    Product.status == "Published",
+                    Product.seller_id != current_user.id,
+                    Product.stock > 0,
+                )
+                .order_by(Product.id)
+                .limit(100)
+            )
+        )
+        return render_template("checkout.html", products=products)
 
     @app.get("/healthz")
     @protected("system.health")
@@ -156,24 +173,39 @@ def register_routes(app):
     @app.post("/login")
     @protected("auth.login")
     @app.extensions["team_limiter"].limit("5 per minute", scope="html-login")
+    @app.extensions["login_account_limit"]
     def login_form():
-        from flask import redirect, session
-        from flask_login import login_user
+        from flask import redirect
         from werkzeug.security import check_password_hash
 
         from marketplace.audit import emit
+        from marketplace.auth import start_session
 
-        email = request.form.get("email", "").strip().lower()[:254]
+        if not {"email", "password"} <= set(request.form) or set(request.form) - {
+            "email",
+            "password",
+            "csrf_token",
+        }:
+            return error("validation_error", "Provide email and password only.", 422)
+        raw_email = request.form.get("email", "")
+        email = raw_email.strip().lower()
         password = request.form.get("password", "")
+        if not valid_unicode_text(email) or not valid_unicode_text(password):
+            return error("validation_error", "Invalid login input.", 422)
         user = db.session.scalar(select(User).where(User.email == email))
         stored = user.password_hash if user else app.config["DUMMY_PASSWORD_HASH"]
-        valid = len(password) <= 128 and check_password_hash(stored, password)
+        valid = (
+            len(raw_email) <= 254
+            and len(email) <= 254
+            and len(password) <= 128
+            and valid_unicode_text(email)
+            and valid_unicode_text(password)
+            and check_password_hash(stored, password)
+        )
         if user is None or not valid or user.suspended:
             emit("login_failed", actor_id=None, reason="invalid_credentials")
             return render_template("login.html", failure=True), 401
-        session.clear()
-        login_user(user, remember=False, fresh=True)
-        session["session_version"] = user.session_version
+        start_session(user)
         emit("login_succeeded", actor_id=user.id)
         return redirect("/api/auth/me")
 

@@ -27,6 +27,7 @@ from marketplace.models import (
 )
 from marketplace.services import checkout as checkout_module
 from marketplace.services.checkout import CheckoutPorts, _optional_import, resolve_ports
+from marketplace.services.errors import AuthorizationDenied, ValidationError
 from shared.payments import request_hash, signed_result
 from tests import checkout_fakes
 from tests.checkout_fakes import SIGNING_KEY, FakeGateway
@@ -285,6 +286,61 @@ def test_same_key_and_payload_replays_without_second_charge(app, client, gateway
     assert gateway.calls == 1
     assert stock(app, ids["Demo Notebook"]) == 8
     assert count(app, Order) == 1
+
+
+def test_last_unit_replay_still_works_after_product_disappears_from_checkout_page(
+    app, client, gateway, ids
+):
+    login(client)
+    payload = body(ids["Last Unit"])
+    first = post(client, payload)
+    assert first.status_code == 201
+    assert stock(app, ids["Last Unit"]) == 0
+
+    page = client.get("/checkout")
+    assert page.status_code == 200
+    assert f'data-product="{ids["Last Unit"]}"' not in page.text
+    assert 'id="retry-payment" type="button"' in page.text
+    replay = post(client, payload)
+    assert replay.status_code == 200 and replay.json["replayed"]
+    assert replay.json["order"]["id"] == first.json["order"]["id"]
+    assert gateway.calls == 1 and count(app, Order) == 1
+    assert stock(app, ids["Last Unit"]) == 0
+
+
+@pytest.mark.parametrize("exception,status", [(ValidationError, 422), (AuthorizationDenied, 403)])
+def test_checkout_errors_report_if_gateway_was_already_called(
+    app, client, gateway, ids, exception, status
+):
+    login(client)
+
+    def fail(*args, **kwargs):
+        raise exception("Operation rejected.")
+
+    app.extensions["checkout_ports"] = dataclasses.replace(
+        checkout_fakes.ports(gateway), load_checkout_products=fail
+    )
+    before = post(client, body(ids["Demo Notebook"]))
+    assert before.status_code == status
+    assert before.json["error"]["details"]["payment_attempted"] is False
+    assert gateway.calls == 0
+    app.extensions["checkout_ports"] = dataclasses.replace(
+        checkout_fakes.ports(gateway), decrement_stock=fail
+    )
+    after = post(client, body(ids["Demo Notebook"]))
+    assert after.status_code == status
+    assert after.json["error"]["details"]["payment_attempted"] is True
+    assert gateway.calls == 1
+    assert count(app, Order) == 0
+    assert stock(app, ids["Demo Notebook"]) == 10
+
+
+def test_invalid_checkout_shape_is_explicitly_before_payment(client, gateway, ids):
+    login(client)
+    response = post(client, body(ids["Demo Notebook"], unexpected=True))
+    assert response.status_code == 422
+    assert response.json["error"]["details"]["payment_attempted"] is False
+    assert gateway.calls == 0
 
 
 def test_declined_order_is_also_replayed_not_recharged(client, gateway, ids):

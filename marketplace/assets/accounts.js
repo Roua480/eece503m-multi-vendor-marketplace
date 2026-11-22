@@ -1,0 +1,176 @@
+"use strict";
+(() => {
+  const result = document.getElementById("result");
+  async function api(path, method, payload) {
+    const tokenResponse = await fetch("/api/auth/csrf", {credentials: "same-origin"});
+    const token = await tokenResponse.json();
+    if (!tokenResponse.ok) throw new Error("Unable to refresh the session. Sign in again.");
+    const response = await fetch(path, {
+      method, credentials: "same-origin",
+      headers: {"Content-Type": "application/json", "X-CSRFToken": token.csrf_token},
+      body: JSON.stringify(payload),
+    });
+    const data = response.status === 204 ? {} : await response.json();
+    if (!response.ok) {
+      const message = response.status === 501 ? "This feature is awaiting service integration. Please try again later." : data.error?.message;
+      const error = new Error(message || "Request failed. Please try again.");
+      error.status = response.status;
+      error.paymentAttempted = data.error?.details?.payment_attempted;
+      throw error;
+    }
+    return data;
+  }
+  function attach(id, path, method, success) {
+    const form = document.getElementById(id);
+    if (!form) return;
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      const button = form.querySelector("button");
+      button.disabled = true;
+      try {
+        await api(path, method, Object.fromEntries(new FormData(form)));
+        form.reset();
+        result.textContent = success;
+      } catch (error) { result.textContent = error.message; }
+      finally { button.disabled = false; }
+    });
+  }
+  attach("phone-start", "/api/auth/phone/verification", "POST", "Code sent. Enter the six-digit code within 10 minutes.");
+  attach("phone-check", "/api/auth/phone/verification/check", "POST", "Phone verified. Coupon eligibility will be checked again at checkout.");
+  attach("registration", "/api/auth/register", "POST", "Account created. You can now sign in.");
+  attach("password-change", "/api/auth/password", "PATCH", "Password updated. Other sessions have been signed out.");
+  attach("seller-application", "/api/seller/application", "POST", "Application received. An Admin must verify your store before you publish.");
+  document.getElementById("logout")?.addEventListener("click", async () => {
+    try { await api("/api/auth/logout", "POST", {}); location.assign("/"); }
+    catch (error) { result.textContent = error.message; }
+  });
+  const checkout = document.getElementById("checkout");
+  if (!checkout) return;
+  const storageKey = "checkout-attempt-" + checkout.dataset.buyer;
+  let attempt = null;
+  let busy = false;
+  let storageBlocked = false;
+  let quoteRevision = 0;
+  const retryButton = document.getElementById("retry-payment");
+  const newOrderButton = document.getElementById("new-order");
+  function saveAttempt(next) {
+    try {
+      if (next) sessionStorage.setItem(storageKey, JSON.stringify(next));
+      else sessionStorage.removeItem(storageKey);
+    } catch {
+      throw new Error("Unable to save payment recovery information. No new payment can be started. Check My orders before retrying.");
+    }
+    attempt = next;
+  }
+  function syncControls() {
+    document.getElementById("pay").disabled = busy || storageBlocked;
+    retryButton.hidden = !attempt;
+    retryButton.disabled = busy || storageBlocked;
+    newOrderButton.hidden = !attempt?.order;
+    newOrderButton.disabled = busy || storageBlocked;
+    document.getElementById("payment-recovery").hidden = !attempt || Boolean(attempt.order);
+  }
+  const money = cents => "$" + Math.floor(cents / 100) + "." + String(cents % 100).padStart(2, "0");
+  function showOrder(order, replayed) {
+    result.textContent = `Order ${order.id}: ${order.status}. Total ${money(order.total_cents)} USD${replayed ? " (existing order)" : ""}.`;
+  }
+  try {
+    const saved = sessionStorage.getItem(storageKey);
+    if (saved != null) {
+      attempt = JSON.parse(saved);
+      if (!attempt || typeof attempt !== "object" || Array.isArray(attempt)
+        || typeof attempt.key !== "string" || !/^[A-Za-z0-9_-]{16,128}$/.test(attempt.key)
+        || typeof attempt.fingerprint !== "string" || !/^[a-f0-9]{64}$/.test(attempt.fingerprint)) {
+        throw new Error("Invalid saved attempt");
+      }
+    }
+    if (attempt?.order) showOrder(attempt.order, true);
+  } catch {
+    storageBlocked = true;
+    result.textContent = "Payment recovery information is unavailable. Check My orders before starting another payment.";
+  }
+  syncControls();
+  document.getElementById("new-order").addEventListener("click", () => {
+    if (busy || storageBlocked || !attempt?.order) return;
+    try { saveAttempt(null); location.reload(); }
+    catch (error) { result.textContent = error.message; }
+  });
+  function items() {
+    const selected = [...checkout.querySelectorAll("[data-product]")].filter(input => Number(input.value) !== 0);
+    if (!selected.length) throw new Error("Select at least one product.");
+    if (new Set(selected.map(input => input.dataset.seller)).size !== 1) throw new Error("Choose products from one seller per order.");
+    return selected.map(input => {
+      const quantity = Number(input.value);
+      if (!Number.isSafeInteger(quantity) || quantity < 1 || quantity > Number(input.max)) throw new Error("Check the selected quantities.");
+      return {product_id: input.dataset.product, quantity};
+    });
+  }
+  function invalidateQuote() {
+    quoteRevision += 1;
+    document.getElementById("quote").textContent = "";
+  }
+  checkout.addEventListener("input", invalidateQuote);
+  checkout.addEventListener("change", invalidateQuote);
+  document.getElementById("preview").addEventListener("click", async () => {
+    if (busy) return;
+    invalidateQuote();
+    const revision = quoteRevision;
+    try {
+      const code = checkout.elements.coupon_code.value.trim();
+      if (!code) throw new Error("Enter a coupon code to preview.");
+      const quote = await api("/api/coupons/preview", "POST", {items: items(), coupon_code: code});
+      if (revision !== quoteRevision) return;
+      document.getElementById("quote").textContent = `Subtotal ${money(quote.subtotal_cents)}; discount ${money(quote.discount_cents)}; total ${money(quote.total_cents)} USD. Final total is checked at payment.`;
+    } catch (error) { if (revision === quoteRevision) result.textContent = error.message; }
+  });
+  async function pay(recoverPrevious) {
+    if (busy || storageBlocked) return;
+    const previousAttempt = attempt;
+    busy = true;
+    invalidateQuote();
+    syncControls();
+    try {
+      let payload;
+      const address = checkout.elements.shipping_address.value.trim();
+      if (!address || address.length > 1000) throw new Error("Enter the original shipping address to retry, or a shipping address for a new order.");
+      if (recoverPrevious) {
+        if (!attempt?.request) throw new Error("Re-enter the original cart and shipping address, then use Pay to recover this older checkout.");
+        // Retry the saved request even if the current catalog no longer lists an item.
+        // The server alone checks authorization, stock and any existing order.
+        payload = {...attempt.request, shipping_address: address};
+      } else {
+        payload = {items: items(), test_card_label: checkout.elements.test_card_label.value, shipping_address: address};
+        const coupon = checkout.elements.coupon_code.value.trim();
+        if (coupon) payload.coupon_code = coupon;
+      }
+      // Fixed field order also preserves fingerprints from the earlier controller.
+      payload = {items: payload.items, shipping_address: payload.shipping_address, test_card_label: payload.test_card_label, ...(payload.coupon_code ? {coupon_code: payload.coupon_code} : {})};
+      const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(payload)));
+      const fingerprint = [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, "0")).join("");
+      if (attempt && attempt.fingerprint !== fingerprint) throw new Error("The previous payment attempt must be resolved before changing this checkout. Retry the original selection or check My orders.");
+      const recoverableRequest = {items: payload.items, test_card_label: payload.test_card_label, ...(payload.coupon_code ? {coupon_code: payload.coupon_code} : {})};
+      saveAttempt({...attempt, fingerprint, key: attempt?.key || crypto.randomUUID(), request: recoverableRequest});
+      result.textContent = "Processing payment…";
+      const data = await api("/api/checkout", "POST", {...payload, idempotency_key: attempt.key});
+      const order = {id: data.order.id, status: data.order.status, total_cents: data.order.total_cents};
+      saveAttempt({...attempt, order});
+      showOrder(order, data.replayed);
+    } catch (error) {
+      result.textContent = error.message;
+      // A rejection on a retry says nothing about the original payment's outcome.
+      // Only a first request's definitive pre-charge rejection can release its key.
+      const beforeCharge = [400, 401, 429, 501].includes(error.status)
+        || ([403, 409, 422].includes(error.status) && error.paymentAttempted === false);
+      if (!previousAttempt && beforeCharge) {
+        try { saveAttempt(null); }
+        catch (storageError) { result.textContent = storageError.message; }
+      }
+    }
+    finally { busy = false; syncControls(); }
+  }
+  checkout.addEventListener("submit", event => {
+    event.preventDefault();
+    return pay(false);
+  });
+  retryButton.addEventListener("click", () => pay(true));
+})();

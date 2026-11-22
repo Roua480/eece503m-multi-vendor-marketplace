@@ -1,7 +1,8 @@
 # Agreed marketplace threat model
 
 The team's shared threat model is [Marketplace Threat Model v2](threat_model/Marketplace_Threat_Model_v2.pdf),
-dated November 21, 2026. It replaces the earlier lecture-based shared model,
+dated November 21, 2026, with the November 23 SMS/checkout implementation addendum
+on pages 32-34. It replaces the earlier lecture-based shared model,
 register, diagrams, attack trees and team checklist. Those versions remain in Git
 history; do not use them as a second implementation baseline.
 
@@ -42,6 +43,9 @@ Its historical scores, status and commands must be checked against the PDF and
 current code before reuse. The PDF's appendix reference to
 `docs/threat_model/THREATS.md` now leads to a register-location notice.
 
-The uploaded PDF is preserved unchanged. Future model revisions should replace
-the agreed PDF deliberately and update these links; keep evidence updates in
-feature PRs without creating a competing threat register.
+The original 31 PDF pages are preserved; the user-authorized November 23 update
+appends three pages covering the external SMS boundary, phone data, cost abuse,
+current session/retry controls and remaining limits. The append-only source is
+[SMS_ADDENDUM.txt](threat_model/SMS_ADDENDUM.txt); it is not a second register.
+Future model revisions should replace the agreed PDF deliberately and update
+these links. Keep executed feature evidence in ACCEPTANCE.md.

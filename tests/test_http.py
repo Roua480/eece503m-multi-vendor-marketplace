@@ -141,7 +141,7 @@ def test_admin_reset_and_separation_of_duties(client):
         response.status_code == 403
         and response.json["error"]["code"] == "credential_reset_required"
     )
-    assert client.post("/api/admin/bootstrap", json={}, headers=csrf(client)).status_code == 501
+    assert client.post("/api/admin/bootstrap", json={}, headers=csrf(client)).status_code == 422
     assert client.get("/api/finance/payments").status_code == 403
 
 
@@ -202,6 +202,13 @@ def test_stub_is_honest_and_privileged_stub_still_denied(app, client):
         ('{"items":[],"padding":"' + "x" * 70000 + '"}', "application/json", 413),
         ('{"items":[]}', "application/json", 422),
         ('{"items":[{"product_id":[],"quantity":1}]}', "application/json", 422),
+    ],
+    ids=[
+        "malformed-json",
+        "wrong-media-type",
+        "oversized-body",
+        "empty-items",
+        "invalid-product-id",
     ],
 )
 def test_checkout_context_preserves_documented_input_errors(client, body, content_type, status):

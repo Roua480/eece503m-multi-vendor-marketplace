@@ -41,7 +41,7 @@ final feature-level authorization/attack tests as the implementations land.
 
 | Owner | Not implemented in starter |
 | --- | --- |
-| Joud | Registration, password update, seller application, Admin bootstrap and operations, Buyer checkout UI |
+| Joud | Account/Admin APIs, Buyer checkout UI and retry/reload/quote fixes implemented. Word-model hardening adds logout revocation, absolute session age, account-aware throttling, Admin self-suspension protection and injection/tampering tests. Latest-head CI and real payment/coupon integration evidence remain required; see ACCOUNT_SECURITY_REVIEW.md |
 | Roua | **Product backend implemented**: own-product list/create/PATCH/publish JSON APIs in `marketplace/product_routes.py`, with strict fields, Draft creation, refreshed user/product locks, central policy rechecks, structured locked-session denial audit and post-commit operation audit (tests: `tests/test_product_api.py`, `tests/test_product_api_postgres.py`). **Seller order backend implemented** in `marketplace/seller_order_routes.py`: own-order list/detail and atomic Paid-to-Shipped with refreshed central rechecks, conditional write and post-commit state audit. Tests: `tests/test_seller_orders.py`, `tests/test_seller_orders_postgres.py`. Seller HTML pages/UI remain stubs/deferred; Buyer delivery remains Nour's stub. **Inventory implemented** in `marketplace/services/inventory.py`; caller-owned Session/transaction, sorted row locks, refreshed reads and conditional stock decrement. Direct SQLite/PostgreSQL tests in `tests/test_inventory.py`; checkout tests now use real inventory and coupons, with a fake gateway. PostgreSQL execution status is recorded in ACCEPTANCE.md |
 | Abd Rahman | Checkout coordinator written and tested with real inventory/coupons and a fake gateway (`marketplace/services/checkout.py`, `checkout_input.py`, `pricing.py`, `marketplace/checkout_routes.py`): strict input, server totals, idempotency, locked P3 recheck, payment binding checks, Paid/Failed creation, single commit, audit. **Integration pending**: the endpoint returns 501 until Nour's gateway client module merges; concurrency evidence must then be re-run with the real modules. Not complete until then |
 | Mhamad | **Implemented** (`marketplace/services/coupons.py`, `marketplace/coupon_routes.py`): Finance coupon creation and payment list, Buyer coupon preview, and the `quote_coupon`/`redeem_coupon` checkout interfaces with UTC validity, global cap, once-per-Buyer, half-up percentage and capped discounts. Tests: `tests/test_coupons.py`; PostgreSQL races with the real module: `tests/test_coupons_postgres.py` and the coupon cases in `tests/test_checkout_postgres.py`. Checkout with a coupon still answers 501 until Nour's gateway client merges; those races then need a final rerun with all real modules. Open: T27 residual decision with Joud |
@@ -52,11 +52,47 @@ final feature-level authorization/attack tests as the implementations land.
 client module named in CONTRACTS.md is merged. The coupon module is merged, so a
 coupon code no longer adds a missing dependency.
 Its tests use real inventory/coupon services and a test-only gateway
-(`tests/checkout_fakes.py`); they do not establish real gateway integration. Admin first-login restrictions are enforced, but bootstrap is
-a stub until Joud implements it; the Admin cannot perform other operations meanwhile.
+(`tests/checkout_fakes.py`); they do not establish real gateway integration. Admin first-login restrictions remain enforced; implemented bootstrap replaces both
+credentials and revokes older sessions before unlocking operations.
 API docs are downloadable and importable into Swagger/Postman; the starter docs page
 does not embed Swagger UI. Human approval-free merging is documented; enforcement
 depends on repository permissions/settings, not on files alone.
 
 Update this file and each operation's `x-status` when replacing a stub. A feature is
 complete only with tests and evidence; never remove a failing test to mark it complete.
+
+
+## Verified-phone promotion support
+
+Accounts adds a real Twilio Verify adapter and Buyer checkout settings forms. The
+optional production profile enforces coupon use once per verified phone across
+accounts, preserving Mhamad's coupon locks/caps and Abd Rahman's transaction.
+Migration `0003_verified_phone` follows `0002_seed_identity`; affected owners should
+review this shared schema/contract change before integrating their next revisions.
+No teammate message or independent review has been sent or claimed here.
+Delivery is unavailable until real provider credentials are configured locally.
+Default demo mode retains per-Buyer eligibility; it does not claim T27 is solved.
+Current evidence and remaining limits are recorded in ACCEPTANCE.md.
+
+
+## November 23 review corrections
+
+Checkout now verifies signed session version and absolute expiry against the fresh
+locked Buyer row, and rechecks immediately before gateway dispatch after resource
+waits. Invalid sessions deny and audit without payment or checkout persistence.
+A service 409 includes payment_attempted; the Buyer UI releases only a first,
+confirmed uncharged attempt. Reused keys, post-charge failures and uncertain retries
+retain recovery. Original checkout/coupon interfaces and commit ownership remain.
+
+The threat-model PDF preserves its original 31 pages and adds three dated SMS/
+checkout pages with data flows, provider trust boundary, phone privacy and SMS-cost
+abuse, evidence references and deployment limits. SMS remains unconfigured/inactive
+and T27 only partly mitigated; T40 real-gateway recovery remains open. Risk acceptance
+and independent reviewer approval have not been claimed.
+
+
+Checkout guard 403/422 rejections now identify the current request as uncharged,
+so an item becoming Draft or disappearing after page load permits a fresh corrected
+cart. The browser still retains earlier uncertain attempts. See the November 23
+follow-up in ACCEPTANCE.md; policy decisions and existing handler transaction
+boundaries are unchanged. Final-head checks are linked from the feature PR.

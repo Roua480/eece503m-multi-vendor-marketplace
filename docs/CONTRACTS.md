@@ -80,6 +80,18 @@ each request. `session_version` in the cookie must match the database. Suspensio
 sets `suspended=true` and increments `session_version`; reactivation never revives
 old sessions. Password changes/bootstrap also increment it. Reissue the current
 session after a successful password change if keeping that login active.
+Logout also locks the current account, rechecks its session, increments the version,
+commits, then clears the cookie. It intentionally signs out EVERY session for that
+account, including copied cookies. Other accounts are unaffected. Repeat seed must
+not undo this revocation. No per-browser revocation table or migration is introduced.
+
+All authenticated sessions carry a server-issued `authenticated_at` timestamp and
+expire absolutely after eight hours. `AUTH_SESSION_MAX_AGE_SECONDS` may configure a
+shorter positive integer lifetime, never more than 28800 seconds. Ordinary reads,
+CSRF refresh and session-cookie refresh do not renew it. A successful login, password
+change or bootstrap verifies credentials and starts a fresh lifetime. Missing,
+malformed, future or expired timestamps fail closed; older cookies must log in again.
+Cookie-signature maximum age is bounded too; no browser-persistent login is enabled.
 
 All browser mutations, including JSON APIs, require CSRF. First get
 `GET /api/auth/csrf` with a cookie jar, then send the token in `X-CSRFToken` and the
@@ -92,6 +104,9 @@ before other actions. Permit only bootstrap, logout, CSRF, own-user inspection,
 and own-password change while the flag is set; password change alone does not clear
 the flag. Reject reuse of the default email/password. Log the bootstrap operation.
 Admin and Finance remain API-only; no administrative dashboards are required.
+Self-suspension is rejected with 409 as an account-state safety constraint, after the
+central role grant and locked recheck. A denied Admin operation is audited without
+changing suspension or session version. Admin roles/Finance grants are unchanged.
 
 ## Central authorization
 
@@ -221,6 +236,25 @@ honest 501; nothing else changes when it lands. Signatures are exactly as in the
   same-key replay after a product became Draft is denied 403 by the route gate (P3
   runs before the handler); the existing order stays visible in the buyer's orders.
 - `app.extensions["checkout_ports"]` is honoured only when `app.testing` is true.
+- Checkout service validation/authorization/conflict failures add the optional boolean
+  `error.details.payment_attempted` to their existing 422/403/409 response. False means
+  this request stopped before the gateway call; true means payment may have happened.
+  The route defaults unknown phase to true. This does not prove any earlier request
+  was uncharged: browser retries must retain the original key after an uncertain
+  response, including after a later validation, permission or rate-limit error.
+  A first, newly generated browser attempt may discard its key after a service
+  409 only when this flag is explicitly false. Existing-key/reservation conflicts
+  default true, even before a gateway call in the current request. Gateway dispatch
+  and post-charge helper failures also stay true. No retry of an uncertain attempt
+  may discard its key based on a later false flag.
+  Checkout rechecks valid_session against the freshly locked Buyer row and again
+  immediately before dispatch, including session version and absolute expiry. A
+  failed recheck is an audited 403, with no gateway call and no checkout commit.
+  Checkout guard validation/authorization rejections also include false: the
+  checkout handler has not run. This permits a first attempt to be corrected when
+  products become Draft or disappear after the page loads. Other actions retain
+  their existing envelopes; an earlier uncertain retry must still keep its key. No helper signature, request
+  body, transaction boundary or payment policy changes.
 - Shared money helpers live in `marketplace/services/pricing.py`
   (`percentage_discount_cents` uses Decimal ROUND_HALF_UP; discounts are capped at the
   subtotal). Coupon preview and checkout should both use them so they agree to the cent.
@@ -367,17 +401,26 @@ authorization headers, signing keys, test-card requests, or shipping addresses.
   discount, `currency`) is queued by `redeem_coupon` and emitted by an `after_commit`
   session hook only when checkout's commit succeeds; a rollback discards it.
 
-Login: 5/minute/IP per API or HTML login endpoint. Coupon preview: 20/minute/IP AND
-20/minute/Buyer account (Mhamad), so rotating IP addresses does not reset one Buyer's
-preview budget. The per-Buyer key applies the threat model v2 optional recommendation
-C3 to the coupon check only; it does not accept C3 for login or checkout. Checkout also
-validates coupon codes and is a second guessing path; it is limited per IP only until
-a per-Buyer checkout limit lands (T15 residual, see ACCEPTANCE.md coupon evidence).
-Checkout: 10/minute/IP. These are explicit initial team choices, not rates specified
-by the professor. Use `get_remote_address` in local Compose; do not trust arbitrary
+Login: 5/minute/IP per API or HTML login endpoint, plus one shared 10/15-minute
+normalized-email bucket across BOTH login endpoints and all source IPs. The bucket
+is an HMAC identifier using the server secret; raw email is not stored as a limit key.
+Registration: 10/hour/IP. Password change and bootstrap: 5/15-minute/account per
+endpoint, counted before password comparison. All attempts count, without a
+permanent account lockout; known-email throttling can temporarily deny legitimate
+new logins, a residual availability tradeoff.
+Coupon preview: 20/minute/IP AND 20/minute/Buyer. Checkout: 10/minute/IP AND
+10/minute/Buyer. Authenticated limit keys are hashed account identifiers; source-IP
+rotation does not reset a Buyer's budget. Existing authorization/CSRF checks remain.
+Limits still use the documented single-process storage; production scaling needs
+shared storage and trusted proxy configuration. These are explicit team choices,
+not rates specified by the professor. Use `get_remote_address` in local Compose; do not trust arbitrary
 forwarded headers. If introducing a reverse proxy, configure trusted hops explicitly.
 All SQL uses SQLAlchemy bound values; templates retain escaping. CSRF is global.
 Session cookies use Secure when HTTPS is enabled; local HTTP uses Secure=false.
+Configured session, gateway authentication and payment signing secrets must all be
+distinct; marketplace startup rejects reuse without echoing secret values. Gateway
+keys may remain absent in the integration-pending starter, never synthesized as
+insecure defaults.
 
 ## Changes and acceptance
 
@@ -388,3 +431,54 @@ allow and deny per policy plus bypass/config/error/dual-role cases. Add actual
 PostgreSQL concurrency tests when checkout/coupon/gateway implementations land.
 The full acceptance backlog is in [ACCEPTANCE.md](ACCEPTANCE.md), with threat links in
 [SECURITY.md](SECURITY.md). Pending checks are not passing checks.
+
+
+## Optional verified-phone promotion profile (T27)
+
+User-authorized addition, November 22, 2026. Accounts owns verification; the coupon
+helper preserves its existing quote/redeem signatures and checkout owns the commit.
+`COUPON_REQUIRE_VERIFIED_PHONE=false` preserves the coursework per-Buyer rule.
+When true, both preview and checkout require server-verified phone possession;
+without a coupon, checkout remains available. Unknown/unverified promotion eligibility
+returns 422 before any gateway call. A different Buyer using the same verified phone
+for a redeemed coupon receives 409. Existing global/per-Buyer caps still apply.
+The real coupon row lock serializes eligibility before charging; a unique
+`(coupon_id, verified_phone_key)` constraint provides an additional database guard.
+The use row snapshots the HMAC identity, so changing the account phone cannot erase it.
+No helper commits. Failed/declined checkouts do not consume phone eligibility.
+
+Buyer-only routes (Seller retains Buyer), protected by central `auth.phone` and CSRF:
+
+- GET `/api/auth/phone`: own phone, verified, available, required_for_coupons.
+- POST `/api/auth/phone/verification`: exactly phone (E.164, + and 8-15 digits) and
+  current_password. Sends SMS only after password verification, records provider SID,
+  ten-minute expiry and session version. Changing phone clears verification and
+  revokes other sessions. Returns status=pending; never returns an OTP.
+- POST `/api/auth/phone/verification/check`: exactly code (six ASCII digits).
+  Checks stored SID with Twilio Verify, binds account/service/channel/phone/SID,
+  requires provider status=approved, then consumes the pending challenge. Expired,
+  replayed, revoked or wrong codes return 422; provider/configuration failure 503.
+
+Send limits: 10/hour/IP AND 3/hour/account AND 5/hour/destination phone. Check limits:
+20/10 minutes/IP AND 5/10 minutes/account AND 10/10 minutes/phone. Account/phone
+limits survive IP rotation. Phone rate keys are HMACs; no OTP/provider secret/raw
+phone enters audit events. Production must use shared limiter storage across workers.
+Twilio Fraud Guard, destination geo restrictions and account spending caps should
+also be configured in the provider console before offering public SMS delivery.
+
+Deployment requires all four local environment settings: TWILIO_ACCOUNT_SID,
+TWILIO_AUTH_TOKEN, TWILIO_VERIFY_SERVICE_SID and PHONE_IDENTITY_HMAC_KEY. The service
+must use six-digit SMS codes. Generate an independent random identity key of at least
+32 characters and keep it stable; changing it invalidates verified identities and
+requires a deliberate migration of historical coupon-use identities. Enable
+COUPON_REQUIRE_VERIFIED_PHONE=true before creating new production campaigns. All
+four settings are mandatory together; enabled enforcement with missing settings
+refuses startup. There is no production fake/bypass and startup sends no SMS.
+Real credentials belong only in local .env or the deployment secret store.
+Provider reference: https://www.twilio.com/docs/verify/api/verification-check
+
+This reduces T27; it does not establish one unique human per coupon. Multiple SIMs,
+shared/recycled numbers, SIM takeover, and historical uses without a phone snapshot
+remain limitations. Do not enable this against an old campaign and claim its earlier
+redemptions were phone-bound. The earlier proposed acceptance of T27 remains
+unapproved. Further identity proofing/business eligibility is a separate decision.

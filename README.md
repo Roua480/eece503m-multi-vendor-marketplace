@@ -77,8 +77,11 @@ The PDF governs requirements; contract files specify shared implementation choic
 | `finance@demo.local` | Finance Officer |
 | `admin@demo.local` | Admin; must replace default email AND password before operations |
 
-Admin bootstrap is a labelled stub until Joud implements it; restrictions already
-apply. Use Buyer or Finance to read authenticated API docs in the starter.
+Admin must replace both default credentials with `POST /api/admin/bootstrap` before
+other operations. Registration is available at `/register`; signed-in Buyers use
+`/checkout` for payment, password changes, and seller applications. Admin remains
+API-only. Actual checkout awaits the inventory/gateway modules; coupon preview
+awaits the coupon module. The page reports unavailable integrations explicitly.
 
 | Coupon | Meaning |
 | --- | --- |
@@ -213,3 +216,11 @@ shipping/delivery, and complete Buyer/Seller pages. Keep UI scope small.
 Final submission: **December 1, 2026, 11:59 PM**. Deliver both services, Buyer/Seller
 frontend, all-endpoint OpenAPI, security document with threat-to-code/test traceability,
 and member contributions. Everyone must understand the whole system for the interview.
+
+
+Account security: sessions expire absolutely after eight hours; logout signs out
+all sessions for that account, including copied cookies. Password changes and
+Admin bootstrap also revoke older sessions. Admin cannot suspend their own account.
+Login has both IP and shared account limits, and credential changes are throttled.
+See [account security review](docs/ACCOUNT_SECURITY_REVIEW.md) for threat mapping,
+limits, verification and remaining deployment/integration work.

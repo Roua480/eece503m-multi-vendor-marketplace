@@ -2,7 +2,30 @@
 
 import uuid
 
-from flask import g, jsonify
+from flask import g, jsonify, request
+from werkzeug.exceptions import RequestEntityTooLarge
+
+
+def valid_unicode_text(value):
+    """Reject text that cannot safely reach PostgreSQL or UTF-8 consumers."""
+    if not isinstance(value, str) or "\x00" in value:
+        return False
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:
+        return False
+    return True
+
+
+def empty_json_body():
+    """Read through Flask's bounded stream, also when Content-Length is absent."""
+    raw = request.get_data(cache=True)
+    limit = request.max_content_length
+    # An unknown-length stream stops at the limit; do not parse truncated JSON
+    # as a 400, or read past the cap to discover whether more bytes are coming.
+    if raw and not request.content_length and limit is not None and len(raw) >= limit:
+        raise RequestEntityTooLarge()
+    return not raw or request.get_json() == {}
 
 
 def error(code, message, status, details=None):

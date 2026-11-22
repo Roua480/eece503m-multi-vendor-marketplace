@@ -75,3 +75,15 @@ independent review with no blocking defects: Windows 898 passed and 56 PostgreSQ
 skips, distinct from the author-reported Linux 954 passed including 56 PostgreSQL
 cases. The optional serialization optimization is deferred. No full ship/deliver
 end-to-end result is claimed.
+
+
+## November 23 SMS and checkout addendum
+
+The agreed PDF now includes pages 32-34 describing optional SMS flows and the
+external TB-SMS boundary, phone/HMAC/challenge data, SMS-cost abuse, T07 revocation
+and expiry rechecks, and T12/T40 recovery limits. Original T01-T27/T40-T42 IDs and
+section 12B decisions are unchanged. Read this appendix when integrating SMS,
+checkout or coupon changes; executed results remain in ACCEPTANCE.md. The source
+is SMS_ADDENDUM.txt, not a competing threat register. Joud's session/UI correction
+also affects Abd Rahman's checkout and Mhamad's coupon conflict behavior; their
+public helper signatures and checkout-only transaction ownership are preserved.

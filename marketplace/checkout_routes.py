@@ -10,6 +10,7 @@ from flask import jsonify, request
 from flask_login import current_user
 from sqlalchemy import select
 
+from marketplace.auth import credential_action_key
 from marketplace.models import OrderItem, db
 from marketplace.policy import protected
 from marketplace.services.checkout import CheckoutUnavailable, checkout
@@ -68,16 +69,32 @@ def register_checkout(app, checkout_context):
 
     @app.post("/api/checkout", endpoint="checkout.create")
     @limiter.limit(CHECKOUT_RATE_LIMIT)  # Outermost, exactly like the former stub wiring.
+    @limiter.limit(CHECKOUT_RATE_LIMIT, key_func=credential_action_key, scope="checkout-account")
     @protected("checkout.create", checkout_context)
     def checkout_create():
         try:
             result = checkout(current_user._get_current_object(), request.get_json())
         except ValidationError as exc:
-            return error("validation_error", _safe_message(exc, "Invalid checkout."), 422)
+            return error(
+                "validation_error",
+                _safe_message(exc, "Invalid checkout."),
+                422,
+                details={"payment_attempted": getattr(exc, "payment_attempted", True)},
+            )
         except ConflictError as exc:
-            return error("conflict", _safe_message(exc, "Checkout conflict."), 409)
-        except AuthorizationDenied:
-            return error("forbidden", "This action is not permitted.", 403)
+            return error(
+                "conflict",
+                _safe_message(exc, "Checkout conflict."),
+                409,
+                details={"payment_attempted": getattr(exc, "payment_attempted", True)},
+            )
+        except AuthorizationDenied as exc:
+            return error(
+                "forbidden",
+                "This action is not permitted.",
+                403,
+                details={"payment_attempted": getattr(exc, "payment_attempted", True)},
+            )
         except PaymentVerificationError:
             return error(
                 "payment_verification_failed",

@@ -335,6 +335,7 @@ def test_shipping_rejects_extra_client_controlled_fields(app, client, orders, fi
         ("tracking_number=x", "text/plain", 415),
         ('{"tracking_number":"' + "x" * 65536 + '"}', "application/json", 413),
     ],
+    ids=["malformed", "empty", "wrong-content-type", "oversized"],
 )
 def test_transport_errors_are_safe(app, client, orders, raw, content_type, status):
     login(client, "seller")

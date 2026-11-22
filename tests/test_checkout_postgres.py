@@ -8,11 +8,12 @@ client and persisted gateway once merged; this is not full end-to-end evidence.
 
 import os
 import threading
+import time
 import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import delete, func, select
+from sqlalchemy import delete, func, select, text
 from werkzeug.security import generate_password_hash
 
 from marketplace import create_app
@@ -244,3 +245,99 @@ def test_one_buyer_two_keys_cannot_use_a_coupon_twice_concurrently(world):
         )
         assert uses == 1
     assert gateway.calls == 1
+
+
+@pytest.mark.parametrize("event", ["version_revoked", "absolute_expiry"])
+def test_session_changes_while_checkout_waits_on_postgres_locks_block_payment(
+    world, monkeypatch, event
+):
+    from marketplace import auth
+    from marketplace.services import checkout as service
+
+    app, gateway = world["app"], world["gateway"]
+    client, token = _client(app, world["buyers"][0])
+    with client.session_transaction() as browser_session:
+        expires = browser_session["authenticated_at"] + app.config["AUTH_SESSION_MAX_AGE_SECONDS"]
+    with app.app_context():
+        engine = db.engine
+        buyer_id = db.session.scalar(select(User.id).where(User.email == world["buyers"][0]))
+    entered = threading.Event()
+    original = service._lock_actor
+
+    def lock_actor(session, actor_id):
+        if event == "version_revoked":
+            entered.set()
+        actor = original(session, actor_id)
+        if event == "absolute_expiry":
+            entered.set()
+        return actor
+
+    monkeypatch.setattr(service, "_lock_actor", lock_actor)
+    results, failures = [], []
+
+    def run():
+        try:
+            response = client.post(
+                "/api/checkout", json=_payload(world["plenty"][0]), headers={"X-CSRFToken": token}
+            )
+            results.append((response.status_code, response.json))
+        except BaseException as exc:
+            failures.append(exc)
+
+    with engine.connect() as locker:
+        transaction = locker.begin()
+        if event == "version_revoked":
+            locker.execute(
+                User.__table__.update()
+                .where(User.id == buyer_id)
+                .values(session_version=User.session_version + 1)
+            )
+        else:
+            locker.execute(
+                select(Product.id).where(Product.id == world["plenty"][0]).with_for_update()
+            )
+        thread = threading.Thread(target=run)
+        thread.start()
+        try:
+            assert entered.wait(10), "checkout did not reach its Buyer lock"
+            deadline, waited = time.monotonic() + 10, False
+            with engine.connect() as observer:
+                while time.monotonic() < deadline:
+                    waited = bool(
+                        observer.scalar(
+                            text(
+                                "SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND pid <> pg_backend_pid() AND wait_event_type='Lock'"
+                            )
+                        )
+                    )
+                    observer.rollback()
+                    if waited:
+                        break
+                    time.sleep(0.01)
+            assert waited, "checkout did not overlap the revocation/product lock"
+            if event == "absolute_expiry":
+                monkeypatch.setattr(auth, "session_now", lambda: expires)
+        finally:
+            transaction.commit()
+            thread.join(timeout=20)
+    assert not failures, failures
+    assert not thread.is_alive()
+    assert len(results) == 1 and results[0][0] == 403, results
+    assert results[0][1]["error"]["details"]["payment_attempted"] is False
+    assert gateway.calls == 0
+    with app.app_context():
+        assert (
+            db.session.scalar(
+                select(func.count()).select_from(Order).where(Order.buyer_id == buyer_id)
+            )
+            == 0
+        )
+        assert (
+            db.session.scalar(
+                select(func.count())
+                .select_from(CheckoutAttempt)
+                .where(CheckoutAttempt.buyer_id == buyer_id)
+            )
+            == 0
+        )
+        assert db.session.get(Product, world["plenty"][0]).stock == 50

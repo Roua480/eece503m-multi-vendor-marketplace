@@ -23,6 +23,12 @@ class User(UserMixin, db.Model):
     full_name: Mapped[str] = mapped_column(db.String(120))
     email: Mapped[str] = mapped_column(db.String(254), unique=True)
     phone: Mapped[str] = mapped_column(db.String(32))
+    verified_phone_key: Mapped[str | None] = mapped_column(db.String(64))
+    phone_verification_sid: Mapped[str | None] = mapped_column(db.String(34))
+    phone_verification_expires_at: Mapped[datetime | None] = mapped_column(
+        db.DateTime(timezone=True)
+    )
+    phone_verification_version: Mapped[int | None] = mapped_column(db.Integer)
     password_hash: Mapped[str] = mapped_column(db.String(255))
     # Stable fixture identity survives the mandatory default-admin email change.
     seed_key: Mapped[str | None] = mapped_column(db.String(32), unique=True, index=True)
@@ -157,7 +163,11 @@ class CouponUse(db.Model):
     coupon_id: Mapped[str] = mapped_column(ForeignKey("coupons.id"))
     buyer_id: Mapped[str] = mapped_column(ForeignKey("users.id"))
     order_id: Mapped[str] = mapped_column(ForeignKey("orders.id"), unique=True)
-    __table_args__ = (UniqueConstraint("coupon_id", "buyer_id", name="coupon_once_per_buyer"),)
+    verified_phone_key: Mapped[str | None] = mapped_column(db.String(64))
+    __table_args__ = (
+        UniqueConstraint("coupon_id", "buyer_id", name="coupon_once_per_buyer"),
+        UniqueConstraint("coupon_id", "verified_phone_key", name="coupon_once_per_phone"),
+    )
 
 
 class Payment(db.Model):
