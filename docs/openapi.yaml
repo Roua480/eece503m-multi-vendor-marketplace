@@ -958,7 +958,7 @@ paths:
       x-owner: Roua
       x-action: order.list_seller
       x-service: marketplace
-      x-status: stub
+      x-status: implemented
       responses:
         '200':
           description: Successful operation
@@ -988,13 +988,6 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-        '501':
-          description: Foundation stub; Roua must implement. Authorization/CSRF errors
-            can occur first.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
   /api/seller/orders/{order_id}:
@@ -1007,7 +1000,7 @@ paths:
       x-owner: Roua
       x-action: order.view_seller
       x-service: marketplace
-      x-status: stub
+      x-status: implemented
       responses:
         '200':
           description: Successful operation
@@ -1037,13 +1030,6 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-        '501':
-          description: Foundation stub; Roua must implement. Authorization/CSRF errors
-            can occur first.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
       x-abac-policies:
@@ -1063,7 +1049,7 @@ paths:
       x-owner: Roua
       x-action: order.ship
       x-service: marketplace
-      x-status: stub
+      x-status: implemented
       responses:
         '200':
           description: Successful operation
@@ -1095,13 +1081,6 @@ paths:
           $ref: '#/components/responses/Error'
         '409':
           $ref: '#/components/responses/Error'
-        '501':
-          description: Foundation stub; Roua must implement. Authorization/CSRF errors
-            can occur first.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
         csrfToken: []
