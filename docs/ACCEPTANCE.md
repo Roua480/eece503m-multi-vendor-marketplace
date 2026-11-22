@@ -589,3 +589,45 @@ Executed validation for verified-phone support:
 
 No local real SMS was sent. No full real gateway, identity-proofing, independent AI
 review, or project-wide all-threats-complete claim is made by these tests.
+
+
+### November 23 review corrections: locked sessions and conflict recovery
+
+Before correction, an independent connection could commit session_version revocation
+after the HTTP guard and before Buyer locking; checkout still returned 201/Paid and
+called the fake gateway once. `test_committed_session_revocation_after_guard_blocks_payment`
+now requires 403, payment_attempted=false, zero gateway calls and no Order/Attempt.
+The cases exercise version changes corresponding to logout, password and phone
+updates. `test_absolute_session_expiry_during_checkout_is_denied_before_gateway`
+checks expiry before Buyer locking and after loading products. Both locked entry
+and the pre-dispatch point validate the signed session; denial is audited (T07/T16).
+
+`test_session_changes_while_checkout_waits_on_postgres_locks_block_payment` forces
+real PostgreSQL Buyer/product lock waits, then commits a version change or advances
+the session clock. It must deny without charge/order/attempt or stock decrement.
+Its execution result must be distinguished from the SQLite regressions below.
+
+The browser previously kept a new key after a pre-charge 409 and blocked a corrected
+cart. Service 409 errors now carry optional payment_attempted. Fresh stock/coupon
+conflicts report false; existing-key/unresolved-attempt conflicts default true;
+post-dispatch helper failures report true. The UI releases only a first confirmed
+uncharged attempt. A previous uncertain payment keeps its key even after a later
+409 false result. Tests cover both corrections and the recovery boundaries (T12/T40).
+
+The agreed PDF now has a dated SMS/checkout addendum (pages 32-34). Original pages
+1-31 were text-compared before/after appending and preserved. It models TB-SMS,
+phone/HMAC/challenge data and provider processing, SMS-cost abuse, named controls
+and limits without adding a competing register or accepting section 12B proposals.
+T27 is partly mitigated and inactive until configured/live-tested; T40 remains open.
+The review was in the author chat, not an independent separate AI assessment.
+
+Executed local checks so far: `pytest -q tests/test_checkout_review_regressions.py
+tests/test_checkout.py` -> 102 passed; `node --test tests/account_ui.test.cjs` ->
+32 passed. No actual SMS or real gateway is used by these tests. Full/latest-head
+CI and PostgreSQL results are recorded after completion, rather than inferred.
+
+Account/contract/phone follow-up: `pytest -q tests/test_contract.py
+tests/test_account_review_regressions.py tests/test_account_hardening.py
+tests/test_phone_verification.py` -> 131 passed, 1 PostgreSQL skip on Windows.
+The PostgreSQL lock-wait regressions execute in the CI postgres job; a skip here
+is not claimed as their passing result.

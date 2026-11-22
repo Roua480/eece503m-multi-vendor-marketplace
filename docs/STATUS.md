@@ -73,3 +73,19 @@ No teammate message or independent review has been sent or claimed here.
 Delivery is unavailable until real provider credentials are configured locally.
 Default demo mode retains per-Buyer eligibility; it does not claim T27 is solved.
 Current evidence and remaining limits are recorded in ACCEPTANCE.md.
+
+
+## November 23 review corrections
+
+Checkout now verifies signed session version and absolute expiry against the fresh
+locked Buyer row, and rechecks immediately before gateway dispatch after resource
+waits. Invalid sessions deny and audit without payment or checkout persistence.
+A service 409 includes payment_attempted; the Buyer UI releases only a first,
+confirmed uncharged attempt. Reused keys, post-charge failures and uncertain retries
+retain recovery. Original checkout/coupon interfaces and commit ownership remain.
+
+The threat-model PDF preserves its original 31 pages and adds three dated SMS/
+checkout pages with data flows, provider trust boundary, phone privacy and SMS-cost
+abuse, evidence references and deployment limits. SMS remains unconfigured/inactive
+and T27 only partly mitigated; T40 real-gateway recovery remains open. Risk acceptance
+and independent reviewer approval have not been claimed.
