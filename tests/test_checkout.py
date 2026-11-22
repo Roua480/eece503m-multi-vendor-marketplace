@@ -1,4 +1,4 @@
-"""Checkout HTTP integration tests (Abd Rahman) with contract fakes for teammates' ports.
+"""Checkout HTTP integration tests (Abd Rahman) with real inventory/coupon services and a fake gateway.
 
 SQLite proves request handling, money, idempotency, verification and state outcomes.
 Row-lock races are proved separately in tests/test_checkout_postgres.py.
@@ -682,6 +682,40 @@ def test_unmerged_teammate_services_return_honest_501(app, client, ids):
     response = post(client, body(ids["Demo Notebook"]))
     assert response.status_code == 501 and response.json["error"]["code"] == "not_implemented"
     assert count(app, CheckoutAttempt) == 0
+
+
+def test_default_ports_resolve_real_inventory_but_gateway_is_still_missing(app, client, ids):
+    from marketplace.services.inventory import decrement_stock, load_checkout_products
+
+    resolved = resolve_ports(app)
+    assert resolved.load_checkout_products is load_checkout_products
+    assert resolved.decrement_stock is decrement_stock
+    assert resolved.charge_gateway is None
+    login(client)
+    assert post(client, body(ids["Demo Notebook"])).status_code == 501
+    assert count(app, CheckoutAttempt) == 0
+
+
+def test_failure_after_real_inventory_decrement_rolls_back_checkout(
+    app, client, gateway, ids, audit
+):
+    from marketplace.services.inventory import decrement_stock
+
+    def decrement_then_fail(session, products, items):
+        decrement_stock(session, products, items)
+        raise RuntimeError("Failure after stock update")
+
+    app.extensions["checkout_ports"] = checkout_fakes.ports(
+        gateway, decrement_stock=decrement_then_fail
+    )
+    login(client)
+    with pytest.raises(RuntimeError, match="Failure after stock update"):
+        post(client, body(ids["Demo Notebook"], 2))
+    assert stock(app, ids["Demo Notebook"]) == 10
+    for model in (Order, OrderItem, Payment, CheckoutAttempt):
+        assert count(app, model) == 0
+    assert not [r for r in audit if r["event"] in {"payment", "order_state_change"}]
+    assert len(gateway.charges) == 1  # T40: a marketplace rollback cannot undo a charge.
 
 
 def test_no_coupon_checkout_needs_no_coupon_service(app, client, ids):

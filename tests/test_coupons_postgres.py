@@ -2,7 +2,7 @@
 
 Real threads, real HTTP requests, independent PostgreSQL connections and a barrier.
 Checkout runs with the REAL coupon module (tests/checkout_fakes.ports switches it in);
-inventory and gateway are still the contract fakes until Roua's and Nour's modules land.
+inventory is also real; only the gateway remains fake until Nour's module lands.
 The two-buyer and one-buyer-two-key races live in tests/test_checkout_postgres.py and
 also exercise this module; the cases here widen them to many parallel requests and
 add the Finance duplicate-code race.

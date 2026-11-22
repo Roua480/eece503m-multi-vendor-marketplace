@@ -42,17 +42,17 @@ final feature-level authorization/attack tests as the implementations land.
 | Owner | Not implemented in starter |
 | --- | --- |
 | Joud | Registration, password update, seller application, Admin bootstrap and operations, Buyer checkout UI |
-| Roua | Seller CRUD/publish, seller order views/shipping, transactional inventory service, full Seller UI |
-| Abd Rahman | Checkout coordinator written and tested with contract fakes (`marketplace/services/checkout.py`, `checkout_input.py`, `pricing.py`, `marketplace/checkout_routes.py`): strict input, server totals, idempotency, locked P3 recheck, payment binding checks, Paid/Failed creation, single commit, audit. **Integration pending**: the endpoint returns 501 until Roua's inventory and Nour's gateway client modules merge; concurrency evidence must then be re-run with the real modules. Not complete until then |
-| Mhamad | **Implemented** (`marketplace/services/coupons.py`, `marketplace/coupon_routes.py`): Finance coupon creation and payment list, Buyer coupon preview, and the `quote_coupon`/`redeem_coupon` checkout interfaces with UTC validity, global cap, once-per-Buyer, half-up percentage and capped discounts. Tests: `tests/test_coupons.py`; PostgreSQL races with the real module: `tests/test_coupons_postgres.py` and the coupon cases in `tests/test_checkout_postgres.py`. Checkout with a coupon still answers 501 until Roua's inventory and Nour's gateway client merge; those races then need a final rerun with all real modules. Open: T27 residual decision with Joud |
+| Roua | Seller CRUD/publish, seller order views/shipping, full Seller UI. **Inventory implemented** in `marketplace/services/inventory.py`; caller-owned Session/transaction, sorted row locks, refreshed reads and conditional stock decrement. Direct SQLite/PostgreSQL tests in `tests/test_inventory.py`; checkout tests now use real inventory and coupons, with a fake gateway. PostgreSQL execution status is recorded in ACCEPTANCE.md |
+| Abd Rahman | Checkout coordinator written and tested with real inventory/coupons and a fake gateway (`marketplace/services/checkout.py`, `checkout_input.py`, `pricing.py`, `marketplace/checkout_routes.py`): strict input, server totals, idempotency, locked P3 recheck, payment binding checks, Paid/Failed creation, single commit, audit. **Integration pending**: the endpoint returns 501 until Nour's gateway client module merges; concurrency evidence must then be re-run with the real modules. Not complete until then |
+| Mhamad | **Implemented** (`marketplace/services/coupons.py`, `marketplace/coupon_routes.py`): Finance coupon creation and payment list, Buyer coupon preview, and the `quote_coupon`/`redeem_coupon` checkout interfaces with UTC validity, global cap, once-per-Buyer, half-up percentage and capped discounts. Tests: `tests/test_coupons.py`; PostgreSQL races with the real module: `tests/test_coupons_postgres.py` and the coupon cases in `tests/test_checkout_postgres.py`. Checkout with a coupon still answers 501 until Nour's gateway client merges; those races then need a final rerun with all real modules. Open: T27 residual decision with Joud |
 | Nour | Actual gateway charge/idempotency, gateway client integration, Buyer history/delivery UI |
 | Everyone | Feature tests/docs/threat evidence, concurrency/attack suite, final Swagger UI or Postman demo |
 
-`POST /api/checkout` is implemented but returns 501 until the inventory and gateway
-client modules named in CONTRACTS.md are merged. The coupon module is merged, so a
+`POST /api/checkout` is implemented but returns 501 until the gateway
+client module named in CONTRACTS.md is merged. The coupon module is merged, so a
 coupon code no longer adds a missing dependency.
-Its tests use contract fakes (`tests/checkout_fakes.py`); they do not claim that the
-teammates' modules are complete. Admin first-login restrictions are enforced, but bootstrap is
+Its tests use real inventory/coupon services and a test-only gateway
+(`tests/checkout_fakes.py`); they do not establish real gateway integration. Admin first-login restrictions are enforced, but bootstrap is
 a stub until Joud implements it; the Admin cannot perform other operations meanwhile.
 API docs are downloadable and importable into Swagger/Postman; the starter docs page
 does not embed Swagger UI. Human approval-free merging is documented; enforcement

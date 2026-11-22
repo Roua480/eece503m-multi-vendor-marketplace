@@ -1,64 +1,20 @@
-"""TEST-ONLY stand-ins for teammates' checkout interfaces (docs/CONTRACTS.md).
+"""Test-only gateway plus checkout ports using real inventory and coupon services.
 
-They follow the agreed signatures and never commit, so the checkout coordinator can be
-tested before Roua's inventory and Nour's gateway modules merge. They are NOT the
-production implementations. When a real module lands, switch the matching port in these
-tests to it so the integration tests exercise the real code.
-
-Coupons are already switched: `ports()` uses Mhamad's real
-marketplace.services.coupons quote_coupon/redeem_coupon, so every checkout and
-PostgreSQL race test that sends a coupon exercises the production coupon code.
+The fake combines the gateway server and marketplace client in memory. These
+checkout tests do not establish real gateway persistence or end-to-end integration.
 """
 
 import threading
 import time
 import uuid
 
-from sqlalchemy import select, update
-
-from marketplace.models import Product
 from marketplace.services.checkout import CheckoutPorts
 from marketplace.services.coupons import quote_coupon, redeem_coupon  # Real module.
-from marketplace.services.errors import ConflictError, ValidationError
+from marketplace.services.errors import ConflictError
+from marketplace.services.inventory import decrement_stock, load_checkout_products
 from shared.payments import request_hash, signed_result, verify_result
 
 SIGNING_KEY = "checkout-test-response-signing-key-" * 2
-
-
-def load_checkout_products(session, items, *, lock):
-    ids = [item["product_id"] for item in items]
-    assert ids == sorted(ids) and len(set(ids)) == len(ids), "coordinator sends sorted unique IDs"
-    query = (
-        select(Product)
-        .where(Product.id.in_(ids))
-        .order_by(Product.id)
-        .execution_options(populate_existing=True)
-    )
-    if lock:
-        query = query.with_for_update()
-    products = list(session.scalars(query))
-    if len(products) != len(ids):
-        raise ValidationError("One or more products are unavailable.")
-    wanted = {item["product_id"]: item["quantity"] for item in items}
-    for product in products:
-        if product.status != "Published":
-            raise ValidationError("One or more products are unavailable.")
-        if product.stock < wanted[product.id]:
-            raise ConflictError("Insufficient stock for one or more products.")
-    return products
-
-
-def decrement_stock(session, products, items):
-    wanted = {item["product_id"]: item["quantity"] for item in items}
-    for product in products:
-        result = session.execute(
-            update(Product)
-            .where(Product.id == product.id, Product.stock >= wanted[product.id])
-            .values(stock=Product.stock - wanted[product.id])
-            .execution_options(synchronize_session=False)
-        )
-        if result.rowcount != 1:
-            raise ConflictError("Insufficient stock for one or more products.")
 
 
 class FakeGateway:
