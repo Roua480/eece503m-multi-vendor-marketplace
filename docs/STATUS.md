@@ -89,3 +89,10 @@ checkout pages with data flows, provider trust boundary, phone privacy and SMS-c
 abuse, evidence references and deployment limits. SMS remains unconfigured/inactive
 and T27 only partly mitigated; T40 real-gateway recovery remains open. Risk acceptance
 and independent reviewer approval have not been claimed.
+
+
+Checkout guard 403/422 rejections now identify the current request as uncharged,
+so an item becoming Draft or disappearing after page load permits a fresh corrected
+cart. The browser still retains earlier uncertain attempts. See the November 23
+follow-up in ACCEPTANCE.md; policy decisions and existing handler transaction
+boundaries are unchanged. Final-head checks are linked from the feature PR.

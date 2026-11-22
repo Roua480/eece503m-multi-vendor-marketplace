@@ -631,3 +631,28 @@ tests/test_account_review_regressions.py tests/test_account_hardening.py
 tests/test_phone_verification.py` -> 131 passed, 1 PostgreSQL skip on Windows.
 The PostgreSQL lock-wait regressions execute in the CI postgres job; a skip here
 is not claimed as their passing result.
+
+
+### November 23 follow-up: guard rejection cart recovery
+
+A product changed to Draft or deleted after the checkout page loaded produced a
+pre-handler 403/422 without payment-phase information. The original review
+reproduced both with zero gateway calls, yet the browser blocked a corrected cart.
+The central guard now adds payment_attempted=false only to checkout authorization/
+validation rejections. Other actions retain their envelopes. RBAC/P3 denial, audit
+and the prohibition on calling the checkout handler remain intact (T03/T05/T12/T16).
+
+`test_guard_rejections_allow_a_new_corrected_checkout` covers both DB changes,
+zero orders/attempts/charges for the rejected request, denial audit and successful
+fresh checkout of another product. Role-denial and non-checkout envelope tests
+verify the scope. Four browser cases cover first-attempt correction and preservation
+of an uncertain earlier attempt across later 403/422 false flags and reload.
+No test infers that a current-request false flag clears a prior payment outcome.
+
+`node --test tests/account_ui.test.cjs`: 36 passed. Focused Python checks
+(`test_checkout_review_regressions`, `test_contract`, `test_policy`,
+`test_authorization_routes`, `test_authorization_matrix`): 294 passed.
+Final-head GitHub checks are reported in the PR. Existing latest-baseline CI be1e78f passed
+quality, PostgreSQL (including the two session lock-wait regressions) and Compose:
+https://github.com/Roua480/eece503m-multi-vendor-marketplace/actions/runs/45077192643
+That baseline run does not substitute for CI on the new guard correction.
