@@ -366,8 +366,10 @@ authorization headers, signing keys, test-card requests, or shipping addresses.
 
 Login: 5/minute/IP per API or HTML login endpoint. Coupon preview: 20/minute/IP AND
 20/minute/Buyer account (Mhamad), so rotating IP addresses does not reset one Buyer's
-preview budget. Checkout also validates coupon codes and is a second guessing path;
-it is limited per IP only until a per-Buyer checkout limit lands (T15 residual).
+preview budget. The per-Buyer key applies the threat model v2 optional recommendation
+C3 to the coupon check only; it does not accept C3 for login or checkout. Checkout also
+validates coupon codes and is a second guessing path; it is limited per IP only until
+a per-Buyer checkout limit lands (T15 residual, see ACCEPTANCE.md coupon evidence).
 Checkout: 10/minute/IP. These are explicit initial team choices, not rates specified
 by the professor. Use `get_remote_address` in local Compose; do not trust arbitrary
 forwarded headers. If introducing a reverse proxy, configure trusted hops explicitly.
