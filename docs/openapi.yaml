@@ -403,7 +403,7 @@ paths:
       x-owner: Roua
       x-action: product.list_own
       x-service: marketplace
-      x-status: stub
+      x-status: implemented
       responses:
         '200':
           description: Successful operation
@@ -433,13 +433,6 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-        '501':
-          description: Foundation stub; Roua must implement. Authorization/CSRF errors
-            can occur first.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
     post:
@@ -451,7 +444,7 @@ paths:
       x-owner: Roua
       x-action: product.create
       x-service: marketplace
-      x-status: stub
+      x-status: implemented
       responses:
         '201':
           description: Successful operation
@@ -483,13 +476,6 @@ paths:
           $ref: '#/components/responses/Error'
         '409':
           $ref: '#/components/responses/Error'
-        '501':
-          description: Foundation stub; Roua must implement. Authorization/CSRF errors
-            can occur first.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
         csrfToken: []
@@ -511,7 +497,7 @@ paths:
       x-owner: Roua
       x-action: product.update
       x-service: marketplace
-      x-status: stub
+      x-status: implemented
       responses:
         '200':
           description: Successful operation
@@ -543,13 +529,6 @@ paths:
           $ref: '#/components/responses/Error'
         '409':
           $ref: '#/components/responses/Error'
-        '501':
-          description: Foundation stub; Roua must implement. Authorization/CSRF errors
-            can occur first.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
         csrfToken: []
@@ -579,7 +558,7 @@ paths:
       x-owner: Roua
       x-action: product.publish
       x-service: marketplace
-      x-status: stub
+      x-status: implemented
       responses:
         '200':
           description: Successful operation
@@ -611,13 +590,6 @@ paths:
           $ref: '#/components/responses/Error'
         '409':
           $ref: '#/components/responses/Error'
-        '501':
-          description: Foundation stub; Roua must implement. Authorization/CSRF errors
-            can occur first.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
         csrfToken: []
@@ -633,15 +605,14 @@ paths:
     post:
       operationId: checkout_create_POST__api_checkout
       summary: checkout.create
-      description: 'New Paid or Failed order: 201. Same buyer/key and identical payload:
-        200 with replayed=true. Different payload under same key: 409. Gateway verification
-        failure: 502. Never trust client price/status. Duplicate product IDs are rejected.
-        Implemented by Abd Rahman in marketplace/services/checkout.py; returns 501 only
-        while the inventory, gateway client (or, with a coupon, coupon) modules from
-        CONTRACTS.md are not merged. Rate limit: 10 per minute per IP and per Buyer.
-        Checkout service 422/403 errors include error.details.payment_attempted;
-        false confirms this request did not call the gateway. A rejected retry
-        cannot establish the outcome of an earlier attempt.'
+      description: 'New Paid or Failed order: 201. Same buyer/key and identical payload: 200 with
+        replayed=true. Different payload under same key: 409. Gateway verification failure: 502.
+        Never trust client price/status. Duplicate product IDs are rejected. Implemented by Abd
+        Rahman in marketplace/services/checkout.py; returns 501 only while the gateway client
+        module from CONTRACTS.md is not merged. Rate limit: 10 per minute per IP and per Buyer.
+        Checkout service 422/403 errors include error.details.payment_attempted; false confirms
+        this request did not call the gateway. A rejected retry cannot establish the outcome of
+        an earlier attempt.'
       tags:
       - Abd Rahman
       x-owner: Abd Rahman
@@ -717,14 +688,21 @@ paths:
     post:
       operationId: coupon_preview_POST__api_coupons_preview
       summary: coupon.preview
-      description: See shared business rules in CONTRACTS.md.
-      x-rate-limit: 20 per minute per IP and per Buyer
+      description: 'Read-only discounted total for a cart and coupon code, computed on
+        the server from database prices with the same rules as checkout (one seller,
+        stock, valid_from <= now < valid_until in UTC, global cap, once per Buyer,
+        percentage rounded half up, discount capped at the subtotal). Reserves nothing:
+        no stock, no coupon use. Not authoritative: checkout re-checks everything under
+        row locks. Unknown, expired and not-yet-valid codes give the same 422; an
+        exhausted or already-used coupon gives 409. P3 applies to the products. Rate
+        limits: 20 per minute per IP and 20 per minute per Buyer. Implemented by Mhamad
+        in marketplace/services/coupons.py.'
       tags:
       - Mhamad
       x-owner: Mhamad
       x-action: coupon.preview
       x-service: marketplace
-      x-status: stub
+      x-status: implemented
       responses:
         '200':
           description: Successful operation
@@ -756,13 +734,6 @@ paths:
           $ref: '#/components/responses/Error'
         '409':
           $ref: '#/components/responses/Error'
-        '501':
-          description: Foundation stub; Mhamad must implement. Authorization/CSRF
-            errors can occur first.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
         csrfToken: []
@@ -774,6 +745,11 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CouponPreviewRequest'
+            example:
+              items:
+              - product_id: 11111111-1111-4111-8111-111111111111
+                quantity: 2
+              coupon_code: WELCOME10
   /api/buyer/orders:
     get:
       operationId: order_list_buyer_GET__api_buyer_orders
@@ -949,7 +925,7 @@ paths:
       x-owner: Roua
       x-action: order.list_seller
       x-service: marketplace
-      x-status: stub
+      x-status: implemented
       responses:
         '200':
           description: Successful operation
@@ -979,13 +955,6 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-        '501':
-          description: Foundation stub; Roua must implement. Authorization/CSRF errors
-            can occur first.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
   /api/seller/orders/{order_id}:
@@ -998,7 +967,7 @@ paths:
       x-owner: Roua
       x-action: order.view_seller
       x-service: marketplace
-      x-status: stub
+      x-status: implemented
       responses:
         '200':
           description: Successful operation
@@ -1028,13 +997,6 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-        '501':
-          description: Foundation stub; Roua must implement. Authorization/CSRF errors
-            can occur first.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
       x-abac-policies:
@@ -1054,7 +1016,7 @@ paths:
       x-owner: Roua
       x-action: order.ship
       x-service: marketplace
-      x-status: stub
+      x-status: implemented
       responses:
         '200':
           description: Successful operation
@@ -1086,13 +1048,6 @@ paths:
           $ref: '#/components/responses/Error'
         '409':
           $ref: '#/components/responses/Error'
-        '501':
-          description: Foundation stub; Roua must implement. Authorization/CSRF errors
-            can occur first.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
         csrfToken: []
@@ -1114,13 +1069,21 @@ paths:
     post:
       operationId: coupon_create_POST__api_finance_coupons
       summary: coupon.create
-      description: See shared business rules in CONTRACTS.md.
+      description: 'Finance Officer only (Admin is denied by RBAC). Send exactly the six
+        CouponInput fields; id, uses_count and created_by are set by the server and
+        are rejected if sent. The code is stripped and uppercased; a code that already
+        exists gives 409. Percentage values are whole percents 1-100, fixed values are
+        integer cents; booleans and floats are rejected. valid_from and valid_until are
+        RFC 3339 timestamps WITH an offset and an uppercase T and Z (naive times are
+        rejected), in the years 2000-9000, stored and returned in UTC, and valid_until
+        must be later than valid_from. Emits the coupon_created audit event after
+        commit. Implemented by Mhamad.'
       tags:
       - Mhamad
       x-owner: Mhamad
       x-action: coupon.create
       x-service: marketplace
-      x-status: stub
+      x-status: implemented
       responses:
         '201':
           description: Successful operation
@@ -1152,13 +1115,6 @@ paths:
           $ref: '#/components/responses/Error'
         '409':
           $ref: '#/components/responses/Error'
-        '501':
-          description: Foundation stub; Mhamad must implement. Authorization/CSRF
-            errors can occur first.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
         csrfToken: []
@@ -1168,17 +1124,26 @@ paths:
           application/json:
             schema:
               $ref: '#/components/schemas/CouponInput'
+            example:
+              code: SPRING25
+              type: percentage
+              value: 25
+              valid_from: '2026-11-25T00:00:00Z'
+              valid_until: '2026-12-25T00:00:00+02:00'
+              max_uses: 50
   /api/finance/payments:
     get:
       operationId: payment_list_GET__api_finance_payments
       summary: payment.list
-      description: See shared business rules in CONTRACTS.md.
+      description: 'Finance Officer only (Admin is denied by RBAC). All recorded payments,
+        Approved and Declined, ordered by ID and capped at 100. Amounts and IDs only:
+        no buyer name, email, phone or shipping address. Implemented by Mhamad.'
       tags:
       - Mhamad
       x-owner: Mhamad
       x-action: payment.list
       x-service: marketplace
-      x-status: stub
+      x-status: implemented
       responses:
         '200':
           description: Successful operation
@@ -1208,13 +1173,6 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-        '501':
-          description: Foundation stub; Mhamad must implement. Authorization/CSRF
-            errors can occur first.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
   /api/admin/bootstrap:
@@ -2113,15 +2071,14 @@ paths:
         '503':
           $ref: '#/components/responses/Error'
       security: []
+
 components:
   securitySchemes:
     cookieAuth:
       type: apiKey
       in: cookie
       name: session
-      description: Signed session cookie with an absolute eight-hour lifetime. Roles,
-        suspension and revocation version are checked from the database. Logout
-        revokes all sessions for that account.
+      description: Signed session cookie with an absolute eight-hour lifetime. Roles, suspension and revocation version are checked from the database. Logout revokes all sessions for that account.
     csrfToken:
       type: apiKey
       in: header
@@ -2441,7 +2398,8 @@ components:
           type: string
           minLength: 1
           maxLength: 40
-          pattern: ^[A-Z0-9_-]+$
+          description: Stripped and uppercased by the server, then it must be 1-40
+            characters of A-Z, 0-9, underscore or hyphen.
         type:
           type: string
           enum:

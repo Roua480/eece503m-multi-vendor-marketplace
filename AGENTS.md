@@ -5,6 +5,13 @@ Read `README.md`, `docs/CONTRACTS.md`, `docs/OWNERSHIP.md`, `docs/STATUS.md`,
 `Project_2026.pdf` for assignment requirements. The Word files are planning context;
 the contracts make implementation choices. Do not silently change those choices.
 
+Before implementing a feature, read `docs/SECURITY.md` and the agreed
+`docs/threat_model/Marketplace_Threat_Model_v2.pdf`, especially sections 9, 11 and 12,
+plus your row in `docs/threat_model/TEAM_ACTIONS.md`. The PDF replaces the earlier
+shared threat model. Use its T01-T27 and T40-T42 IDs in PR evidence. Its snapshot
+labels are not current test results; section 12C recommendations are optional and
+section 12B proposals are not accepted decisions. Preserve assignment/contracts.
+
 ## Scope and team
 
 Joud: accounts/Admin/Buyer checkout UI. Zakaria: policy/audit/startup.

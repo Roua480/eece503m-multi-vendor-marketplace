@@ -11,6 +11,7 @@ import uuid
 from dataclasses import dataclass
 
 from marketplace.services.errors import ValidationError
+from shared.http import valid_unicode_text
 from shared.payments import canonical_json
 
 REQUIRED_FIELDS = frozenset({"items", "shipping_address", "test_card_label", "idempotency_key"})
@@ -72,7 +73,7 @@ def _items(value):
 
 
 def _address(value):
-    if not isinstance(value, str):
+    if not valid_unicode_text(value):
         raise ValidationError("Shipping address must be text.")
     address = value.replace("\r\n", "\n").strip()
     if not 1 <= len(address) <= MAX_ADDRESS:

@@ -14,7 +14,7 @@ from marketplace.models import User, db
 from marketplace.policy import authorize, protected
 from marketplace.seed import DEMO_PASSWORD
 from marketplace.services.errors import AuthorizationDenied, ConflictError, ValidationError
-from shared.http import error
+from shared.http import empty_json_body, error, valid_unicode_text
 
 
 def body(fields):
@@ -25,7 +25,7 @@ def body(fields):
 
 
 def text(value, label, maximum, minimum=1, *, trim=True):
-    if not isinstance(value, str):
+    if not valid_unicode_text(value):
         raise ValidationError(f"Invalid {label}.")
     value = value.strip() if trim else value
     if not minimum <= len(value) <= maximum or (trim and any(ord(c) < 32 for c in value)):
@@ -183,7 +183,7 @@ def register_accounts(app):
 
     def operation(action, user_id):
         # A single sorted lock order also handles two admins targeting each other.
-        if request.content_length and body(set()) != {}:
+        if not empty_json_body():
             raise ValidationError("This operation takes no fields.")
         actor_id = current_user.id
         users = {

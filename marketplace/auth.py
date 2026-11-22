@@ -15,7 +15,7 @@ from werkzeug.security import check_password_hash
 from marketplace.audit import emit
 from marketplace.models import User, db
 from marketplace.policy import authorize, protected
-from shared.http import error
+from shared.http import empty_json_body, error, valid_unicode_text
 
 
 def session_now():
@@ -59,7 +59,7 @@ def login_account_key():
         email = data.get("email") if isinstance(data, dict) else None
     else:
         email = request.form.get("email")
-    email = email.strip().lower() if isinstance(email, str) and len(email) <= 254 else ""
+    email = email.strip().lower() if valid_unicode_text(email) and len(email) <= 254 else ""
     return "login-account:" + _bucket(email)
 
 
@@ -101,8 +101,8 @@ def register_auth(app):
             return error("validation_error", "Provide email and password only.", 422)
         email, password = data["email"], data["password"]
         if (
-            not isinstance(email, str)
-            or not isinstance(password, str)
+            not valid_unicode_text(email)
+            or not valid_unicode_text(password)
             or len(email) > 254
             or len(password) > 128
         ):
@@ -121,10 +121,8 @@ def register_auth(app):
     @app.post("/api/auth/logout")
     @protected("auth.logout")
     def logout():
-        if request.content_length:
-            data = request.get_json()
-            if not isinstance(data, dict) or data:
-                return error("validation_error", "Logout takes no fields.", 422)
+        if not empty_json_body():
+            return error("validation_error", "Logout takes no fields.", 422)
         # The existing schema has an account-wide version, so logout revokes all
         # sessions for this account, including copies of the browser's cookie.
         user = db.session.scalar(

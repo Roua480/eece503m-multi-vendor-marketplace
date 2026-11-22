@@ -4,6 +4,14 @@ This repository is a tested STARTER, not the finished coursework application.
 OpenAPI describes the complete planned HTTP surface. `x-status: stub` means the
 route returns 501 after permission checks; validation/auth failures can occur first.
 
+## Agreed security baseline
+
+The [November 21 threat model v2](threat_model/Marketplace_Threat_Model_v2.pdf)
+replaces the earlier shared model. See [SECURITY.md](SECURITY.md) and
+[team actions](threat_model/TEAM_ACTIONS.md) before implementing features.
+Its November 19 snapshot labels do not change the implementation status below;
+real-module evidence remains required. This replacement changes documentation only.
+
 ## Working foundation
 
 - Flask factories, separate SQLAlchemy metadata/databases, initial Alembic histories.
@@ -31,21 +39,21 @@ final feature-level authorization/attack tests as the implementations land.
 
 ## Remaining feature work
 
-| Owner | Current status / remaining work |
+| Owner | Not implemented in starter |
 | --- | --- |
 | Joud | Account/Admin APIs, Buyer checkout UI and retry/reload/quote fixes implemented. Word-model hardening adds logout revocation, absolute session age, account-aware throttling, Admin self-suspension protection and injection/tampering tests. Latest-head CI and real payment/coupon integration evidence remain required; see ACCOUNT_SECURITY_REVIEW.md |
-| Roua | Seller CRUD/publish, seller order views/shipping, transactional inventory service, full Seller UI |
-| Abd Rahman | Checkout coordinator written and tested with contract fakes (`marketplace/services/checkout.py`, `checkout_input.py`, `pricing.py`, `marketplace/checkout_routes.py`): strict input, server totals, idempotency, locked P3 recheck, payment binding checks, Paid/Failed creation, single commit, audit. **Integration pending**: the endpoint returns 501 until Roua's inventory and Nour's gateway client modules merge; concurrency evidence must then be re-run with the real modules. Not complete until then |
-| Mhamad | Coupon creation/quote/preview/redemption, Finance payment list and concurrency enforcement |
+| Roua | **Product backend implemented**: own-product list/create/PATCH/publish JSON APIs in `marketplace/product_routes.py`, with strict fields, Draft creation, refreshed user/product locks, central policy rechecks, structured locked-session denial audit and post-commit operation audit (tests: `tests/test_product_api.py`, `tests/test_product_api_postgres.py`). **Seller order backend implemented** in `marketplace/seller_order_routes.py`: own-order list/detail and atomic Paid-to-Shipped with refreshed central rechecks, conditional write and post-commit state audit. Tests: `tests/test_seller_orders.py`, `tests/test_seller_orders_postgres.py`. Seller HTML pages/UI remain stubs/deferred; Buyer delivery remains Nour's stub. **Inventory implemented** in `marketplace/services/inventory.py`; caller-owned Session/transaction, sorted row locks, refreshed reads and conditional stock decrement. Direct SQLite/PostgreSQL tests in `tests/test_inventory.py`; checkout tests now use real inventory and coupons, with a fake gateway. PostgreSQL execution status is recorded in ACCEPTANCE.md |
+| Abd Rahman | Checkout coordinator written and tested with real inventory/coupons and a fake gateway (`marketplace/services/checkout.py`, `checkout_input.py`, `pricing.py`, `marketplace/checkout_routes.py`): strict input, server totals, idempotency, locked P3 recheck, payment binding checks, Paid/Failed creation, single commit, audit. **Integration pending**: the endpoint returns 501 until Nour's gateway client module merges; concurrency evidence must then be re-run with the real modules. Not complete until then |
+| Mhamad | **Implemented** (`marketplace/services/coupons.py`, `marketplace/coupon_routes.py`): Finance coupon creation and payment list, Buyer coupon preview, and the `quote_coupon`/`redeem_coupon` checkout interfaces with UTC validity, global cap, once-per-Buyer, half-up percentage and capped discounts. Tests: `tests/test_coupons.py`; PostgreSQL races with the real module: `tests/test_coupons_postgres.py` and the coupon cases in `tests/test_checkout_postgres.py`. Checkout with a coupon still answers 501 until Nour's gateway client merges; those races then need a final rerun with all real modules. Open: T27 residual decision with Joud |
 | Nour | Actual gateway charge/idempotency, gateway client integration, Buyer history/delivery UI |
 | Everyone | Feature tests/docs/threat evidence, concurrency/attack suite, final Swagger UI or Postman demo |
 
-`POST /api/checkout` is implemented but returns 501 until the inventory and gateway
-client modules named in CONTRACTS.md are merged (and coupons, when a code is sent).
-Its tests use contract fakes (`tests/checkout_fakes.py`); they do not claim that the
-teammates' modules are complete. Admin first-login restrictions remain enforced;
-bootstrap now replaces both credentials and invalidates older sessions before
-unlocking Admin operations.
+`POST /api/checkout` is implemented but returns 501 until the gateway
+client module named in CONTRACTS.md is merged. The coupon module is merged, so a
+coupon code no longer adds a missing dependency.
+Its tests use real inventory/coupon services and a test-only gateway
+(`tests/checkout_fakes.py`); they do not establish real gateway integration. Admin first-login restrictions remain enforced; implemented bootstrap replaces both
+credentials and revokes older sessions before unlocking operations.
 API docs are downloadable and importable into Swagger/Postman; the starter docs page
 does not embed Swagger UI. Human approval-free merging is documented; enforcement
 depends on repository permissions/settings, not on files alone.

@@ -41,7 +41,9 @@ No gateway or database ports are published to the host.
 | [STATUS.md](docs/STATUS.md) | What works now and what each owner must implement |
 | [REVIEW_CHECKLIST.md](docs/REVIEW_CHECKLIST.md) | Fast self-review + separate AI review workflow |
 | [ACCEPTANCE.md](docs/ACCEPTANCE.md) | Foundation checks and remaining feature acceptance tests |
-| [SECURITY.md](docs/SECURITY.md) | Lecture-based DFDs, STRIDE/privacy analysis, attack trees, threat evidence and team handoff |
+| [SECURITY.md](docs/SECURITY.md) | Start here for the agreed v2 threat model and evidence rules |
+| [Agreed threat model v2](docs/threat_model/Marketplace_Threat_Model_v2.pdf) | Shared security baseline; read sections 9, 11 and 12 before coding |
+| [Team security actions](docs/threat_model/TEAM_ACTIONS.md) | Member responsibilities and feature PR evidence |
 | [CONTRIBUTIONS.md](docs/CONTRIBUTIONS.md) | Actual member contributions, separate from planned ownership |
 | [VALIDATION.md](docs/VALIDATION.md) | Bootstrap test/review evidence and limitations |
 | [AUTHORIZATION_AUDIT.md](docs/AUTHORIZATION_AUDIT.md) | Section 2 completion, audit helper handoff and repeatable demos |
@@ -89,8 +91,10 @@ awaits the coupon module. The page reports unavailable integrations explicitly.
 | `LASTUSE` | $1 fixed discount; one global use |
 
 Valid coupons start one day before first seed and expire 365 days after it. Every
-buyer may use each coupon once. Coupon logic is assigned to Mhamad and not yet
-implemented. The seed is repeatable: it inserts missing fixtures without resetting
+buyer may use each coupon once. Buyers can check a code with `POST /api/coupons/preview`
+(read-only, rate-limited); the Finance Officer creates coupons with
+`POST /api/finance/coupons` and lists payments with `GET /api/finance/payments`.
+The seed is repeatable: it inserts missing fixtures without resetting
 passwords, stock, coupon counters or existing validity dates.
 
 To add missing fixtures again:
@@ -120,6 +124,16 @@ $body = @{ email = 'buyer@demo.local'; password = 'DemoOnly-503M!2026' } | Conve
 Invoke-RestMethod "$base/api/auth/login" -Method Post -WebSession $demoSession -ContentType 'application/json' -Headers @{ 'X-CSRFToken' = $csrf.csrf_token } -Body $body
 $csrf = Invoke-RestMethod "$base/api/auth/csrf" -WebSession $demoSession
 Invoke-RestMethod "$base/api/auth/me" -WebSession $demoSession
+```
+
+Finance Officer example: log in as `finance@demo.local` the same way, fetch a fresh
+token, then create a coupon (timestamps need an offset; they are stored in UTC) and
+list payments:
+
+```powershell
+$coupon = @{ code = 'SPRING25'; type = 'percentage'; value = 25; valid_from = '2026-11-25T00:00:00Z'; valid_until = '2026-12-25T00:00:00Z'; max_uses = 50 } | ConvertTo-Json
+Invoke-RestMethod "$base/api/finance/coupons" -Method Post -WebSession $demoSession -ContentType 'application/json' -Headers @{ 'X-CSRFToken' = $csrf.csrf_token } -Body $coupon
+Invoke-RestMethod "$base/api/finance/payments" -WebSession $demoSession
 ```
 
 Use that same session and fresh token for later mutations. The internal gateway

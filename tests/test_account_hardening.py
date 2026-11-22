@@ -237,7 +237,7 @@ def test_registration_limit_bounds_new_account_creation(app, client):
 
 @pytest.mark.parametrize("app", [True], indirect=True)
 @pytest.mark.parametrize(
-    "path,limit,status", [("/api/checkout", 10, 422), ("/api/coupons/preview", 20, 501)]
+    "path,limit,status", [("/api/checkout", 10, 422), ("/api/coupons/preview", 20, 422)]
 )
 def test_buyer_rate_limit_survives_ip_rotation(app, client, path, limit, status):
     login(client)

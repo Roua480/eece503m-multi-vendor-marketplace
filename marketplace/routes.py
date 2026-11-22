@@ -9,7 +9,7 @@ from sqlalchemy import select, text
 from marketplace.models import Order, Product, User, db
 from marketplace.policy import protected
 from marketplace.services.errors import ValidationError
-from shared.http import error
+from shared.http import error, valid_unicode_text
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -72,34 +72,24 @@ FEATURE_ROUTES = [
     ("GET", "/seller", "product.list_own", "Roua", None),
     ("GET", "/seller/orders", "order.list_seller", "Roua", None),
     ("GET", "/orders", "order.list_buyer", "Nour", None),
-    ("GET", "/api/seller/products", "product.list_own", "Roua", None),
-    ("POST", "/api/seller/products", "product.create", "Roua", None),
-    ("PATCH", "/api/seller/products/<product_id>", "product.update", "Roua", product_context),
-    (
-        "POST",
-        "/api/seller/products/<product_id>/publish",
-        "product.publish",
-        "Roua",
-        product_context,
-    ),
-    ("POST", "/api/coupons/preview", "coupon.preview", "Mhamad", checkout_context),
     ("GET", "/api/buyer/orders", "order.list_buyer", "Nour", None),
     ("GET", "/api/buyer/orders/<order_id>", "order.view_buyer", "Nour", order_context),
     ("POST", "/api/buyer/orders/<order_id>/deliver", "order.deliver", "Nour", order_context),
-    ("GET", "/api/seller/orders", "order.list_seller", "Roua", None),
-    ("GET", "/api/seller/orders/<order_id>", "order.view_seller", "Roua", order_context),
-    ("POST", "/api/seller/orders/<order_id>/ship", "order.ship", "Roua", order_context),
-    ("POST", "/api/finance/coupons", "coupon.create", "Mhamad", None),
-    ("GET", "/api/finance/payments", "payment.list", "Mhamad", None),
 ]
 
 
 def register_routes(app):
     from marketplace.accounts import register_accounts
     from marketplace.checkout_routes import register_checkout
+    from marketplace.coupon_routes import register_coupons
+    from marketplace.product_routes import register_products
+    from marketplace.seller_order_routes import register_seller_orders
 
     register_checkout(app, checkout_context)
     register_accounts(app)
+    register_coupons(app, checkout_context)
+    register_products(app, product_context)
+    register_seller_orders(app, order_context)
 
     @app.get("/assets/accounts.js")
     @protected("catalog.browse")
@@ -206,6 +196,8 @@ def register_routes(app):
             len(raw_email) <= 254
             and len(email) <= 254
             and len(password) <= 128
+            and valid_unicode_text(email)
+            and valid_unicode_text(password)
             and check_password_hash(stored, password)
         )
         if user is None or not valid or user.suspended:
@@ -228,12 +220,5 @@ def register_routes(app):
             "_page" if not path.startswith("/api/") else ""
         )
         view = protected(action, context)(unfinished)
-        if action == "coupon.preview":
-            view = app.extensions["team_limiter"].limit("20 per minute")(view)
-            from marketplace.auth import credential_action_key
-
-            view = app.extensions["team_limiter"].limit(
-                "20 per minute", key_func=credential_action_key, scope="coupon-preview-account"
-            )(view)
         endpoint = action + (".page" if not path.startswith("/api/") else "")
         app.add_url_rule(path, endpoint=endpoint, view_func=view, methods=[method])
