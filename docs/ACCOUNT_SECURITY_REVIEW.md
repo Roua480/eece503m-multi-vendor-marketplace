@@ -1,5 +1,7 @@
 # Account security review against the Word threat model
 
+> Historical feature report: current threat IDs and evidence are in [ACCEPTANCE.md](ACCEPTANCE.md) against the agreed [v2 PDF](threat_model/Marketplace_Threat_Model_v2.pdf). SMS support now includes migration 0003; statements below about no schema changes describe the earlier implementation.
+
 Reviewed November 19, 2026. Scope: Joud's account/Admin/session and Buyer checkout UI
 work, plus the shared throttling decorators used by checkout and coupon preview.
 The Word source is `../EECE503M_Marketplace_Threat_Model.docx`, assessment baseline

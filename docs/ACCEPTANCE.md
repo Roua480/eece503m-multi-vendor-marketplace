@@ -570,3 +570,22 @@ commit recovery remains a gateway/checkout integration gap; SMS cannot close it.
 T41 self-suspension is already denied on this branch. The optional T42 suspended
 Seller catalog recommendation and remaining Buyer-order/Seller-page stubs require
 their owners' implementation/evidence before declaring the entire project complete.
+
+
+Executed validation for verified-phone support:
+
+- `ruff check .` and `ruff format --check .`: passed.
+- `node --test tests/account_ui.test.cjs`: 27 passed, including SMS form inputs/CSRF/reset.
+- Focused product/shipping/phone follow-up on Windows: 266 passed.
+- Account review/phone follow-up after rejecting NUL before database calls: 87 passed.
+- Isolated PostgreSQL 17, Python 3.12, pinned requirements: 45 passed across phone
+  verification and real coupon concurrency tests. Eight accounts sharing a verified
+  phone produced one Paid redemption and seven 409 responses, one gateway call.
+- `alembic upgrade head`, `alembic check`, `downgrade base`, `upgrade head`, `check`:
+  passed against the isolated database. Marketplace and gateway histories remain separate.
+- The first full Windows run exposed and led to correcting a merge-wiring mistake
+  (product serializer) and oversized pytest parameter IDs; it is not a passing-full-suite
+  claim. Latest-head GitHub CI provides the full Linux and Compose result.
+
+No local real SMS was sent. No full real gateway, identity-proofing, independent AI
+review, or project-wide all-threats-complete claim is made by these tests.

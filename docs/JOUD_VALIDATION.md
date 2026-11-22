@@ -1,5 +1,7 @@
 # Accounts, Admin and Buyer checkout UI
 
+> Historical feature report: current threat IDs and evidence are in [ACCEPTANCE.md](ACCEPTANCE.md) against the agreed [v2 PDF](threat_model/Marketplace_Threat_Model_v2.pdf). SMS support now includes migration 0003; statements below about no schema changes describe the earlier implementation.
+
 Implemented on `feature/accounts-admin-checkout`; unmerged and AI-assisted.
 No database schema or teammate service interfaces changed.
 
