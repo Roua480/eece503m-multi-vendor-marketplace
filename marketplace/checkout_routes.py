@@ -82,7 +82,12 @@ def register_checkout(app, checkout_context):
                 details={"payment_attempted": getattr(exc, "payment_attempted", True)},
             )
         except ConflictError as exc:
-            return error("conflict", _safe_message(exc, "Checkout conflict."), 409)
+            return error(
+                "conflict",
+                _safe_message(exc, "Checkout conflict."),
+                409,
+                details={"payment_attempted": getattr(exc, "payment_attempted", True)},
+            )
         except AuthorizationDenied as exc:
             return error(
                 "forbidden",

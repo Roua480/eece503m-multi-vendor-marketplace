@@ -721,7 +721,7 @@ paths:
         Never trust client price/status. Duplicate product IDs are rejected. Implemented by Abd
         Rahman in marketplace/services/checkout.py; returns 501 only while the gateway client
         module from CONTRACTS.md is not merged. Rate limit: 10 per minute per IP and per Buyer.
-        Checkout service 422/403 errors include error.details.payment_attempted; false confirms
+        Checkout service 422/403/409 errors include error.details.payment_attempted; false confirms
         this request did not call the gateway. A rejected retry cannot establish the outcome of
         an earlier attempt.'
       tags:

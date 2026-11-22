@@ -36,7 +36,8 @@ from flask import current_app
 from sqlalchemy import event, select
 from sqlalchemy.exc import IntegrityError
 
-from marketplace.audit import emit, order_state_change, payment_event
+from marketplace.audit import authorization_decision, emit, order_state_change, payment_event
+from marketplace.auth import valid_session
 from marketplace.models import (
     CheckoutAttempt,
     Coupon,
@@ -201,9 +202,24 @@ def _lock_actor(session, buyer_id):
         .with_for_update(read=True)
         .execution_options(populate_existing=True)
     ).one_or_none()
-    if actor is None or actor.suspended:
-        raise AuthorizationDenied()
+    _require_valid_session(actor, buyer_id)
     return actor
+
+
+def _require_valid_session(actor, buyer_id):
+    # The HTTP guard can precede logout/password/phone changes or a lock wait.
+    # Recheck the signed session against the fresh Buyer row before charging.
+    if not valid_session(actor):
+        authorization_decision(
+            actor_id=buyer_id,
+            action="checkout.create",
+            allowed=False,
+            policy="account",
+            reason="session_invalid",
+            resource_type="User",
+            resource_id=buyer_id,
+        )
+        raise AuthorizationDenied()
 
 
 def _locked_products(returned, request):
@@ -369,6 +385,7 @@ def _locked_checkout(session, ports, buyer_id, request, attempt, now, trace):
         "currency": CURRENCY,
         "idempotency_key": gateway_idempotency_key(buyer_id, request.idempotency_key),
     }
+    _require_valid_session(actor, buyer_id)
     trace["amount_cents"] = total
     trace["payment_attempted"] = True
     payment = verify_payment_binding(_charge(session, ports, charge_request), charge_request)
@@ -486,16 +503,19 @@ def checkout(user, payload, *, ports=None, now=None):
         attempt = _reserve(session, buyer_id, request.idempotency_key, fingerprint)
         if isinstance(attempt, CheckoutResult):
             return attempt
+        # Reuse/reservation conflicts may refer to an earlier payment. Only a
+        # newly reserved attempt can establish this request's pre-charge phase.
+        trace["payment_attempted"] = False
         outcome = _locked_checkout(
             session, ports, buyer_id, request, attempt, now if now is not None else utcnow(), trace
         )
         session.commit()
     except BaseException as exc:
         session.rollback()
-        if isinstance(exc, (ValidationError, AuthorizationDenied)):
-            # A helper can fail validation even after charging. Do not let a
-            # browser treat every 422 as proof that no payment was attempted.
-            exc.payment_attempted = trace.get("payment_attempted", False)
+        if isinstance(exc, (ValidationError, AuthorizationDenied, ConflictError)):
+            # Helper/gateway failures after dispatch and reused-key conflicts
+            # must preserve recovery. Missing phase information is uncertain.
+            exc.payment_attempted = trace.get("payment_attempted", True)
         if isinstance(exc, PaymentVerificationError):
             _audit_rejection(buyer_id, "verification_failed", trace)
         elif isinstance(exc, GatewayConflict):

@@ -236,12 +236,20 @@ honest 501; nothing else changes when it lands. Signatures are exactly as in the
   same-key replay after a product became Draft is denied 403 by the route gate (P3
   runs before the handler); the existing order stays visible in the buyer's orders.
 - `app.extensions["checkout_ports"]` is honoured only when `app.testing` is true.
-- Checkout service validation/authorization failures add the optional boolean
-  `error.details.payment_attempted` to their existing 422/403 response. False means
+- Checkout service validation/authorization/conflict failures add the optional boolean
+  `error.details.payment_attempted` to their existing 422/403/409 response. False means
   this request stopped before the gateway call; true means payment may have happened.
   The route defaults unknown phase to true. This does not prove any earlier request
   was uncharged: browser retries must retain the original key after an uncertain
   response, including after a later validation, permission or rate-limit error.
+  A first, newly generated browser attempt may discard its key after a service
+  409 only when this flag is explicitly false. Existing-key/reservation conflicts
+  default true, even before a gateway call in the current request. Gateway dispatch
+  and post-charge helper failures also stay true. No retry of an uncertain attempt
+  may discard its key based on a later false flag.
+  Checkout rechecks valid_session against the freshly locked Buyer row and again
+  immediately before dispatch, including session version and absolute expiry. A
+  failed recheck is an audited 403, with no gateway call and no checkout commit.
   Central guard errors retain their existing envelope. No helper signature, request
   body, transaction boundary or payment policy changes.
 - Shared money helpers live in `marketplace/services/pricing.py`
