@@ -367,6 +367,44 @@ def test_savepoints_do_not_decide_the_redemption_audit(app, ids, audit):
     assert uses(app, "SAVEPOINT") == 1
 
 
+def test_redemption_undone_by_a_savepoint_is_not_audited(app, ids, audit):
+    """The outer commit must not log a use that a SAVEPOINT rollback already undid."""
+    coupon_id = add_coupon(app, "UNDONE", kind="fixed", value=100)
+
+    def redeemed():
+        return [r["resource_ids"] for r in audit if r["event"] == "coupon_redeemed"]
+
+    with app.app_context():
+        session = db.session()
+        order = add_order(session, ids["buyer"], ids["seller"])
+        savepoint = session.begin_nested()
+        redeem_coupon(session, CouponQuote(coupon_id, 100), ids["buyer"], order)
+        savepoint.rollback()
+        session.commit()
+    assert redeemed() == [] and uses(app, "UNDONE") == 0 and count(app, CouponUse) == 0
+
+    with app.app_context():  # Redeemed in an inner SAVEPOINT that was released, then the
+        session = db.session()  # enclosing SAVEPOINT rolled back: still undone.
+        order = add_order(session, ids["buyer"], ids["seller"])
+        outer = session.begin_nested()
+        inner = session.begin_nested()
+        redeem_coupon(session, CouponQuote(coupon_id, 100), ids["buyer"], order)
+        inner.commit()
+        outer.rollback()
+        session.commit()
+    assert redeemed() == [] and uses(app, "UNDONE") == 0
+
+    with app.app_context():  # Redeemed in a released SAVEPOINT: the outer commit logs it.
+        session = db.session()
+        order = add_order(session, ids["buyer"], ids["seller"])
+        savepoint = session.begin_nested()
+        redeem_coupon(session, CouponQuote(coupon_id, 100), ids["buyer"], order)
+        savepoint.commit()
+        assert redeemed() == []
+        session.commit()
+    assert redeemed() == [[order]] and uses(app, "UNDONE") == 1
+
+
 # ---------------------------------------------------------------- Finance coupon API
 
 
@@ -790,7 +828,7 @@ def test_preview_needs_login_and_csrf(client, ids):
     response = client.post(
         "/api/coupons/preview", json=preview_body(ids["Demo Notebook"], "WELCOME10")
     )
-    assert response.status_code == 400
+    assert response.status_code == 400 and response.json["error"]["code"] == "csrf_failed"
 
 
 @pytest.mark.parametrize("app", [True], indirect=True)

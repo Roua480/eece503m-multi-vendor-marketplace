@@ -252,7 +252,8 @@ the routes are in `marketplace/coupon_routes.py`. No schema or permission change
   checkout's item parser, one-seller and stock checks, and calls `quote_coupon` with
   `lock=False`. It writes nothing and ends its read transaction with a rollback.
 - Finance coupon input is exactly `code, type, value, valid_from, valid_until, max_uses`.
-  Timestamps must be RFC 3339 with an in-range offset and are stored in UTC; years
+  Timestamps must be RFC 3339 with an uppercase `T` and either an uppercase `Z` or an
+  in-range offset, and are stored in UTC; years
   2000–9000 only (edge years overflow in non-UTC PostgreSQL sessions); `valid_until`
   must be later than `valid_from`; `max_uses` is 1–2,147,483,647. A duplicate code is 409,
   including a concurrent create that loses on the unique index.
@@ -260,8 +261,10 @@ the routes are in `marketplace/coupon_routes.py`. No schema or permission change
   currency, time), ordered by ID and capped at 100: no buyer contact data or address.
   Known limitation: past 100 payments Finance sees only the first 100 by ID, so "view
   all payments" needs the team's planned list pagination (a coordinated contract change).
-- `coupon_redeemed` ignores SAVEPOINT release/rollback; only the outermost commit emits
-  it and only the outermost rollback discards it.
+- `coupon_redeemed` is emitted only by the outermost commit; releasing a SAVEPOINT emits
+  nothing. A rollback discards exactly the redemptions it undid: the outermost rollback
+  discards all of them, a SAVEPOINT rollback only those recorded inside that SAVEPOINT
+  (including inner SAVEPOINTs already released).
 
 Service exceptions: `ValidationError` → 422; `ConflictError` → 409;
 `PaymentVerificationError` → 502; authorization denial → 403. Owners add the shared

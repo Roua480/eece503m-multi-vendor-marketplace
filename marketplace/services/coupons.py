@@ -195,18 +195,22 @@ def quote_coupon(session, code, buyer_id, subtotal_cents, *, lock, now):
 
 # ---------------------------------------------------------------- redeem (contract)
 
+# Queued (savepoint, fields) pairs; savepoint is the innermost SAVEPOINT open when
+# redeem_coupon ran, or None when it ran directly in the outer transaction.
 _PENDING_EVENTS = "coupon_redeemed_events"
 
 
 # SQLAlchemy also fires after_commit/after_rollback when a SAVEPOINT is released or
-# rolled back. Only the outermost transaction decides whether a redemption happened.
+# rolled back. Releasing a SAVEPOINT decides nothing; only the outermost commit emits.
+# A rollback discards exactly the redemptions it undid: the outermost rollback undoes
+# all of them, a SAVEPOINT rollback only those queued inside that SAVEPOINT.
 
 
 def _emit_after_commit(session):
     """Audit only committed redemptions. Never raise out of a successful commit."""
     if session.in_nested_transaction():
         return
-    for fields in session.info.pop(_PENDING_EVENTS, ()):
+    for _savepoint, fields in session.info.pop(_PENDING_EVENTS, ()):
         try:
             emit("coupon_redeemed", **fields)
         except Exception:
@@ -218,11 +222,33 @@ def _discard_after_rollback(session):
         session.info.pop(_PENDING_EVENTS, None)
 
 
+def _inside(transaction, savepoint):
+    """True if `transaction` is `savepoint` or was opened inside it."""
+    while transaction is not None:
+        if transaction is savepoint:
+            return True
+        transaction = transaction.parent
+    return False
+
+
+def _discard_after_savepoint_rollback(session, previous_transaction):
+    """A rolled-back SAVEPOINT undid the redemptions recorded inside it."""
+    if not previous_transaction.nested or _PENDING_EVENTS not in session.info:
+        return
+    session.info[_PENDING_EVENTS] = [
+        (savepoint, fields)
+        for savepoint, fields in session.info[_PENDING_EVENTS]
+        if not _inside(savepoint, previous_transaction)
+    ]
+
+
 def _audit_when_committed(session, **fields):
     if not event.contains(session, "after_commit", _emit_after_commit):
         event.listen(session, "after_commit", _emit_after_commit)
         event.listen(session, "after_rollback", _discard_after_rollback)
-    session.info.setdefault(_PENDING_EVENTS, []).append(fields)
+        event.listen(session, "after_soft_rollback", _discard_after_savepoint_rollback)
+    savepoint = session.get_nested_transaction()
+    session.info.setdefault(_PENDING_EVENTS, []).append((savepoint, fields))
 
 
 def redeem_coupon(session, quote, buyer_id, order_id):

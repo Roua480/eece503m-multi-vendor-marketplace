@@ -145,11 +145,41 @@ def _client(app, email):
     return client, client.get("/api/auth/csrf").json["csrf_token"]
 
 
-def _race(app, requests):
-    """requests: list of (email, path, payload). Start every POST at the same instant."""
+def _watch_lock_waits(engine, done, seen):
+    """Poll pg_stat_activity until `done`; record any request blocked on a lock."""
+    with engine.connect() as observer:
+        while not done.is_set() and not seen:
+            waiting = observer.scalar(
+                text(
+                    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
+                    " AND pid <> pg_backend_pid() AND backend_type = 'client backend'"
+                    " AND wait_event_type = 'Lock'"
+                )
+            )
+            observer.rollback()  # pg_stat_activity is a per-transaction snapshot.
+            if waiting:
+                seen.append(waiting)
+            time.sleep(0.005)
+
+
+def _race(app, requests, *, require_lock_wait=False):
+    """requests: list of (email, path, payload). Start every POST at the same instant.
+
+    With require_lock_wait, a separate connection watches pg_stat_activity and the race
+    fails unless at least one request was blocked on a lock. In these races only the
+    coupon row is contended (distinct products and keys; the buyer lock is FOR SHARE),
+    so a pass proves the requests overlapped instead of running one after another.
+    """
     prepared = [(*_client(app, email), path, payload) for email, path, payload in requests]
     barrier = threading.Barrier(len(prepared))
     results = [None] * len(prepared)
+    done, seen = threading.Event(), []
+    watcher = None
+    if require_lock_wait:
+        with app.app_context():
+            engine = db.engine
+        watcher = threading.Thread(target=_watch_lock_waits, args=(engine, done, seen))
+        watcher.start()
 
     def run(index, client, token, path, payload):
         barrier.wait()
@@ -163,7 +193,12 @@ def _race(app, requests):
         thread.start()
     for thread in threads:
         thread.join(timeout=60)
+    done.set()
+    if watcher is not None:
+        watcher.join(timeout=10)
     assert all(result is not None for result in results), "a request thread did not finish"
+    if require_lock_wait:
+        assert seen, "no request waited on a lock: the race did not overlap"
     return results
 
 
@@ -198,7 +233,7 @@ def test_many_buyers_racing_for_a_two_use_coupon_redeem_it_exactly_twice(world):
         (email, "/api/checkout", _checkout(product, code))
         for email, product in zip(world["buyers"], world["products"], strict=True)
     ]
-    results = _race(app, requests)
+    results = _race(app, requests, require_lock_wait=True)
     statuses = sorted(status for status, _ in results)
     assert statuses == [201, 201] + [409] * (PARALLEL - 2), results
     assert _redeemed(app, code) == (2, 2, 2)
@@ -210,7 +245,7 @@ def test_one_buyer_sending_one_code_in_parallel_gets_one_discount(world):
     app, gateway, code = world["app"], world["gateway"], world["per_buyer"]
     email = world["buyers"][0]
     requests = [(email, "/api/checkout", _checkout(product, code)) for product in world["products"]]
-    results = _race(app, requests)
+    results = _race(app, requests, require_lock_wait=True)
     statuses = sorted(status for status, _ in results)
     assert statuses == [201] + [409] * (PARALLEL - 1), results
     assert _redeemed(app, code) == (1, 1, 1)

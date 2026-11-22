@@ -1156,9 +1156,10 @@ paths:
         are rejected if sent. The code is stripped and uppercased; a code that already
         exists gives 409. Percentage values are whole percents 1-100, fixed values are
         integer cents; booleans and floats are rejected. valid_from and valid_until are
-        RFC 3339 timestamps WITH an offset (naive times are rejected), stored and
-        returned in UTC, and valid_until must be later than valid_from. Emits the
-        coupon_created audit event after commit. Implemented by Mhamad.'
+        RFC 3339 timestamps WITH an offset and an uppercase T and Z (naive times are
+        rejected), in the years 2000-9000, stored and returned in UTC, and valid_until
+        must be later than valid_from. Emits the coupon_created audit event after
+        commit. Implemented by Mhamad.'
       tags:
       - Mhamad
       x-owner: Mhamad
@@ -2464,7 +2465,8 @@ components:
           type: string
           minLength: 1
           maxLength: 40
-          pattern: ^[A-Z0-9_-]+$
+          description: Stripped and uppercased by the server, then it must be 1-40
+            characters of A-Z, 0-9, underscore or hyphen.
         type:
           type: string
           enum:
