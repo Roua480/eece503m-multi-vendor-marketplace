@@ -190,6 +190,8 @@ def register_routes(app):
         raw_email = request.form.get("email", "")
         email = raw_email.strip().lower()
         password = request.form.get("password", "")
+        if not valid_unicode_text(email) or not valid_unicode_text(password):
+            return error("validation_error", "Invalid login input.", 422)
         user = db.session.scalar(select(User).where(User.email == email))
         stored = user.password_hash if user else app.config["DUMMY_PASSWORD_HASH"]
         valid = (

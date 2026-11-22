@@ -170,7 +170,8 @@ def test_promotion_gating_is_optional_and_no_coupon_still_works(app):
         )
 
 
-def test_same_verified_phone_cannot_redeem_across_accounts(app, client, verifier):
+@pytest.mark.parametrize("pre_decline", [False, True], ids=["approve", "decline-then-approve"])
+def test_same_verified_phone_cannot_redeem_across_accounts(app, client, verifier, pre_decline):
     gateway = FakeGateway()
     app.extensions["checkout_ports"] = checkout_fakes.ports(gateway)
     app.config["COUPON_REQUIRE_VERIFIED_PHONE"] = True
@@ -191,6 +192,27 @@ def test_same_verified_phone_cannot_redeem_across_accounts(app, client, verifier
         db.session.add(other)
         db.session.commit()
         other_id = other.id
+    if pre_decline:
+        declined = client.post(
+            "/api/checkout",
+            json={
+                "items": [{"product_id": product_id, "quantity": 1}],
+                "coupon_code": "WELCOME10",
+                "shipping_address": "Test street",
+                "test_card_label": "TEST-DECLINE",
+                "idempotency_key": "phone-declined-order-key",
+            },
+            headers=csrf(client),
+        )
+        assert declined.status_code == 201 and declined.json["order"]["status"] == "Failed"
+        with app.app_context():
+            assert db.session.scalar(select(CouponUse)) is None
+            assert (
+                quote_coupon(
+                    db.session, "WELCOME10", other_id, 2000, lock=False, now=utcnow()
+                ).discount_cents
+                == 200
+            )
     response = client.post(
         "/api/checkout",
         json={

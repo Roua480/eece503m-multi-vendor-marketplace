@@ -7,8 +7,8 @@ from werkzeug.exceptions import RequestEntityTooLarge
 
 
 def valid_unicode_text(value):
-    """Reject unpaired JSON surrogates before hashing, keying or DB encoding."""
-    if not isinstance(value, str):
+    """Reject text that cannot safely reach PostgreSQL or UTF-8 consumers."""
+    if not isinstance(value, str) or "\x00" in value:
         return False
     try:
         value.encode("utf-8")

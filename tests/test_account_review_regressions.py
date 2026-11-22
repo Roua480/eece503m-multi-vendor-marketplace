@@ -12,7 +12,9 @@ from tests.test_accounts import NEW_PASSWORD, REGISTRATION, bootstrap
 
 
 @pytest.mark.parametrize("field", ["full_name", "email", "phone", "password"])
-@pytest.mark.parametrize("surrogate", ["\ud800", "\udfff"], ids=["high-surrogate", "low-surrogate"])
+@pytest.mark.parametrize(
+    "surrogate", ["\ud800", "\udfff", "\x00"], ids=["high-surrogate", "low-surrogate", "nul"]
+)
 def test_registration_rejects_unpaired_surrogates_without_creating_accounts(
     app, client, field, surrogate
 ):
@@ -118,7 +120,8 @@ def test_role_denial_precedes_chunked_body_processing(client):
     assert response.status_code == 403
 
 
-def test_invalid_unicode_shipping_address_is_rejected_before_gateway(app, client):
+@pytest.mark.parametrize("invalid", ["\ud800", "\x00"], ids=["surrogate", "nul"])
+def test_invalid_unicode_shipping_address_is_rejected_before_gateway(app, client, invalid):
     gateway = FakeGateway()
     app.extensions["checkout_ports"] = ports(gateway)
     login(client)
@@ -127,7 +130,7 @@ def test_invalid_unicode_shipping_address_is_rejected_before_gateway(app, client
         "/api/checkout",
         json={
             "items": [{"product_id": product_id, "quantity": 1}],
-            "shipping_address": "\ud800",
+            "shipping_address": invalid,
             "test_card_label": "TEST-APPROVE",
             "idempotency_key": "unicode-address-review-key",
         },
@@ -177,3 +180,14 @@ def test_real_preview_is_flat_read_only_and_checkout_rechecks_eligibility(app, c
     )
     assert checkout.status_code == 409
     assert gateway.calls == 0
+
+
+@pytest.mark.parametrize("html", [False, True], ids=["json", "html"])
+def test_login_rejects_nul_before_querying_database(client, html):
+    payload = {"email": "buyer\x00@demo.local", "password": NEW_PASSWORD}
+    response = client.post(
+        "/login" if html else "/api/auth/login",
+        **({"data": payload} if html else {"json": payload}),
+        headers=csrf(client),
+    )
+    assert response.status_code == 422
