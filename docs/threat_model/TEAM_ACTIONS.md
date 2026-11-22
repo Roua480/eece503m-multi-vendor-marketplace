@@ -38,3 +38,12 @@ The PDF snapshot predates this branch. Recheck all "Verified" and "Team reports
 done" claims against current code/tests. After real modules land, run the section
 11 live attacks and required PostgreSQL/integration checks together. Zakaria
 coordinates final assembly; each member remains responsible for their evidence.
+
+## Roua inventory handoff evidence
+
+The focused backend inventory implementation and named T01/T02/T04/T09/T14/T16/
+T20/T25 (also T21/T40) evidence are in
+[ACCEPTANCE.md, Inventory service evidence](../ACCEPTANCE.md#inventory-service-evidence-roua-codexroua-inventory-november-22-2026).
+Checkout tests now use real inventory and coupons; only the gateway remains fake.
+This does not complete Seller handlers, pages, shipping or W4 real-gateway attacks.
+See the validation results there before treating a test as executed evidence.
