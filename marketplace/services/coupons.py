@@ -33,6 +33,7 @@ from sqlalchemy.exc import IntegrityError
 
 from marketplace.audit import emit
 from marketplace.models import Coupon, CouponUse
+from marketplace.phone import promotion_phone_key
 from marketplace.services.checkout_input import _items as parse_items  # Same item rules.
 from marketplace.services.checkout_input import normalize_coupon_code
 from marketplace.services.contracts import CouponQuote
@@ -175,6 +176,7 @@ def quote_coupon(session, code, buyer_id, subtotal_cents, *, lock, now):
         raise TypeError("now must be a timezone-aware datetime")
     if not isinstance(buyer_id, str) or not buyer_id:
         raise TypeError("buyer_id must be the authenticated buyer's ID")
+    phone_key = promotion_phone_key(session, buyer_id)
     code = normalize_coupon_code(code)
     query = select(Coupon).where(Coupon.code == code).execution_options(populate_existing=True)
     if lock:
@@ -188,6 +190,16 @@ def quote_coupon(session, code, buyer_id, subtotal_cents, *, lock, now):
     used = session.scalar(
         select(CouponUse.id).where(CouponUse.coupon_id == coupon.id, CouponUse.buyer_id == buyer_id)
     )
+    if (
+        phone_key is not None
+        and session.scalar(
+            select(CouponUse.id).where(
+                CouponUse.coupon_id == coupon.id, CouponUse.verified_phone_key == phone_key
+            )
+        )
+        is not None
+    ):
+        raise ConflictError("This phone number has already used this coupon.")
     if used is not None:
         raise ConflictError("You have already used this coupon.")
     return CouponQuote(coupon_id=coupon.id, discount_cents=_discount(coupon, subtotal_cents))
@@ -267,7 +279,14 @@ def redeem_coupon(session, quote, buyer_id, order_id):
     )
     if counted.rowcount != 1:
         raise ConflictError("This coupon has no remaining uses.")
-    session.add(CouponUse(coupon_id=coupon_id, buyer_id=buyer_id, order_id=order_id))
+    session.add(
+        CouponUse(
+            coupon_id=coupon_id,
+            buyer_id=buyer_id,
+            order_id=order_id,
+            verified_phone_key=promotion_phone_key(session, buyer_id),
+        )
+    )
     try:
         session.flush()  # coupon_once_per_buyer and one use per order are DB constraints.
     except IntegrityError:

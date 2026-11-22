@@ -9,6 +9,7 @@ actions:
   auth.login: {roles: [Visitor], policies: []}
   auth.logout: {roles: [Buyer, Seller, FinanceOfficer, Admin], policies: []}
   auth.me: {roles: [Buyer, Seller, FinanceOfficer, Admin], policies: []}
+  auth.phone: {roles: [Buyer], policies: []}
   auth.password: {roles: [Buyer, Seller, FinanceOfficer, Admin], policies: []}
   seller.apply: {roles: [Buyer], policies: []}
   product.list_own: {roles: [Seller], policies: []}

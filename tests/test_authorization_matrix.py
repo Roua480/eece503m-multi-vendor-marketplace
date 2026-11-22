@@ -20,6 +20,7 @@ EXPECTED = {
     "auth.logout": MEMBERS,
     "auth.me": MEMBERS,
     "auth.password": MEMBERS,
+    "auth.phone": {"Buyer"},
     "seller.apply": {"Buyer"},
     "product.list_own": {"Seller"},
     "product.create": {"Seller"},

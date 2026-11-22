@@ -376,3 +376,29 @@ def test_create_that_loses_the_unique_index_race_is_a_conflict(world):
     with app.app_context():
         stored = db.session.scalar(select(Coupon).where(Coupon.code == code))
         assert stored.value == 1  # The holder's row; the API request created nothing.
+
+
+def test_accounts_sharing_a_verified_phone_race_for_only_one_redemption(world):
+    # Real coupon row locks, constraints and transactions; fake gateway only.
+    from marketplace.phone import identity
+
+    app, gateway, code = world["app"], world["gateway"], world["per_buyer"]
+    app.config.update(
+        COUPON_REQUIRE_VERIFIED_PHONE=True, PHONE_IDENTITY_HMAC_KEY="phone-race-key-" * 4
+    )
+    with app.app_context():
+        for user in db.session.scalars(select(User).where(User.email.in_(world["buyers"]))):
+            user.phone = "+96170123456"
+            user.verified_phone_key = identity(user.phone)
+        db.session.commit()
+    requests = [
+        (email, "/api/checkout", _checkout(product, code))
+        for email, product in zip(world["buyers"], world["products"], strict=True)
+    ]
+    results = _race(app, requests, require_lock_wait=True)
+    assert sorted(status for status, _ in results) == [201] + [409] * (PARALLEL - 1)
+    assert _redeemed(app, code) == (1, 1, 1)
+    assert gateway.calls == 1
+    with app.app_context():
+        uses = db.session.scalars(select(CouponUse).join(Coupon).where(Coupon.code == code)).all()
+        assert uses[0].verified_phone_key == identity("+96170123456")

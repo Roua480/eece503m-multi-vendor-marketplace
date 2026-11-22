@@ -56,6 +56,9 @@ def create_app(config=None):
     if type(age) is not int or not 1 <= age <= 8 * 60 * 60:
         raise RuntimeError("AUTH_SESSION_MAX_AGE_SECONDS must be an integer from 1 to 28800")
     app.config["PERMANENT_SESSION_LIFETIME"] = timedelta(seconds=age)
+    from marketplace.phone import configure_phone
+
+    configure_phone(app)
     db.init_app(app)
     login_manager.init_app(app)
     install_http(app)
@@ -74,7 +77,10 @@ def create_app(config=None):
     app.register_error_handler(
         CSRFError, lambda exc: error("csrf_failed", "A valid CSRF token is required.", 400)
     )
+    from marketplace.phone import register_phone
+
     register_auth(app)
+    register_phone(app)
     register_routes(app)
     register_seed(app)
     return app
