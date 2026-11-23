@@ -1,5 +1,52 @@
 # Section 2 validation record
 
+## November 23 merged-feature follow-up
+
+Baseline `65708e6`. See [integration evidence](SECTION2_INTEGRATION.md) for the
+current v2 threat mapping, exact scope and owner follow-ups. The November 16 record
+below is historical and remains explicit about its sentinel/foundation limits.
+
+Executed on Windows Python 3.12:
+
+- Before the correction, nine new configuration/audit/loader regression cases
+  failed, reproducing the ambiguity, missing denial audit and exception-text exposure.
+- After correction, 17 new focused non-PostgreSQL cases passed; five OpenAPI/route
+  contract tests passed. An earlier policy/route/hardening check passed 63 cases.
+- Ruff lint and format checks passed; all 36 Node controller
+  tests passed with the merged account/checkout UI unchanged.
+- A new isolated PostgreSQL 17 container hosted two dedicated test databases.
+  Both Alembic histories upgraded and both schema-drift checks passed.
+  `python -m pytest -m postgres -q`: **64 passed, 1090 deselected**. This includes
+  all four new real Seller lock-wait expiry/control cases and the existing owner
+  race suites. The container and generated local test credentials were removed.
+
+PostgreSQL execution is not evidence of a completed real gateway: checkout's
+payment adapter is still fake where labelled. Log access/retention was explicitly
+left open for the group by the user. No section 12B proposal is marked accepted.
+
+### Separate November 23 diff review
+
+A separate read-only AI reviewer inspected candidate `1fde5d5` against `65708e6`,
+the real callers, contracts, agreed v2 model and new test fixtures. It independently
+ran all 17 new focused non-PostgreSQL cases successfully and checked duplicate merge
+overrides/unhashable YAML keys. It confirmed RBAC-before-ABAC, signed-actor binding,
+session validation reuse, transaction ownership and safe audit fallback.
+
+The review corrected overbroad live-attack mapping: Buyer IDOR/delivery are not
+claimed by the new workflow, shipping is labelled partial workflow evidence, and
+the fake-gateway limit is explicit. The workflow also now exercises both exact
+wrong-role requests from section 11 row 16. The reviewer rechecked these corrections
+and found no release-blocking issue in scope. It did not independently run Docker
+or PostgreSQL; the isolated run above and CI supply that execution evidence.
+
+After review, the duplicate-version test input was strengthened to use a valid
+action and conflicting versions (2 then 1); all 12 hardening cases passed again.
+Production code is unchanged from the reviewed candidate.
+
+Required latest-head GitHub checks remain `quality`, `postgres`, `compose-smoke`.
+
+## November 16 original foundation validation
+
 November 16, 2026, Beirut. Scope: independent authorization/audit work, not completed
 marketplace business features. The latest PR/main CI checks establish current status.
 

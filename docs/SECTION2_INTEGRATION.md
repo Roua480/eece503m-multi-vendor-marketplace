@@ -1,0 +1,119 @@
+# Section 2 integration evidence - November 23, 2026
+
+Owner: Zakaria. Baseline: merged `main` at `65708e6`, including PRs #8-12.
+Authority: assignment PDF, current contracts/configuration and the agreed
+[threat model v2](threat_model/Marketplace_Threat_Model_v2.pdf), especially sections
+9, 11, 12 and the SMS/checkout addendum. This is current implementation evidence,
+not another threat register. No PDF scores, risk decisions or owner assignments change.
+
+## Scope and central corrections
+
+Production changes are confined to `marketplace/policy.py`. No feature handlers,
+gateway code, schema/migration, permission grants, helper signatures or transaction
+ownership change. Endpoint `x-status` values remain accurate and unchanged.
+
+1. **T05, F9:** reject duplicate authorization YAML mapping keys, including duplicate
+   actions, roles/policies keys and ambiguous merge overrides. Previously PyYAML's
+   default mapping load silently retained the last value. Syntax errors return a
+   generic startup error, without echoing configuration content.
+2. **T05/T16/T25, F1-F4/F8:** malformed context metadata must not prevent a required
+   deny/error record. Resource IDs/types are bounded before logging; unusable
+   metadata is omitted, preserving the actual decision, policy and safe reason.
+   Previously a missing/raising ID, unhashable ID or oversized product list could
+   throw while logging a policy error. Context-loader validation responses retain
+   422 and checkout's `payment_attempted=false`, but do not expose exception text.
+3. **T07/T16, F2/F3/F4:** HTTP `authorize` rechecks bind the actor to the signed
+   session identity and reuse Joud's `valid_session` version/absolute-expiry checks.
+   This rejects expiry during Seller product/order lock waits, before mutation.
+   RBAC still precedes ABAC. The pure engine and CLI/app-context evaluations remain
+   session-independent; caller-owned locking, commit and rollback are preserved.
+
+These are defense and compatibility changes to Section 2's central infrastructure,
+not replacement implementations of accounts, inventory, checkout or coupons.
+
+## Current tests and threat traceability
+
+| Evidence | Existing PDF IDs / flows | What it proves and its limit |
+| --- | --- | --- |
+| `tests/test_policy_integration_hardening.py` | T05/T07/T14/T16/T25; F1-F4/F8/F9 | Duplicate-key startup rejection, safe denial audit under broken context, generic loader errors, signed-actor/version/expiry binding. Broken-loader routes are explicitly test-only; they do not represent completed features. |
+| `test_real_account_product_coupon_checkout_and_shipping_policy_audit_handoff` in `tests/test_section2_real_features.py` | T01-T07/T12/T16/T17/T25; F1-F5/F8 | Actual account/Admin verification, Draft/publish, P3 self-purchase denial, Finance coupon creation, preview, checkout/replay, owner-filtered Seller lists, shipping/repeat denial, Finance separation and suspension. Real inventory/coupon modules; only gateway is fake. Independent DB connections observe committed payment/state/Admin/coupon events. It does not prove real gateway persistence or Buyer delivery. |
+| `test_real_handlers_do_not_write_when_each_central_policy_errors` | T01-T05/T16; F2/F3/F8 | All four policies deliberately fail on actual merged handler routes: safe denial, deciding policy/reason, unchanged stored order/stock, no success/payment event and zero gateway calls. No handler sentinel is used. |
+| `test_real_seller_lock_wait_rechecks_absolute_session_lifetime` in `tests/test_section2_integration_postgres.py` | T07/T16; F3/F5/F8 | Real PostgreSQL product/order lock waits at one second before expiry and exact expiry. Confirms initial allow, then expired denial/audit with unchanged row; valid controls still succeed. Uses real Seller handlers, no gateway or checkout fake. |
+| Existing matrix, route, policy and audit tests | T01-T06/T16/T17 | Independent matrix, deny overrides, RBAC short circuit, trusted attributes, safe events and route inventory. Original sentinel tests remain gate-only evidence. |
+| Existing owner tests below | T01-T07/T13-T17/T25 | Coverage retained and run with the central change; original owner contributions remain theirs. |
+
+Owner evidence retained includes:
+
+- Joud: `tests/test_accounts.py`, `test_account_hardening.py`,
+  `test_account_review_regressions.py`, `test_phone_verification.py`,
+  `test_checkout_review_regressions.py`, and `tests/account_ui.test.cjs`.
+- Roua: `tests/test_product_api.py`, `test_product_api_postgres.py`,
+  `test_seller_orders.py`, `test_seller_orders_postgres.py`, `test_inventory.py`.
+- Mhamad: `tests/test_coupons.py`, `test_coupons_postgres.py`.
+- Abd Rahman: `tests/test_checkout.py`, `test_checkout_postgres.py`,
+  `test_checkout_money_and_input.py`.
+
+The new sequential workflow exercises section 11 attacks 3, 4, 6, 7 (shipping),
+8 (fake gateway), 14 and 16, plus Seller order IDOR. Buyer IDOR/delivery remain gate/owner-test evidence where
+the real Buyer handlers are still stubs. Last-unit and coupon races remain separate
+PostgreSQL evidence; none establishes W4 with a real gateway. W5 page escaping and
+W6 account evidence remain their owners' responsibility, with existing tests retained.
+
+## Required owner follow-ups
+
+| Owner | Finding / action | Completion evidence needed |
+| --- | --- | --- |
+| Joud - T07/T16, F2/F4/F8 | `accounts.actor`, the Admin operation recheck and logout short-circuit on failed `valid_session` before `authorize` can log denial. Phone writes share `accounts.actor`. Initial gate allow can therefore be followed by a locked-session 403 without a final denial event. | In Joud's own PR, explicitly emit the session denial or invoke central `authorize` before short-circuiting. Retain `valid_session`, fresh locks, signatures and transactions. Force committed revocation between gate and lock; assert 403, no mutation and exactly one final denial correlated to the response. |
+| Mhamad - T06/T07/T16, F4/F5/F8 | Finance coupon creation currently uses the gate's actor ID without a fresh locked actor authorization recheck before insert/commit. A suspension/role change after the gate can precede creation. | In Mhamad's own PR, use a fresh actor lock and central `authorize` in the existing transaction; stop and audit on denial. Race suspension/role/version revocation after the gate and prove no coupon or success event. Preserve coupon helper commit ownership. |
+| Nour / Abd Rahman - T11/T12/T18/T40 | Gateway persistence/client and real payment recovery remain pending. Buyer order list/detail/delivery also remain Nour's stubs. | Real gateway signed/bound outcomes and persistent replay, real-module concurrency/live attacks, owned Buyer rows and audited Shipped-to-Delivered. Repeat Section 2 integration with the real client after merge. |
+| Roua - T14 / W5 | Seller HTML pages remain deferred. The merged APIs are covered; a JSON test is not rendered-page evidence. | Implement owned pages and escaping tests; preserve central actions and owner-filtered queries. |
+
+These gaps were found by reviewing current code, not inferred from the old snapshot.
+This Section 2 PR intentionally does not change the owners' handlers. Do not mark
+all locked denials, all actor rechecks, all required logging or all live attacks complete.
+
+## Decisions and limits
+
+The user explicitly asked on November 23 to **keep log access/retention open for
+the group**. Section 12B's operator-only/container-lifetime proposal is not accepted.
+Stdout logs currently rely on Docker/host access; application RBAC does not control
+who can read them on the host. No new retention, rotation, immutable archive or
+crash-safe outbox is implemented. A sink/host failure can still lose evidence.
+
+Other section 12B decisions (runtime database privileges, transport/deployment,
+response privacy/lifecycle, supply chain and T27 residuals) remain with the team.
+The SMS addendum selects verified-phone mitigation but leaves its stated limits;
+no provider is contacted or configured by this work. Section 12C stays optional
+unless separately selected. Existing account hardening is preserved; no password
+algorithm, suspended-listing rule or deployment architecture is introduced here.
+
+Full authorization errors remain fail closed. Safe metadata fallback does not
+suppress a real audit-sink failure or permit a rejected action. The stdout helper
+cannot make an operation and its external log atomic. HTTP rechecks do not fetch
+fresh rows or acquire locks on behalf of a feature; calling them at the correct
+point remains essential.
+
+## Reproduce validation
+
+```sh
+python -m ruff check .
+python -m ruff format --check .
+python -m pytest
+node --test tests/account_ui.test.cjs
+python -m pytest tests/test_policy_integration_hardening.py tests/test_section2_real_features.py -q
+```
+
+With dedicated migrated PostgreSQL URLs, also run `python -m pytest -m postgres -q`.
+This change adds four real-lock PostgreSQL cases, not timing-only SQLite substitutes.
+Current executed results and the separate diff review are recorded in
+[SECTION2_VALIDATION.md](SECTION2_VALIDATION.md); GitHub's latest-head checks provide
+the final `quality`, `postgres`, `compose-smoke` results.
+
+## Handoff message
+
+> I checked Section 2 against the merged features and agreed threat model. I hardened
+> central configuration/session rechecks and denial logging, and added real-handler
+> integration evidence without changing your feature code or schemas. Please read
+> docs/SECTION2_INTEGRATION.md: Joud has a final session-denial audit follow-up,
+> Mhamad has a locked Finance actor recheck follow-up, and Nour/Abd Rahman still need
+> real gateway integration/recovery. Log retention remains open for our group.

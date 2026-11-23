@@ -5,6 +5,11 @@ tests for the current contracts. It does not implement any teammate's business
 handler. No HTTP endpoint, permission grant, database model or migration changes.
 Test and independent-review evidence is in [SECTION2_VALIDATION.md](SECTION2_VALIDATION.md).
 
+November 23 update: [merged-feature integration evidence](SECTION2_INTEGRATION.md)
+checks the current real handlers against the agreed v2 threat model. Read it for
+central recheck hardening, current code/tests and remaining owner-specific gaps.
+The November 16 tests below remain gate-only evidence where explicitly labelled.
+
 ## What is ready
 
 - Central request guard, configurable RBAC and P1–P4, default deny, deny overrides,
@@ -25,7 +30,8 @@ New route tests replace only the business handler with a **test-only 204 sentine
 preserving its actual action metadata, resource loader and global request guard.
 They remain valid when teammates implement the handler. A 204 here proves the
 authorization gate passed; it does not mean a real shipment/payment/delivery happened.
-The deployed handlers remain documented 501 stubs until their owners implement them.
+Product, Seller shipping, account and coupon handlers have since merged. Buyer
+orders/delivery remain stubs, and real payment integration remains pending.
 
 ## How to use the permission module
 
@@ -52,7 +58,10 @@ from shared.http import error
 
 session = db.session()  # Authentication/context reads have already autobegun it.
 actor = session.scalar(
-    select(User).where(User.id == current_user.id).execution_options(populate_existing=True)
+    select(User)
+    .where(User.id == current_user.id)
+    .with_for_update(read=True)
+    .execution_options(populate_existing=True)
 )
 order = session.scalar(
     select(Order)
@@ -70,6 +79,20 @@ if not decision.allowed:
 Place this fragment inside the feature owner's handler; the return must stop the
 handler on denial. Never blindly call `session.begin()` after the request has already
 queried the database. Helpers do not refresh or lock for you.
+
+During HTTP requests, `authorize` also binds its non-null actor to the signed
+session identity and reuses the account module's `valid_session` check for version
+and absolute expiry. Call it after waits on actor/resource locks. A failed session
+recheck records `account/session_invalid` and denies. The pure `PolicyEngine` and
+app-context/CLI calls retain their existing contract. It never commits or rolls back.
+If a handler short-circuits before calling `authorize`, it must audit that denial
+itself; see the Joud handoff in the current integration evidence.
+
+Authorization YAML rejects duplicate mapping keys at startup, including repeated
+actions, role lists and policy lists. Ambiguous merge overrides are rejected too;
+write each rule once. A failed loader returns generic authorization-input text,
+without copying exception details. Malformed resource metadata is omitted from
+the audit record while preserving its actual decision/policy/reason.
 
 ## Audit helper contract
 

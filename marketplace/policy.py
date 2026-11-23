@@ -5,15 +5,32 @@ from dataclasses import dataclass
 from functools import wraps
 
 import yaml
-from flask import current_app, g, request
+from flask import current_app, g, has_request_context, request, session
 from flask_login import current_user
 from werkzeug.exceptions import HTTPException
 
-from marketplace.audit import ACTION, authorization_decision
+from marketplace.audit import ACTION, SYMBOL, authorization_decision
 from marketplace.services.errors import ValidationError
 from shared.http import error
 
 ROLES = {"Visitor", "Buyer", "Seller", "FinanceOfficer", "Admin"}
+
+
+class _AuthorizationLoader(yaml.SafeLoader):
+    """Ambiguous mappings must never silently replace a deny or a policy list."""
+
+    def construct_mapping(self, node, deep=False):
+        self.flatten_mapping(node)
+        keys = set()
+        for key_node, _value_node in node.value:
+            key = self.construct_object(key_node, deep=deep)
+            try:
+                if key in keys:
+                    raise ValueError("Ambiguous authorization configuration")
+                keys.add(key)
+            except TypeError:
+                raise ValueError("Invalid authorization configuration") from None
+        return super().construct_mapping(node, deep=deep)
 
 
 @dataclass(frozen=True)
@@ -164,16 +181,12 @@ def log_decision(user, action, decision, context=None):
     # Do not put a rejected action value (possibly free text) into the log.
     action = action if isinstance(action, str) and ACTION.fullmatch(action) else "invalid_action"
     context = context if isinstance(context, dict) else {}
-    resource = context.get("resource")
-    products = context.get("products")
-    product_ids = None
-    if resource is None and isinstance(products, (list, tuple)) and products:
-        product_ids = sorted({product.id for product in products})
+    resource_type, resource_id, product_ids = _audit_context(context)
     authorization_decision(
         actor_id=user.id if user else None,
         action=action,
-        resource_type=type(resource).__name__ if resource else ("Product" if product_ids else None),
-        resource_id=getattr(resource, "id", None),
+        resource_type=resource_type,
+        resource_id=resource_id,
         resource_ids=product_ids,
         allowed=decision.allowed,
         policy=decision.policy,
@@ -181,16 +194,50 @@ def log_decision(user, action, decision, context=None):
     )
 
 
+def _audit_context(context):
+    # A failed policy/loader may leave unusable ORM objects. Audit its decision
+    # without re-raising that failure or copying unvalidated metadata to the sink.
+    try:
+        resource = context.get("resource")
+        if resource is not None:
+            kind, identifier = type(resource).__name__, resource.id
+            if all(
+                isinstance(value, str) and SYMBOL.fullmatch(value) for value in (kind, identifier)
+            ):
+                return kind, identifier, None
+        else:
+            products = context.get("products")
+            if isinstance(products, (list, tuple)) and 1 <= len(products) <= 100:
+                ids = [product.id for product in products]
+                if all(isinstance(value, str) and SYMBOL.fullmatch(value) for value in ids):
+                    return "Product", None, sorted(set(ids))
+    except Exception:
+        pass  # Only metadata is omitted; the original deny/error decision remains.
+    return None, None, None
+
+
 def authorize(user, action, context=None):
     """Use again with locked, freshly loaded resources before sensitive writes."""
-    decision = current_app.extensions["policy_engine"].evaluate(user, action, context)
+    engine = current_app.extensions["policy_engine"]
+    decision = engine.role_decision(user, action)
+    if decision.allowed and user is not None and has_request_context():
+        from marketplace.auth import valid_session
+
+        if session.get("_user_id") != user.id or not valid_session(user):
+            decision = Decision(False, "account", "session_invalid")
+    if decision.allowed:
+        decision = engine.evaluate(user, action, context)
     log_decision(user, action, decision, context)
     return decision
 
 
 def install_policy(app):
     with open(app.config["AUTHORIZATION_CONFIG"], encoding="utf-8") as stream:
-        app.extensions["policy_engine"] = PolicyEngine(yaml.safe_load(stream))
+        try:
+            config = yaml.load(stream, Loader=_AuthorizationLoader)
+        except yaml.YAMLError:
+            raise ValueError("Invalid authorization configuration") from None
+        app.extensions["policy_engine"] = PolicyEngine(config)
 
     @app.before_request
     def enforce_policy():
@@ -218,9 +265,11 @@ def install_policy(app):
             except HTTPException:
                 log_decision(user, action, Decision(False, "input", "invalid_request"))
                 raise  # Preserve safe 400/413/415 handlers; never run the feature.
-            except ValidationError as exc:
+            except ValidationError:
                 log_decision(user, action, Decision(False, "input", "invalid_context"))
-                return error("validation_error", str(exc), 422, details=details)
+                return error(
+                    "validation_error", "Invalid authorization input.", 422, details=details
+                )
             except Exception:
                 # Unexpected database/load/policy failures deny. No feature runs.
                 decision = Decision(False, "context", "context_unavailable")
