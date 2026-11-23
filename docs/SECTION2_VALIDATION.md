@@ -1,5 +1,34 @@
 # Section 2 validation record
 
+## November 23 merged-feature follow-up
+
+Baseline `65708e6`. See [integration evidence](SECTION2_INTEGRATION.md) for the
+current v2 threat mapping, exact scope and owner follow-ups. The November 16 record
+below is historical and remains explicit about its sentinel/foundation limits.
+
+Executed on Windows Python 3.12:
+
+- Before the correction, nine new configuration/audit/loader regression cases
+  failed, reproducing the ambiguity, missing denial audit and exception-text exposure.
+- After correction, 17 new focused non-PostgreSQL cases passed; five OpenAPI/route
+  contract tests passed. An earlier policy/route/hardening check passed 63 cases.
+- Ruff lint and format checks passed; all 36 Node controller
+  tests passed with the merged account/checkout UI unchanged.
+- A new isolated PostgreSQL 17 container hosted two dedicated test databases.
+  Both Alembic histories upgraded and both schema-drift checks passed.
+  `python -m pytest -m postgres -q`: **64 passed, 1090 deselected**. This includes
+  all four new real Seller lock-wait expiry/control cases and the existing owner
+  race suites. The container and generated local test credentials were removed.
+
+PostgreSQL execution is not evidence of a completed real gateway: checkout's
+payment adapter is still fake where labelled. Log access/retention was explicitly
+left open for the group by the user. No section 12B proposal is marked accepted.
+
+Required latest-head GitHub checks remain `quality`, `postgres`, `compose-smoke`.
+Final full-suite and separate diff-review results are recorded below when complete.
+
+## November 16 original foundation validation
+
 November 16, 2026, Beirut. Scope: independent authorization/audit work, not completed
 marketplace business features. The latest PR/main CI checks establish current status.
 

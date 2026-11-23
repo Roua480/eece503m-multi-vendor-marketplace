@@ -135,6 +135,16 @@ again with those current database objects. No endpoint duplicates policy logic.
 List endpoints filter by the current owner in the SQL query; do not fetch all orders
 and return them because RBAC passed.
 
+November 23 Section 2 clarification: `authorize` keeps its signature and, inside
+an HTTP request with a non-null actor, checks that actor against the signed session
+identity and the existing `valid_session` version/absolute-expiry rules. Invoke it
+after lock waits using fresh database rows; it does not acquire locks or manage
+transactions. App-context/CLI policy evaluations remain session-independent.
+Short-circuited account/session denials still need an explicit denial audit call.
+Authorization YAML must contain unique mapping keys; ambiguous duplicates/merge
+overrides refuse startup. Context-loader validation failures retain 422 and safe
+checkout phase details but return generic text rather than raw exception messages.
+
 Visitors may browse/search Published products, view the public catalog, register,
 and log in. The CSRF endpoint supports these auth operations; the static asset supports
 catalog rendering. `/healthz` is an explicit infrastructure-only exception with no

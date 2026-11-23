@@ -37,6 +37,15 @@ Remaining Section 2 integration depends on owners adding audit calls after commi
 feature operations, filtering owner lists, rechecking locked resources, and running
 final feature-level authorization/attack tests as the implementations land.
 
+November 23 Section 2 follow-up: real merged account/product/coupon/checkout/shipping
+integration now has dedicated policy/audit evidence. Central hardening rejects
+ambiguous YAML mappings, preserves denial audit under malformed context metadata,
+sanitizes loader-error text and checks signed session identity/version/expiry on
+HTTP `authorize` rechecks. See [current evidence and owner gaps](SECTION2_INTEGRATION.md).
+Joud's short-circuited locked-session denials and Mhamad's Finance-create actor
+recheck remain owner integration tasks. This does not complete the gateway or
+Buyer order/delivery handlers, and changes no endpoint's `x-status`.
+
 ## Remaining feature work
 
 | Owner | Not implemented in starter |

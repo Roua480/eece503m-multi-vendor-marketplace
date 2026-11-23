@@ -656,3 +656,25 @@ Final-head GitHub checks are reported in the PR. Existing latest-baseline CI be1
 quality, PostgreSQL (including the two session lock-wait regressions) and Compose:
 https://github.com/Roua480/eece503m-multi-vendor-marketplace/actions/runs/45077192643
 That baseline run does not substitute for CI on the new guard correction.
+
+## Section 2 merged-feature integration - November 23, 2026
+
+Zakaria's follow-up changes only the central policy module and its evidence/tests.
+The agreed v2 PDF remains the single threat register. See
+[SECTION2_INTEGRATION.md](SECTION2_INTEGRATION.md) for T01-T07/T14/T16/T17/T25
+traceability, safe input/metadata/configuration corrections and precise owner gaps.
+
+New focused integration: 17 cases passed with actual account, Admin, product,
+Finance/coupon, checkout and shipping handlers. Inventory/coupons are real; only
+the checkout gateway is fake. Independent database reads verify committed business
+events; original sentinel tests still prove only the gate. Dedicated PostgreSQL:
+64 passed, including four real Seller lock-wait expiry/valid-control cases, after
+both migration histories and schema checks. Browser controller: 36 passed.
+Full-suite, separate review and latest-head CI evidence is maintained in
+[SECTION2_VALIDATION.md](SECTION2_VALIDATION.md) and the PR.
+
+Unfinished owner integration is explicit: Joud's short-circuited session denials
+need a final denial audit; Mhamad's Finance-create path needs a fresh locked actor
+recheck; Nour's gateway/client and Buyer orders/delivery remain pending. Do not
+use these results to close all of T07/T16 or W4 real-gateway integration. The user
+chose to leave the section 12B log access/retention decision open for the group.

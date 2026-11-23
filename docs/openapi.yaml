@@ -7,6 +7,9 @@ info:
     authorization. See CONTRACTS.md and STATUS.md. Amounts are integer USD cents.
     Separate gateway service uses operation-level servers. HEAD/OPTIONS are Flask-generated
     transport methods, not additional feature endpoints.
+    Central authorization rechecks also validate the current actor's signed session.
+    Context-loader validation errors use generic text; statuses and payload schemas
+    are unchanged. See docs/SECTION2_INTEGRATION.md for current evidence and limits.
 servers:
 - url: http://localhost:5000
   description: Local marketplace, loopback only
