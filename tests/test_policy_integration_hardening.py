@@ -13,7 +13,7 @@ from tests.conftest import csrf, login
 @pytest.mark.parametrize(
     "document",
     [
-        "version: 1\nversion: 1\nactions: {}\n",
+        "version: 2\nversion: 1\nactions:\n  catalog.browse: {roles: [Visitor], policies: []}\n",
         "version: 1\nactions:\n  catalog.browse: {roles: [], policies: []}\n"
         "  catalog.browse: {roles: [Visitor], policies: []}\n",
         "version: 1\nactions:\n  catalog.browse: {roles: [], roles: [Visitor], policies: []}\n",
