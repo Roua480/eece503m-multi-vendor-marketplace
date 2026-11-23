@@ -12,7 +12,7 @@ from flask_wtf.csrf import generate_csrf
 from sqlalchemy import select
 from werkzeug.security import check_password_hash
 
-from marketplace.audit import emit
+from marketplace.audit import authorization_decision, emit
 from marketplace.models import User, db
 from marketplace.policy import authorize, protected
 from shared.http import empty_json_body, error, valid_unicode_text
@@ -33,6 +33,26 @@ def valid_session(user):
         and type(issued) is int
         and 0 <= session_now() - issued < current_app.config["AUTH_SESSION_MAX_AGE_SECONDS"]
     )
+
+
+def authorize_account(user, action):
+    """Audit an explicit session rejection, or use the central final decision.
+
+    Each rejected path emits once: a bad session stops here, while central
+    authorize owns later signed-identity/RBAC/session/ABAC rejection logging.
+    """
+    if not valid_session(user):
+        authorization_decision(
+            actor_id=user.id if user is not None else session.get("_user_id"),
+            action=action,
+            allowed=False,
+            policy="account",
+            reason="session_invalid",
+            resource_type="User",
+            resource_id=user.id if user is not None else None,
+        )
+        return False
+    return authorize(user, action)
 
 
 def load_user(user_id):
@@ -131,7 +151,7 @@ def register_auth(app):
             .with_for_update()
             .execution_options(populate_existing=True)
         )
-        if not valid_session(user) or not authorize(user, "auth.logout"):
+        if not authorize_account(user, "auth.logout"):
             db.session.rollback()
             return error("forbidden", "This action is not permitted.", 403)
         actor_id = user.id

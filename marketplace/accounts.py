@@ -9,9 +9,9 @@ from sqlalchemy.exc import IntegrityError
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from marketplace.audit import admin_operation, emit
-from marketplace.auth import credential_action_key, start_session, user_json, valid_session
+from marketplace.auth import authorize_account, credential_action_key, start_session, user_json
 from marketplace.models import User, db
-from marketplace.policy import authorize, protected
+from marketplace.policy import protected
 from marketplace.seed import DEMO_PASSWORD
 from marketplace.services.errors import AuthorizationDenied, ConflictError, ValidationError
 from shared.http import empty_json_body, error, valid_unicode_text
@@ -51,9 +51,7 @@ def locked_user(user_id):
 
 def actor(action):
     user = locked_user(current_user.id)
-    if not valid_session(user):
-        raise AuthorizationDenied()
-    if not authorize(user, action):
+    if not authorize_account(user, action):
         raise AuthorizationDenied()
     return user
 
@@ -198,7 +196,7 @@ def register_accounts(app):
         }
         admin = users.get(actor_id)
         target = users.get(user_id)
-        if not valid_session(admin) or not authorize(admin, action):
+        if not authorize_account(admin, action):
             raise AuthorizationDenied()
         if target is None:
             return error("not_found", "Account not found.", 404)
