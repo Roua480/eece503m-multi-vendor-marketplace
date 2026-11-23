@@ -678,3 +678,46 @@ need a final denial audit; Mhamad's Finance-create path needs a fresh locked act
 recheck; Nour's gateway/client and Buyer orders/delivery remain pending. Do not
 use these results to close all of T07/T16 or W4 real-gateway integration. The user
 chose to leave the section 12B log access/retention decision open for the group.
+
+
+### Joud Section 2 handoff: final account/session denial audit (T07/T16)
+
+Baseline: main ce139c3 after Section 2 integration. Reproduction on the unchanged
+baseline returned 403 for logout after a separate DB connection committed session
+revocation between the gate and User lock, but emitted only an authorization allow.
+The new regression failed because its required final denial was missing.
+
+Production changes are limited to accounts.actor, the Admin operation recheck and
+logout: a shared account helper retains valid_session, explicitly audits its
+rejection, or delegates the final decision to central authorize. No unaudited
+second check follows the central decision. Denials carry deciding policy/reason
+and response-correlated request ID. Signed-session
+binding, fresh locks, RBAC/ABAC, responses and existing commit/rollback remain intact.
+Phone send/check inherit the common account actor helper; no provider is contacted.
+
+`tests/test_account_denial_audit.py`: 27 rejected cases (nine real operations times
+version revocation, suspension and expiry), plus nine valid controls and three cases expiring between explicit/central checks. Rejections
+require an initial allow and exactly one final deny, 403, unchanged stored account
+attributes apart from the independently committed revocation, zero success events,
+no phone-provider calls and no raw credentials/phone/OTP values in the audit sink.
+The initial focused run after the first correction: 36 passed locally on SQLite.
+The final helper adds the between-check expiry cases; its latest results are
+reported below and in the PR.
+
+`tests/test_account_denial_audit_postgres.py`: 18 dedicated-PostgreSQL cases force
+real User-lock waits across the same nine operations, then commit revocation or
+reach exact absolute expiry. They assert the same audit/nonmutation guarantees.
+Their execution results are established by latest-head CI, not inferred from SQLite
+or a locally skipped database test. No new schema/migration is needed.
+
+This completes only Joud's logged-denial handoff. Finance locking, real gateway/
+checkout integration, Buyer orders/delivery and Seller pages remain separate owner
+work. Log access/retention and section 12B decisions remain open for the team.
+The author-chat review is not claimed as a separate independent AI diff review.
+
+Final dedicated audit suite: 39 passed (27 rejection cases, nine valid controls,
+three expiry-between-check cases). A focused accounts/Section 2 helper integration
+run passed 77 tests before the three extra boundary cases were added. Lint and
+format checks pass; latest-head CI provides the complete Linux/PostgreSQL/Compose
+result for the follow-up PR. No schema, OpenAPI payload/status or risk decision
+changes are introduced by this logging fix.

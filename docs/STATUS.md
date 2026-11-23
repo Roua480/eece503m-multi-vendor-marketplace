@@ -105,3 +105,15 @@ so an item becoming Draft or disappearing after page load permits a fresh correc
 cart. The browser still retains earlier uncertain attempts. See the November 23
 follow-up in ACCEPTANCE.md; policy decisions and existing handler transaction
 boundaries are unchanged. Final-head checks are linked from the feature PR.
+
+
+## Account final-denial audit handoff
+
+On feature/account-denial-audit, Joud's account/phone, Admin and logout handlers
+use a shared helper to audit an explicit session rejection or delegate the final
+decision to central authorization. Denied locked
+writes preserve 403/rollback and now include one final correlated deny audit. Tests
+cover committed revocation, suspension and expiry across nine operations; real
+PostgreSQL lock-wait cases are separate evidence. See SECTION2_INTEGRATION.md and
+ACCEPTANCE.md. Finance/gateway/Seller-page work and log retention/access decisions
+remain with their existing owners; no new risk acceptance is recorded.

@@ -492,3 +492,16 @@ shared/recycled numbers, SIM takeover, and historical uses without a phone snaps
 remain limitations. Do not enable this against an old campaign and claim its earlier
 redemptions were phone-bound. The earlier proposed acceptance of T27 remains
 unapproved. Further identity proofing/business eligibility is a separate decision.
+
+
+### Final account/session denial audit
+
+Account/phone writes, Admin operations and logout recheck the fresh locked actor
+through a shared account helper. It retains valid_session and emits its explicit
+rejection, or delegates the final decision to central authorize. No second unaudited
+session check can reject an operation after a central allow has been recorded.
+A revoked/suspended/expired actor still receives 403 without an account mutation;
+the initial gate allow is followed by exactly one final authorization deny with
+its policy/reason and the response's request ID. Success events are not emitted for
+these rejected operations. No payload, permission, status, helper signature, session
+rule or transaction boundary changes. Log access/retention remains a team decision.

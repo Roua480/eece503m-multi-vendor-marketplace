@@ -63,7 +63,7 @@ W6 account evidence remain their owners' responsibility, with existing tests ret
 
 | Owner | Finding / action | Completion evidence needed |
 | --- | --- | --- |
-| Joud - T07/T16, F2/F4/F8 | `accounts.actor`, the Admin operation recheck and logout short-circuit on failed `valid_session` before `authorize` can log denial. Phone writes share `accounts.actor`. Initial gate allow can therefore be followed by a locked-session 403 without a final denial event. | In Joud's own PR, explicitly emit the session denial or invoke central `authorize` before short-circuiting. Retain `valid_session`, fresh locks, signatures and transactions. Force committed revocation between gate and lock; assert 403, no mutation and exactly one final denial correlated to the response. |
+| Joud - T07/T16, F2/F4/F8 | Implemented on `feature/account-denial-audit`: account/phone, Admin and logout rechecks use a shared account helper that audits an explicit session rejection or delegates the final decision to central `authorize`. Fresh locks, responses and rollback boundaries are preserved. | `tests/test_account_denial_audit.py` covers nine operations with committed version revocation, suspension and absolute expiry, plus valid controls. `tests/test_account_denial_audit_postgres.py` forces real User-lock waits for version revocation and expiry. Tests require 403, unchanged account data, no success/provider call and exactly one final denial correlated to the response. Execution/CI evidence is in ACCEPTANCE.md and the feature PR; unexecuted PG cases are not claimed passed. |
 | Mhamad - T06/T07/T16, F4/F5/F8 | Finance coupon creation currently uses the gate's actor ID without a fresh locked actor authorization recheck before insert/commit. A suspension/role change after the gate can precede creation. | In Mhamad's own PR, use a fresh actor lock and central `authorize` in the existing transaction; stop and audit on denial. Race suspension/role/version revocation after the gate and prove no coupon or success event. Preserve coupon helper commit ownership. |
 | Nour / Abd Rahman - T11/T12/T18/T40 | Gateway persistence/client and real payment recovery remain pending. Buyer order list/detail/delivery also remain Nour's stubs. | Real gateway signed/bound outcomes and persistent replay, real-module concurrency/live attacks, owned Buyer rows and audited Shipped-to-Delivered. Repeat Section 2 integration with the real client after merge. |
 | Roua - T14 / W5 | Seller HTML pages remain deferred. The merged APIs are covered; a JSON test is not rendered-page evidence. | Implement owned pages and escaping tests; preserve central actions and owner-filtered queries. |
@@ -117,3 +117,18 @@ the final `quality`, `postgres`, `compose-smoke` results.
 > docs/SECTION2_INTEGRATION.md: Joud has a final session-denial audit follow-up,
 > Mhamad has a locked Finance actor recheck follow-up, and Nour/Abd Rahman still need
 > real gateway integration/recovery. Log retention remains open for our group.
+
+
+## Joud final account-denial follow-up (November 23)
+
+The original Joud finding above was reproduced: logout returned 403 after committed
+version revocation, but only the initial authorization allow was present. The owner
+follow-up changes only accounts.py and auth.py in production. A shared account helper now audits an explicit invalid-session denial, or
+delegates the final decision to central authorize. It does not perform a second
+unaudited session check after the central decision. Phone writes inherit accounts.actor; policy.py is unchanged.
+
+The 39 HTTP cases cover all nine account/Admin/logout/phone operations, three
+rejection causes, successful controls and expiry between explicit/central checks. The separate 18 PostgreSQL cases observe
+actual User-lock waits before committing version changes or advancing the expiry
+clock. See ACCEPTANCE.md for executed results. No payment, Finance, gateway, Seller
+page, log retention/access or risk-acceptance change is included.
