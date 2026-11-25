@@ -603,7 +603,9 @@ def test_unverifiable_gateway_result_never_creates_an_order(app, client, ids, ta
     assert response.status_code == 502
     assert response.json["error"]["code"] == "payment_verification_failed"
     assert count(app, Order) == 0 and count(app, Payment) == 0
-    assert count(app, CheckoutAttempt) == 0  # Rolled back: the same key may be retried.
+    # The key stays durably bound to this exact request (T40): it was committed before
+    # the charge, so the order rollback cannot erase it. Only the same request may resume.
+    assert count(app, CheckoutAttempt) == 1
     assert stock(app, ids["Demo Notebook"]) == 10
     rejected = [r for r in audit if r["event"] == "payment_rejected"]
     assert len(rejected) == 1 and rejected[0]["reason"] == "verification_failed"
@@ -768,10 +770,13 @@ def test_failure_after_real_inventory_decrement_rolls_back_checkout(
     with pytest.raises(RuntimeError, match="Failure after stock update"):
         post(client, body(ids["Demo Notebook"], 2))
     assert stock(app, ids["Demo Notebook"]) == 10
-    for model in (Order, OrderItem, Payment, CheckoutAttempt):
+    for model in (Order, OrderItem, Payment):
         assert count(app, model) == 0
     assert not [r for r in audit if r["event"] in {"payment", "order_state_change"}]
     assert len(gateway.charges) == 1  # T40: a marketplace rollback cannot undo a charge.
+    with app.app_context():  # ...but the request binding survives it, unresolved.
+        attempt = db.session.scalar(select(CheckoutAttempt))
+        assert attempt is not None and attempt.order_id is None
 
 
 def test_no_coupon_checkout_needs_no_coupon_service(app, client, ids):

@@ -230,9 +230,10 @@ honest 501; nothing else changes when it lands. Signatures are exactly as in the
   requires exactly one decrement per product and exactly one coupon use.
 - `charge_gateway` returns `VerifiedPayment`, which is a `TypedDict`: return the plain
   dict produced by `verify_result`. (A dataclass with the same fields is also accepted.)
-- Lock order inside checkout: buyer row `FOR SHARE` → products `FOR UPDATE` in sorted ID
-  order → coupon `FOR UPDATE`. Admin suspension and product/coupon edits must lock the
-  same rows directly (no reverse multi-row order) so they never deadlock with checkout.
+- Lock order inside checkout: checkout attempt row `FOR UPDATE` → buyer row `FOR SHARE`
+  → products `FOR UPDATE` in sorted ID order → coupon `FOR UPDATE`. Admin suspension and
+  product/coupon edits must lock the same rows directly (no reverse multi-row order) so
+  they never deadlock with checkout. No other code locks `checkout_attempts`.
 - Step 6 binding: the gateway persists `(gateway key, request hash)` before answering, so
   a same-key retry with a recomputed different amount is refused by the gateway (409)
   and never charged. The coordinator maps that to 409 `conflict` without creating an
@@ -240,6 +241,18 @@ honest 501; nothing else changes when it lands. Signatures are exactly as in the
   a same-key retry after a failure reuses the stored charge and completes the order.
   A charge that succeeded before a marketplace failure, followed by a price change,
   still needs manual reconciliation (cross-database limitation below).
+- Durable request binding (T12/T40, Nour's review finding, November 2026): before taking
+  any lock or calling the gateway, the coordinator inserts the `(buyer_id, idempotency_key,
+  request fingerprint)` attempt row and COMMITS it on its own. A later rollback, even after
+  the gateway charged, cannot erase it. Consequences:
+  - same key + same request + no order: the retry RESUMES the attempt; the gateway returns
+    its stored charge for the same gateway key, so the order completes with one charge;
+  - same key + any change (items, quantities, address, coupon, card): 409 `conflict` with
+    `payment_attempted=true`, refused BEFORE the gateway is called;
+  - a failure before gateway dispatch deletes only an attempt this request created
+    (`payment_attempted=false`, matching the checkout page's key release). A resumed
+    attempt is never released, because an earlier try may already have been charged.
+  This is the coordinator's only commit besides the final one; helpers still never commit.
 - Rejected gateway results are audited after rollback as event `payment_rejected` with
   `reason` `verification_failed` or `gateway_key_conflict` and the server amount.
 - A missing product returns 422, matching the central guard's `checkout_context`. A
@@ -343,17 +356,22 @@ Then repeat authorization/state/stock checks using those refreshed objects.
    (sort items by product ID) and hash ALL inputs including address, coupon and card.
    Reusing a key with another hash returns 409. Same key/hash returns the existing
    Paid OR Failed order without recharging, stock changes or coupon redemption.
-3. Reserve/serialize the attempt using the unique constraint before charging.
-   Concurrent identical attempts wait for the first transaction and replay its order.
+3. Reserve the attempt using the unique constraint and commit that row on its own
+   before any lock or charge (durable binding, see "Checkout integration details").
+   Then lock it `FOR UPDATE`: concurrent identical attempts wait for the first one and
+   replay its order; an unchanged retry of an unresolved attempt resumes it.
 4. Lock products in sorted ID order, then coupon if any. Recheck publication,
    ownership policies, a single seller, stock, coupon eligibility, usage cap and buyer use.
    Inventory editing must take compatible locks; no stale pre-check is authoritative.
 5. Compute subtotal from stored cents. Percentage discount uses Decimal ROUND_HALF_UP
    to the cent; cap any discount at subtotal. Total must be nonnegative and within range.
    Preview neither reserves stock nor consumes a coupon and is never authoritative at checkout.
-6. Derive gateway key `sha256((buyer_id + ':' + idempotency_key).encode()).hexdigest()`.
-   Build and persist/retain a stable gateway request binding before the first charge.
-   Retry must never reuse that key with a recomputed different amount.
+6. Derive gateway key
+   `sha256((buyer_id + ':' + idempotency_key + ':' + request_fingerprint).encode()).hexdigest()`,
+   where `request_fingerprint` is the step-2 hash. The gateway key is therefore bound to
+   the exact checkout request: a modified checkout can never obtain the original request's
+   stored charge (defence in depth on top of the durable binding in step 3). Retry must
+   never reuse that key with a recomputed different amount; the gateway refuses it (409).
 7. Call gateway while relevant locks are held in this bounded coursework flow. The
    brief assumes the gateway always responds; distributed crash recovery is not required.
 8. Verify response signature, request hash, key, amount, currency and status BEFORE

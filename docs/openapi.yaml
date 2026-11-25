@@ -727,7 +727,9 @@ paths:
         Checkout service 422/403/409 errors and guard 422/403 rejections include
         error.details.payment_attempted; false confirms
         this request did not call the gateway. A rejected retry cannot establish the outcome of
-        an earlier attempt.'
+        an earlier attempt. A same-key retry whose earlier attempt has no order resumes it
+        (the gateway returns its stored charge); a changed request under that key returns
+        409 without calling the gateway.'
       tags:
       - Abd Rahman
       x-owner: Abd Rahman

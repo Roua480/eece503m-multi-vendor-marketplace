@@ -152,7 +152,10 @@ def test_post_charge_conflict_preserves_uncertainty_and_rolls_back(app, client, 
     assert response.status_code == 409
     assert response.json["error"]["details"]["payment_attempted"] is True
     assert gateway.calls == 1
-    assert count(app, Order) == count(app, CheckoutAttempt) == 0
+    assert count(app, Order) == 0
+    # T12/T40 (Nour's review finding): the request binding survives the rollback, so
+    # the key cannot later be reused for a modified checkout.
+    assert count(app, CheckoutAttempt) == 1
     with app.app_context():
         assert db.session.get(Product, product_id).stock == 10
 
@@ -165,7 +168,9 @@ def test_reused_or_unresolved_keys_never_report_safe_to_discard(app, client, wor
         assert post(client, payload).status_code == 201
         payload["items"][0]["quantity"] = 2
     else:
-        parsed = service.parse_checkout_request(payload)
+        # An unresolved attempt bound to the ORIGINAL request; this retry changes it.
+        original = dict(payload, items=[{"product_id": product_id, "quantity": 2}])
+        parsed = service.parse_checkout_request(original)
         with app.app_context():
             db.session.add(
                 CheckoutAttempt(
@@ -179,6 +184,25 @@ def test_reused_or_unresolved_keys_never_report_safe_to_discard(app, client, wor
     assert response.status_code == 409
     assert response.json["error"]["details"]["payment_attempted"] is True
     assert gateway.calls == (1 if previous == "paid" else 0)
+
+
+def test_unchanged_retry_of_an_unresolved_attempt_resumes_it(app, client, world):
+    """T40: same key + same request with no order resumes (gateway returns its stored charge)."""
+    gateway, buyer_id, product_id = world
+    payload = body(product_id)
+    parsed = service.parse_checkout_request(payload)
+    with app.app_context():
+        db.session.add(
+            CheckoutAttempt(
+                buyer_id=buyer_id,
+                idempotency_key=parsed.idempotency_key,
+                request_hash=service.request_fingerprint(parsed),
+            )
+        )
+        db.session.commit()
+    response = post(client, payload)
+    assert response.status_code == 201 and response.json["order"]["status"] == "Paid"
+    assert gateway.calls == 1 and count(app, Order) == count(app, CheckoutAttempt) == 1
 
 
 @pytest.mark.parametrize("change", ["draft", "deleted"])

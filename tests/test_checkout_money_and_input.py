@@ -133,11 +133,31 @@ def test_fingerprint_binds_every_input_but_ignores_item_order():
 
 
 def test_gateway_key_follows_contract_derivation_and_is_buyer_scoped():
-    buyer = str(uuid.uuid4())
-    key = gateway_idempotency_key(buyer, "key_0123456789-abc")
-    assert key == hashlib.sha256(f"{buyer}:key_0123456789-abc".encode()).hexdigest()
-    assert key != gateway_idempotency_key(str(uuid.uuid4()), "key_0123456789-abc")
+    buyer, fingerprint = str(uuid.uuid4()), "a" * 64
+    key = gateway_idempotency_key(buyer, "key_0123456789-abc", fingerprint)
+    expected = f"{buyer}:key_0123456789-abc:{fingerprint}"
+    assert key == hashlib.sha256(expected.encode()).hexdigest()
+    assert key != gateway_idempotency_key(str(uuid.uuid4()), "key_0123456789-abc", fingerprint)
     assert len(key) == 64
+
+
+def test_gateway_key_is_bound_to_the_exact_checkout_request():
+    """T12/T40: a modified checkout can never reach the original request's stored charge."""
+    buyer = str(uuid.uuid4())
+    original = request_fingerprint(parse_checkout_request(valid()))
+    for change in (
+        {"shipping_address": "Elsewhere"},
+        {"test_card_label": "TEST-DECLINE"},
+        {"coupon_code": "FIXED500"},
+        {"items": [{"product_id": A, "quantity": 1}, {"product_id": B, "quantity": 2}]},
+    ):
+        modified = request_fingerprint(parse_checkout_request(valid(**change)))
+        assert gateway_idempotency_key(buyer, "key_0123456789-abc", modified) != (
+            gateway_idempotency_key(buyer, "key_0123456789-abc", original)
+        )
+    assert gateway_idempotency_key(buyer, "key_0123456789-abc", original) == (
+        gateway_idempotency_key(buyer, "key_0123456789-abc", original)
+    )
 
 
 @pytest.mark.parametrize("code", ["", " ", "A" * 41, "SPACE IN", "éTÉ", "DROP;--", 7])
