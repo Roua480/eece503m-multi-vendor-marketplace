@@ -71,15 +71,12 @@ def product_json(product):
 FEATURE_ROUTES = [
     ("GET", "/seller", "product.list_own", "Roua", None),
     ("GET", "/seller/orders", "order.list_seller", "Roua", None),
-    ("GET", "/orders", "order.list_buyer", "Nour", None),
-    ("GET", "/api/buyer/orders", "order.list_buyer", "Nour", None),
-    ("GET", "/api/buyer/orders/<order_id>", "order.view_buyer", "Nour", order_context),
-    ("POST", "/api/buyer/orders/<order_id>/deliver", "order.deliver", "Nour", order_context),
 ]
 
 
 def register_routes(app):
     from marketplace.accounts import register_accounts
+    from marketplace.buyer_order_routes import register_buyer_orders
     from marketplace.checkout_routes import register_checkout
     from marketplace.coupon_routes import register_coupons
     from marketplace.product_routes import register_products
@@ -90,6 +87,7 @@ def register_routes(app):
     register_coupons(app, checkout_context)
     register_products(app, product_json)
     register_seller_orders(app, order_context)
+    register_buyer_orders(app)
 
     @app.get("/assets/accounts.js")
     @protected("catalog.browse")

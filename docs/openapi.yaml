@@ -310,13 +310,13 @@ paths:
     get:
       operationId: order_list_buyer_GET__orders
       summary: order.list_buyer
-      description: See shared business rules in CONTRACTS.md.
+      description: Buyer order history and details with tracking and delivery confirmation.
       tags:
       - Nour
       x-owner: Nour
       x-action: order.list_buyer
       x-service: marketplace
-      x-status: stub
+      x-status: implemented
       responses:
         '200':
           description: Rendered HTML page
@@ -343,16 +343,16 @@ paths:
         '429':
           $ref: '#/components/responses/Error'
         '500':
-          $ref: '#/components/responses/Error'
-        '503':
-          $ref: '#/components/responses/Error'
-        '501':
-          description: Foundation stub; Nour must implement. Authorization/CSRF errors
-            can occur first.
+          description: Order history could not be loaded.
           content:
+            text/html:
+              schema:
+                type: string
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/Error'
       security:
       - cookieAuth: []
   /api/auth/register:
@@ -871,13 +871,13 @@ paths:
     get:
       operationId: order_list_buyer_GET__api_buyer_orders
       summary: order.list_buyer
-      description: See shared business rules in CONTRACTS.md.
+      description: Returns the authenticated Buyer's orders, ordered by ID and capped at 100.
       tags:
       - Nour
       x-owner: Nour
       x-action: order.list_buyer
       x-service: marketplace
-      x-status: stub
+      x-status: implemented
       responses:
         '200':
           description: Successful operation
@@ -907,26 +907,19 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-        '501':
-          description: Foundation stub; Nour must implement. Authorization/CSRF errors
-            can occur first.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
   /api/buyer/orders/{order_id}:
     get:
       operationId: order_view_buyer_GET__api_buyer_orders_order_id
       summary: order.view_buyer
-      description: See shared business rules in CONTRACTS.md.
+      description: Returns the authenticated Buyer's order with historical item snapshots. Missing and inaccessible orders receive the same 403.
       tags:
       - Nour
       x-owner: Nour
       x-action: order.view_buyer
       x-service: marketplace
-      x-status: stub
+      x-status: implemented
       responses:
         '200':
           description: Successful operation
@@ -956,13 +949,6 @@ paths:
           $ref: '#/components/responses/Error'
         '503':
           $ref: '#/components/responses/Error'
-        '501':
-          description: Foundation stub; Nour must implement. Authorization/CSRF errors
-            can occur first.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
       x-abac-policies:
@@ -976,13 +962,13 @@ paths:
     post:
       operationId: order_deliver_POST__api_buyer_orders_order_id_deliver
       summary: order.deliver
-      description: See shared business rules in CONTRACTS.md.
+      description: Confirms delivery of the authenticated Buyer's Shipped order. Send no request body. Missing, inaccessible, or ineligible orders receive 403.
       tags:
       - Nour
       x-owner: Nour
       x-action: order.deliver
       x-service: marketplace
-      x-status: stub
+      x-status: implemented
       responses:
         '200':
           description: Successful operation
@@ -1014,13 +1000,6 @@ paths:
           $ref: '#/components/responses/Error'
         '409':
           $ref: '#/components/responses/Error'
-        '501':
-          description: Foundation stub; Nour must implement. Authorization/CSRF errors
-            can occur first.
-          content:
-            application/json:
-              schema:
-                $ref: '#/components/schemas/Error'
       security:
       - cookieAuth: []
         csrfToken: []
@@ -2186,6 +2165,29 @@ paths:
         '500':
           $ref: '#/components/responses/Error'
         '503':
+          $ref: '#/components/responses/Error'
+      security: []
+  /assets/buyer-orders.js:
+    get:
+      operationId: buyer_orders_script_GET
+      summary: Buyer orders browser script
+      description: Local delivery confirmation script.
+      tags:
+      - Nour
+      x-owner: Nour
+      x-action: catalog.browse
+      x-service: marketplace
+      x-status: implemented
+      responses:
+        '200':
+          description: Local Buyer orders script
+          content:
+            text/javascript:
+              schema:
+                type: string
+        '404':
+          $ref: '#/components/responses/Error'
+        '500':
           $ref: '#/components/responses/Error'
       security: []
 
