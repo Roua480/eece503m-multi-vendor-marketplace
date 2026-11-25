@@ -80,8 +80,8 @@ The PDF governs requirements; contract files specify shared implementation choic
 Admin must replace both default credentials with `POST /api/admin/bootstrap` before
 other operations. Registration is available at `/register`; signed-in Buyers use
 `/checkout` for payment, password changes, and seller applications. Admin remains
-API-only. Actual checkout awaits the inventory/gateway modules; coupon preview
-awaits the coupon module. The page reports unavailable integrations explicitly.
+API-only. Buyers can check coupon eligibility and pay through the internal
+gateway simulator from the checkout page.
 
 | Coupon | Meaning |
 | --- | --- |
@@ -103,8 +103,9 @@ To add missing fixtures again:
 docker compose exec marketplace flask --app marketplace seed
 ```
 
-Test-card labels for the planned gateway are exactly `TEST-APPROVE` and `TEST-DECLINE`.
-The charge endpoint currently returns 501 after service authentication.
+The gateway simulator accepts exactly `TEST-APPROVE` and `TEST-DECLINE`.
+It persists and signs both outcomes. Checkout verifies the signature and the
+request bindings before creating an order.
 
 ## API usage
 

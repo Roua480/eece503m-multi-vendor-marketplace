@@ -87,3 +87,13 @@ checkout or coupon changes; executed results remain in ACCEPTANCE.md. The source
 is SMS_ADDENDUM.txt, not a competing threat register. Joud's session/UI correction
 also affects Abd Rahman's checkout and Mhamad's coupon conflict behavior; their
 public helper signatures and checkout-only transaction ownership are preserved.
+
+## Nour payment gateway and client
+
+W1 uses the gateway database's unique key to arbitrate writes and the persisted
+request hash to decide replay or conflict. W2 verifies the signed envelope and
+all bindings before returning a payment to checkout. Checkout keeps ownership of
+the marketplace commit and its payment audit (T11, T12, T16, T18, T25, T40).
+See [gateway acceptance evidence](../ACCEPTANCE.md#nour-payment-gateway-and-client)
+for real HTTP/PostgreSQL verification and the T40 reconciliation limit. Buyer
+orders and delivery (W3) and Buyer page escaping (W5) remain open.

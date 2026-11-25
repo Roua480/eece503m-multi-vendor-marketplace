@@ -20,7 +20,8 @@ real-module evidence remains required. This replacement changes documentation on
 - Central configurable RBAC and P1–P4, deny-overrides, unknown-route denial, audit decisions.
 - Published catalog API/search, product detail visibility, small Jinja catalog and login page.
 - Audit JSON helper, security headers, CSRF, rate-limit wiring, password hashing.
-- Canonical signed gateway protocol and strict verification utility; NOT charge persistence.
+- Internal charge endpoint with persisted approvals, declines and payload-bound replay.
+- Verified marketplace gateway client using the canonical signed gateway protocol.
 - Complete planned endpoint specification, owner assignments and internal contracts.
 - CI lint/tests/contract checks, PostgreSQL migrations, Compose smoke checks.
 
@@ -52,16 +53,16 @@ Buyer order/delivery handlers, and changes no endpoint's `x-status`.
 | --- | --- |
 | Joud | Account/Admin APIs, Buyer checkout UI and retry/reload/quote fixes implemented. Word-model hardening adds logout revocation, absolute session age, account-aware throttling, Admin self-suspension protection and injection/tampering tests. Latest-head CI and real payment/coupon integration evidence remain required; see ACCOUNT_SECURITY_REVIEW.md |
 | Roua | **Product backend implemented**: own-product list/create/PATCH/publish JSON APIs in `marketplace/product_routes.py`, with strict fields, Draft creation, refreshed user/product locks, central policy rechecks, structured locked-session denial audit and post-commit operation audit (tests: `tests/test_product_api.py`, `tests/test_product_api_postgres.py`). **Seller order backend implemented** in `marketplace/seller_order_routes.py`: own-order list/detail and atomic Paid-to-Shipped with refreshed central rechecks, conditional write and post-commit state audit. Tests: `tests/test_seller_orders.py`, `tests/test_seller_orders_postgres.py`. Seller HTML pages/UI remain stubs/deferred; Buyer delivery remains Nour's stub. **Inventory implemented** in `marketplace/services/inventory.py`; caller-owned Session/transaction, sorted row locks, refreshed reads and conditional stock decrement. Direct SQLite/PostgreSQL tests in `tests/test_inventory.py`; checkout tests now use real inventory and coupons, with a fake gateway. PostgreSQL execution status is recorded in ACCEPTANCE.md |
-| Abd Rahman | Checkout coordinator written and tested with real inventory/coupons and a fake gateway (`marketplace/services/checkout.py`, `checkout_input.py`, `pricing.py`, `marketplace/checkout_routes.py`): strict input, server totals, idempotency, locked P3 recheck, payment binding checks, Paid/Failed creation, single commit, audit. **Integration pending**: the endpoint returns 501 until Nour's gateway client module merges; concurrency evidence must then be re-run with the real modules. Not complete until then |
-| Mhamad | **Implemented** (`marketplace/services/coupons.py`, `marketplace/coupon_routes.py`): Finance coupon creation and payment list, Buyer coupon preview, and the `quote_coupon`/`redeem_coupon` checkout interfaces with UTC validity, global cap, once-per-Buyer, half-up percentage and capped discounts. Tests: `tests/test_coupons.py`; PostgreSQL races with the real module: `tests/test_coupons_postgres.py` and the coupon cases in `tests/test_checkout_postgres.py`. Checkout with a coupon still answers 501 until Nour's gateway client merges; those races then need a final rerun with all real modules. Open: T27 residual decision with Joud |
-| Nour | Actual gateway charge/idempotency, gateway client integration, Buyer history/delivery UI |
+| Abd Rahman | Checkout coordinator uses real inventory, coupons and the verified gateway client through its existing ports. It owns strict input, server totals, idempotency, locked P3 recheck, payment bindings, Paid/Failed creation, marketplace commit and payment audit. See acceptance evidence for the real-gateway cases and remaining W4 coverage. |
+| Mhamad | **Implemented** (`marketplace/services/coupons.py`, `marketplace/coupon_routes.py`): Finance coupon creation and payment list, Buyer coupon preview, and the `quote_coupon`/`redeem_coupon` checkout interfaces with UTC validity, global cap, once-per-Buyer, half-up percentage and capped discounts. Tests: `tests/test_coupons.py`, `tests/test_coupons_postgres.py` and checkout races. Coupon checkout can use the real gateway client. Open: T27 residual decision with Joud |
+| Nour | **W1/W2 implemented** in `gateway/__init__.py` and `marketplace/services/gateway_client.py`. Buyer history and delivery APIs/page (W3/W5) are still stubs. |
 | Everyone | Feature tests/docs/threat evidence, concurrency/attack suite, final Swagger UI or Postman demo |
 
-`POST /api/checkout` is implemented but returns 501 until the gateway
-client module named in CONTRACTS.md is merged. The coupon module is merged, so a
-coupon code no longer adds a missing dependency.
-Its tests use real inventory/coupon services and a test-only gateway
-(`tests/checkout_fakes.py`); they do not establish real gateway integration. Admin first-login restrictions remain enforced; implemented bootstrap replaces both
+`POST /api/checkout` resolves the gateway client through its normal production
+path. The gateway commits independently, so a marketplace failure after a charge
+can still leave a charge without an order (T40). See [acceptance evidence](ACCEPTANCE.md)
+for the real-HTTP cases alongside the existing fake-based regression suite.
+Admin first-login restrictions remain enforced; implemented bootstrap replaces both
 credentials and revokes older sessions before unlocking operations.
 API docs are downloadable and importable into Swagger/Postman; the starter docs page
 does not embed Swagger UI. Human approval-free merging is documented; enforcement

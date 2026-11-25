@@ -15,12 +15,12 @@ and are deliberately not represented by skipped or fake passing tests.
 | A08 | Feature | Admin must replace BOTH defaults; suspension kills existing sessions immediately | Joud |
 | A09 | Feature | Seller draft/edit/publish and own-order access; cross-owner calls denied | Roua; product JSON APIs implemented/tested in `tests/test_product_api.py` and `tests/test_product_api_postgres.py`; Seller pages remain pending; Seller order JSON handlers are implemented in PR 3 (evidence below) |
 | A10 | Feature | Server totals, strict quantities, single seller, unknown fields rejected | Abd Rahman; tests/test_checkout.py, tests/test_checkout_money_and_input.py |
-| A11 | Feature | Approval Paid; decline Failed with unchanged stock/coupon; invalid signature never Paid | Abd Rahman/Nour; coordinator side in tests/test_checkout.py (real gateway Pending) |
+| A11 | Feature | Approval Paid; decline Failed with unchanged stock/coupon; invalid signature never Paid | Abd Rahman/Nour. Coordinator regressions in `tests/test_checkout.py` and [real gateway HTTP evidence](#nour-payment-gateway-and-client). |
 | A12 | Feature | Percentage half-up rounding, fixed cap, UTC boundaries, expiry, global cap, once per buyer | Mhamad; tests/test_coupons.py (`test_validity_window_is_inclusive_start_exclusive_end_in_utc` with fixed clocks, `test_percentage_discount_rounds_half_up_to_the_cent`, `test_fixed_discount_is_capped_at_the_subtotal`, `test_global_cap_and_once_per_buyer_are_checked_in_the_quote`, `test_preview_matches_checkout_to_the_cent`) |
-| A13 | Feature | Same checkout retry yields same order/charge; different payload same key gives 409 | Abd Rahman/Nour; tests/test_checkout.py, tests/test_checkout_postgres.py (real gateway Pending) |
-| A14 | Feature | Concurrent PostgreSQL last-unit checkouts: at most one Paid, stock never negative | Roua/Abd Rahman; tests/test_checkout_postgres.py with real inventory/coupons and fake gateway; direct service races in tests/test_inventory.py; execution evidence below |
-| A15 | Feature | Concurrent PostgreSQL last coupon use and same-buyer use: no over-redemption | Mhamad/Abd Rahman; REAL coupon/inventory modules (gateway still fake): two-buyer last-use and one-buyer two-key races in tests/test_checkout_postgres.py; eight-way cap and same-code races, preview-never-reserves and Finance duplicate-code races in tests/test_coupons_postgres.py. Final rerun with Nour's gateway pending |
-| A16 | Feature | Concurrent gateway identical key creates one charge; altered payload gives 409 | Nour |
+| A13 | Feature | Same checkout retry yields same order/charge; different payload same key gives 409 | Abd Rahman/Nour. Checkout regressions in `tests/test_checkout.py` and [real gateway replay and recovery evidence](#nour-payment-gateway-and-client). |
+| A14 | Feature | Concurrent PostgreSQL last-unit checkouts: at most one Paid, stock never negative | Roua/Abd Rahman. Direct inventory races in `tests/test_inventory.py` and [last-unit checkout with the real gateway](#nour-payment-gateway-and-client). |
+| A15 | Feature | Concurrent PostgreSQL last coupon use and same-buyer use: no over-redemption | Mhamad/Abd Rahman. Coupon service races in `tests/test_coupons_postgres.py` and [last-coupon and same-Buyer checkout races with the real gateway](#nour-payment-gateway-and-client). |
+| A16 | Feature | Concurrent gateway identical key creates one charge; altered payload gives 409 | Nour. [PostgreSQL concurrent charge evidence](#nour-payment-gateway-and-client). |
 | A17 | Feature | Paidâ†’Shippedâ†’Delivered only; wrong owner, skipped/repeated actions denied | Roua/Nour |
 | A18 | Feature | Buyer/Seller web flows work; Admin/Finance API-only demo works | All |
 | A19 | Feature | Login/preview/checkout rate limits and audit events demonstrated | All |
@@ -721,3 +721,70 @@ run passed 77 tests before the three extra boundary cases were added. Lint and
 format checks pass; latest-head CI provides the complete Linux/PostgreSQL/Compose
 result for the follow-up PR. No schema, OpenAPI payload/status or risk decision
 changes are introduced by this logging fix.
+
+## Nour payment gateway and client
+
+W1 replaces the gateway stub using the existing Charge model and Alembic head.
+W2 installs the marketplace adapter at the coordinator's existing import path.
+The gateway commits its own row before returning the signed envelope. Checkout
+uses the verified fields and retains its marketplace commit and audit ownership.
+
+| Threat and acceptance | Condition and expected outcome | Control and evidence |
+| --- | --- | --- |
+| T11, T14 · A06/A11 | Missing or incorrect bearer token, malformed JSON, duplicate fields, or a request outside the charge schema cannot create a charge. | `gateway/__init__.py` authenticates before reading the body and uses strict payment parsing and validation. `tests/test_gateway.py` runs the real route on SQLite. |
+| T12 · A13/A16 | Same key and canonical request replays either stored outcome. A different amount or card under that key gives 409. Two simultaneous database inserts leave one charge. | `gateway/__init__.py` uses the unique Charge key with `ON CONFLICT DO NOTHING`, then reads the winner in a new statement under PostgreSQL READ COMMITTED. This avoids duplicate-key details in database error logs during normal replay. `test_charge_persists_and_replays_across_app_instances` uses separate app instances. `test_simultaneous_charge_inserts_have_one_committed_winner` synchronizes two independent PostgreSQL connections at the insert. |
+| T11, T18, T25 · A06/A11 | An altered envelope, valid signature with wrong bindings, malformed body, or transport failure must fail verification. An altered response over HTTP yields 502 with no order, payment, stock change or coupon use in marketplace. | `marketplace/services/gateway_client.py` uses the shared verifier and returns only verified fields. `tests/test_gateway_client.py` isolates the transport. `test_checkout_rejects_a_modified_response_from_real_gateway` uses the production client, gateway route, and both PostgreSQL databases with test-only response mutation. |
+| T16, T25 · A11/A19 | A committed approval or decline emits one marketplace payment event. Replies and logs exclude credentials and raw payment protocol data. Persistence and verification failures use safe errors. | `test_checkout_persists_signed_outcome_over_http` asserts payment-event correlation and no second event on replay. The modified-response case checks the correlated rejection event. `test_failed_commit_rolls_back_and_returns_safe_error` checks that the underlying SQL error stays out of the response and logs. |
+| T09, T10, T12, T20, T21 · A13–A15 | Same-key checkout, last stock unit, last coupon use, and concurrent same-Buyer coupon use produce one committed payment and one gateway charge. | `test_checkout_races_using_real_gateway` uses the existing checkout, inventory and coupon modules, real gateway HTTP, two migrated databases and concurrent checkout requests. |
+| T40 · A13 | A gateway commit can survive marketplace rollback. An unchanged same-key retry can attach the original charge. A changed charge amount yields 409 and leaves the original charge for manual reconciliation. | `test_checkout_retry_after_marketplace_rollback` injects a marketplace-side failure after a real charge and checks both databases, both retry outcomes, and stock. The two databases have independent commits. |
+
+Both of the contract's card outcomes use HTTP 200 at the gateway. The marketplace
+client maps a gateway 409 to `ConflictError` and transport or verification
+failures to `PaymentVerificationError`. The coordinator continues to own the
+browser response, stock and coupon writes, and payment audit. Its existing test
+fakes remain available for focused fault injection.
+
+The release handoff to Abd Rahman is to use the existing `charge_gateway` port
+with the private Compose gateway URL and the two distinct service credentials,
+rerun the cross-owner Section 2 scenario with the real client, and retain the
+T40 same-key recovery and manual-reconciliation boundary. Section 12B decisions
+remain with the team. Buyer order and delivery features remain W3/W5 work.
+
+### Local validation
+
+The Windows host dependency install was blocked by a package-download TLS error.
+Validation used the repository's Python 3.12 Docker image, the pinned development
+requirements, and two new PostgreSQL 17 test databases.
+
+| Command | Result |
+| --- | --- |
+| `python -m pytest tests/test_gateway.py tests/test_payments.py tests/test_checkout.py tests/test_contract.py -q` on the archived, unchanged baseline | 122 passed |
+| `python -m pip check` | No broken requirements |
+| `python -m ruff check .` and `python -m ruff format --check .` | Passed, 95 files formatted |
+| `python -m alembic upgrade head` and `python -m alembic check` | Fresh marketplace database migrated, no drift |
+| `python -m alembic -n gateway upgrade head` and `python -m alembic -n gateway check` | Fresh gateway database migrated, no drift |
+| `python -m alembic downgrade base` and `python -m alembic -n gateway downgrade base`, followed by each upgrade and check above | Both disposable databases downgraded and upgraded, no drift |
+| `python -m pytest -q tests/test_gateway.py tests/test_gateway_client.py tests/test_gateway_postgres.py` | 58 passed, including 11 PostgreSQL cases |
+| `python -m pytest` with both dedicated databases configured | 1,267 passed |
+| `python scripts/dev.py` and `python scripts/smoke.py` | Compose ready and smoke passed with the real gateway |
+| `python -u -c "import scripts.attack_checkout as probe; probe.BASE='http://127.0.0.1:15000'; probe.main()"` on fresh Compose fixtures | 16/17 checks passed, including the last-unit race. The limiter case uses an empty items list and gets 422 before the limiter. |
+
+A separate live limiter check used an actual published product and a correctly
+shaped item list while omitting the other checkout fields. It returned ten 422s
+and then 429, matching `test_checkout_and_coupon_rate_limits_are_independent`.
+The existing probe script remains available for the cross-owner handoff.
+
+```powershell
+python -c "from scripts.attack_checkout import Session, product; buyer=Session('buyer@demo.local'); item=product(buyer,'Demo Notebook'); body={'items':[{'product_id':item['id'],'quantity':1}]}; statuses=[buyer.call('/api/checkout',body)[0] for _ in range(11)]; print(statuses); assert statuses[0]==422 and statuses[-1]==429"
+```
+
+Self-review inspected the tracked diff and all three new code/test files against
+the contracts. The separate AI diff review and latest-head CI are pending.
+
+The redirect regression `test_checkout_rejects_redirect_over_http_without_reading_its_body`
+uses the real HTTP adapter and a gateway response with a redirect location and a
+body larger than the client's limit. Checkout returns 502 without consuming the
+redirect body or contacting the redirect target.
+The follow-up passed Ruff lint and formatting checks and 190 focused tests
+across the gateway, payment protocol, checkout, OpenAPI, and Section 2 suites,
+with both dedicated PostgreSQL databases migrated.

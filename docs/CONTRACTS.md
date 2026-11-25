@@ -199,8 +199,8 @@ required fields, value bounds, examples and owner integration responsibilities.
 ### Checkout integration details (Abd Rahman, compatible clarification)
 
 The coordinator is implemented in `marketplace/services/checkout.py` and imports the
-owners' functions from these module paths. Until a module exists, checkout returns an
-honest 501; nothing else changes when it lands. Signatures are exactly as in the table.
+owners' functions from these module paths. Checkout returns 501 if a required
+module is unavailable. Signatures are exactly as in the table.
 
 | Function(s) | Module path | Owner |
 | --- | --- | --- |
@@ -388,8 +388,9 @@ currency, idempotency key and request hash. Verify with constant-time comparison
 Gateway accepts only the two exact test labels. Persist both approvals and declines
 by globally unique gateway idempotency key. Same key/same request hash returns the
 same charge ID and signed result; different hash returns 409. Concurrent identical
-calls create only one Charge. No charge or idempotency database implementation is
-included in the starter: Nour must implement and concurrency-test it.
+calls create only one Charge. The charge handler commits in the gateway database
+before returning a signed result. The marketplace client verifies the result and
+leaves the marketplace transaction and payment audit to the checkout coordinator.
 
 ## Audit, rate limits, and other controls
 
