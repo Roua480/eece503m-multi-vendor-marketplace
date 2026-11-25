@@ -69,12 +69,14 @@ reviewer command/model was not supplied.
 records T01/T04/T05/T06/T07/T13/T14/T16/T20/T21/T25 controls, fixture-based route
 tests and real PostgreSQL lock-wait races. The concurrent-shipping test requires
 one successful transition, one P4 denial, one post-commit event and no tracking
-overwrite. No gateway or checkout fake is used for this feature's tests. Buyer
-delivery remains Nour's stub and Seller HTML remains deferred. Roua reports an
-independent review with no blocking defects: Windows 898 passed and 56 PostgreSQL
-skips, distinct from the author-reported Linux 954 passed including 56 PostgreSQL
-cases. The optional serialization optimization is deferred. No full ship/deliver
-end-to-end result is claimed.
+overwrite. No gateway or checkout fake is used for this feature's tests. The
+[Buyer W3/W5 evidence](../ACCEPTANCE.md#buyer-orders-and-delivery-evidence-nour-w3w5)
+supersedes the historical Buyer gate-only coverage from this handoff. Seller
+HTML remains deferred. Roua reports an independent review with no blocking
+defects: Windows 898 passed and 56 PostgreSQL skips, distinct from the
+author-reported Linux 954 passed including 56 PostgreSQL cases. The optional
+serialization optimization is deferred. Roua's results cover Seller shipping.
+The later Buyer evidence covers ship/deliver from a persisted order fixture.
 
 
 ## November 23 SMS and checkout addendum
@@ -88,6 +90,15 @@ is SMS_ADDENDUM.txt, not a competing threat register. Joud's session/UI correcti
 also affects Abd Rahman's checkout and Mhamad's coupon conflict behavior; their
 public helper signatures and checkout-only transaction ownership are preserved.
 
+## Nour Buyer orders and delivery evidence
+
+[Buyer orders and delivery evidence](../ACCEPTANCE.md#buyer-orders-and-delivery-evidence-nour-w3w5)
+records W3 and W5 for Nour's Buyer feature, including T01/T04/T05/T06/T07/T13/T14/
+T16/T25 and checklist items 5, 7, 13 and 14 from section 11 exercised through
+real route tests. PostgreSQL tests observe actual row-lock waits and check the
+committed transition and audit event. The lifecycle starts from an order fixture.
+W1/W2 and A13/T12/T40 gateway and checkout recovery are separate work.
+
 ## Nour payment gateway and client
 
 W1 uses the gateway database's unique key to arbitrate writes and the persisted
@@ -95,5 +106,7 @@ request hash to decide replay or conflict. W2 verifies the signed envelope and
 all bindings before returning a payment to checkout. Checkout keeps ownership of
 the marketplace commit and its payment audit (T11, T12, T16, T18, T25, T40).
 See [gateway acceptance evidence](../ACCEPTANCE.md#nour-payment-gateway-and-client)
-for real HTTP/PostgreSQL verification and the T40 reconciliation limit. Buyer
-orders and delivery (W3) and Buyer page escaping (W5) remain open.
+for real HTTP/PostgreSQL verification with PR #15's durable binding and PR #16's
+Buyer lifecycle. The gateway can retain a charge without a marketplace payment
+(T40). The payment audit supports reconciliation by charge ID. Abd Rahman owns
+the final W4 checkout and Section 2 integration evidence.

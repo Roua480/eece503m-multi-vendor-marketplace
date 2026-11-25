@@ -6,6 +6,7 @@ test-only FakeGateway in tests/checkout_fakes.py. Re-run with the real gateway
 client and persisted gateway once merged; this is not full end-to-end evidence.
 """
 
+import dataclasses
 import os
 import threading
 import time
@@ -28,6 +29,7 @@ from marketplace.models import (
     User,
     db,
 )
+from marketplace.services.errors import ConflictError
 from tests import checkout_fakes
 from tests.checkout_fakes import FakeGateway
 
@@ -211,6 +213,68 @@ def test_concurrent_retries_with_one_key_create_one_order_and_one_charge(world):
         assert db.session.get(Product, world["plenty"][0]).stock == 49
 
 
+def test_concurrent_retries_of_a_charged_but_rolled_back_checkout_create_one_order(world):
+    """T12/T40: after a post-charge rollback, two simultaneous unchanged retries resume the
+    durable binding; the attempt-row lock serializes them, giving one order and one charge."""
+    app, gateway = world["app"], world["gateway"]
+    email, product = world["buyers"][0], world["plenty"][0]
+    payload = _payload(product, key=f"recover-{uuid.uuid4()}")
+    original_ports = app.extensions["checkout_ports"]
+
+    def fail_after_charge(*args):
+        raise ConflictError("Simulated failure after the gateway charged.")
+
+    app.extensions["checkout_ports"] = dataclasses.replace(
+        original_ports, decrement_stock=fail_after_charge
+    )
+    client, token = _client(app, email)
+    first = client.post("/api/checkout", json=payload, headers={"X-CSRFToken": token})
+    assert first.status_code == 409, first.json
+    assert first.json["error"]["details"]["payment_attempted"] is True
+    app.extensions["checkout_ports"] = original_ports
+    results = _race(app, [(email, payload), (email, payload)])
+    assert sorted(status for status, _ in results) == [200, 201], results
+    assert len({body["order"]["id"] for _, body in results}) == 1
+    assert len(gateway.charges) == 1  # Every call reused the one stored charge.
+    with app.app_context():
+        assert db.session.get(Product, product).stock == 49
+        order_id = results[0][1]["order"]["id"]
+        payments = db.session.scalar(
+            select(func.count()).select_from(Payment).where(Payment.order_id == order_id)
+        )
+        assert payments == 1
+
+
+def test_modified_retry_after_a_rolled_back_charge_is_refused_on_postgres(world):
+    """Nour's review scenario on real PostgreSQL: same key and amount, different address."""
+    app, gateway = world["app"], world["gateway"]
+    email, product = world["buyers"][0], world["plenty"][0]
+    payload = _payload(product, key=f"modified-{uuid.uuid4()}")
+    original_ports = app.extensions["checkout_ports"]
+
+    def fail_after_charge(*args):
+        raise ConflictError("Simulated failure after the gateway charged.")
+
+    app.extensions["checkout_ports"] = dataclasses.replace(
+        original_ports, decrement_stock=fail_after_charge
+    )
+    client, token = _client(app, email)
+    assert (
+        client.post("/api/checkout", json=payload, headers={"X-CSRFToken": token}).status_code
+        == 409
+    )
+    app.extensions["checkout_ports"] = original_ports
+    calls = gateway.calls
+    modified = dict(payload, shipping_address="Another street, Beirut")
+    token = client.get("/api/auth/csrf").json["csrf_token"]
+    response = client.post("/api/checkout", json=modified, headers={"X-CSRFToken": token})
+    assert response.status_code == 409
+    assert response.json["error"]["details"]["payment_attempted"] is True
+    assert gateway.calls == calls and len(gateway.charges) == 1
+    with app.app_context():
+        assert db.session.get(Product, product).stock == 50
+
+
 def test_two_buyers_racing_for_the_last_coupon_use_redeem_it_once(world):
     app, gateway = world["app"], world["gateway"]
     # Different products, so only the coupon row lock serializes the two checkouts.
@@ -338,6 +402,6 @@ def test_session_changes_while_checkout_waits_on_postgres_locks_block_payment(
                 .select_from(CheckoutAttempt)
                 .where(CheckoutAttempt.buyer_id == buyer_id)
             )
-            == 0
+            == 1  # The binding is kept even before payment (review M1).
         )
         assert db.session.get(Product, world["plenty"][0]).stock == 50

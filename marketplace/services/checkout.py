@@ -15,11 +15,16 @@ owner's logic. Tests inject contract-conforming fakes via app.extensions["checko
 Order of operations (each step is required by the PDF or CONTRACTS.md):
  1. Strictly parse the body; the client never supplies prices, totals or status.
  2. Replay or reject a reused (buyer, idempotency key) before doing anything else.
- 3. Reserve the key with a unique INSERT; a concurrent twin waits on it, then replays.
+ 3. Durably bind the key to the request fingerprint (own commit, before any lock or
+    charge), so a rollback after a charge cannot erase it (T12/T40). Then lock that
+    row; a concurrent twin waits on it and replays. Unchanged retries of an unresolved
+    attempt resume it. A binding is never deleted: once another request may have used
+    it to charge, deleting it would lose recovery (independent review M1).
  4. Expire the identity map, lock the buyer (FOR SHARE) and products (FOR UPDATE,
     sorted ID order), then re-run central authorization (P3) on those fresh rows.
  5. One seller, enough stock, server-side subtotal, locked coupon quote, capped discount.
- 6. Charge with a buyer-scoped gateway key; accept only a verified result whose
+ 6. Charge with a gateway key bound to the buyer AND the request fingerprint; accept
+    only a verified result whose
     amount, currency, key and request hash match what THIS server computed.
  7. Approved: Paid order + items + Payment, decrement stock, redeem coupon.
     Declined: Failed order + items + Payment; stock and coupon untouched.
@@ -151,44 +156,53 @@ def _in_transaction(session, function, *args, **kwargs):
 # ---------------------------------------------------------------- idempotency
 
 
-def _replay(session, buyer_id, idempotency_key, fingerprint):
-    attempt = session.scalars(
+def _find_attempt(session, buyer_id, idempotency_key, *, lock=False):
+    query = (
         select(CheckoutAttempt)
         .where(
             CheckoutAttempt.buyer_id == buyer_id,
             CheckoutAttempt.idempotency_key == idempotency_key,
         )
         .execution_options(populate_existing=True)
-    ).one_or_none()
-    if attempt is None:
-        return None
+    )
+    if lock:
+        query = query.with_for_update()
+    return session.scalars(query).one_or_none()
+
+
+def _resolve_attempt(session, attempt, buyer_id, fingerprint):
+    """Replay a finished attempt; None means it is bound to THIS request but unresolved."""
     if attempt.request_hash != fingerprint:
         raise ConflictError("This idempotency key was already used for a different checkout.")
-    order = session.get(Order, attempt.order_id) if attempt.order_id else None
+    if attempt.order_id is None:
+        return None
+    order = session.get(Order, attempt.order_id)
     if order is None or order.buyer_id != buyer_id:
         raise ConflictError("This checkout is still being processed. Retry shortly.")
     return CheckoutResult(order=order, replayed=True)
 
 
 def _reserve(session, buyer_id, idempotency_key, fingerprint):
-    """Claim the key with one INSERT under the unique constraint, before charging.
+    """Durably bind (buyer, key) to this request's fingerprint BEFORE any lock or charge.
 
-    On PostgreSQL a concurrent INSERT of the same (buyer, key) blocks until the first
-    transaction ends; if that one committed we get IntegrityError and replay its order.
+    The row is committed on its own, so a later rollback (even after the gateway has
+    charged) cannot erase it (T12/T40). Returns the new attempt ID, or None when a
+    concurrent request bound the same key first; the caller then re-reads that row.
     """
     attempt = CheckoutAttempt(
         buyer_id=buyer_id, idempotency_key=idempotency_key, request_hash=fingerprint
     )
     session.add(attempt)
+    # This early commit must persist ONLY the binding, never pending work from elsewhere.
+    pending = (set(session.new) - {attempt}) | set(session.dirty) | set(session.deleted)
+    if pending:
+        raise RuntimeError("Unexpected pending changes before the checkout binding commit.")
     try:
-        session.flush()
+        session.commit()
     except IntegrityError:
         session.rollback()  # PostgreSQL aborts the transaction after a unique violation.
-        result = _replay(session, buyer_id, idempotency_key, fingerprint)
-        if result is None:
-            raise ConflictError("This checkout is still being processed. Retry shortly.") from None
-        return result
-    return attempt
+        return None
+    return attempt.id
 
 
 # ---------------------------------------------------------------- locked checks
@@ -353,7 +367,7 @@ class _Outcome:
     amount_cents: int
 
 
-def _locked_checkout(session, ports, buyer_id, request, attempt, now, trace):
+def _locked_checkout(session, ports, buyer_id, request, fingerprint, attempt, now, trace):
     # The route's unlocked pre-check loaded products into the identity map. Expire
     # everything so the locked SELECTs below repopulate from current committed rows.
     session.expire_all()
@@ -383,7 +397,7 @@ def _locked_checkout(session, ports, buyer_id, request, attempt, now, trace):
         "test_card_label": request.test_card_label,
         "amount_cents": total,
         "currency": CURRENCY,
-        "idempotency_key": gateway_idempotency_key(buyer_id, request.idempotency_key),
+        "idempotency_key": gateway_idempotency_key(buyer_id, request.idempotency_key, fingerprint),
     }
     _require_valid_session(actor, buyer_id)
     trace["amount_cents"] = total
@@ -391,6 +405,7 @@ def _locked_checkout(session, ports, buyer_id, request, attempt, now, trace):
     payment = verify_payment_binding(_charge(session, ports, charge_request), charge_request)
     if session.scalar(select(Payment.id).where(Payment.charge_id == payment["charge_id"])):
         raise PaymentVerificationError("Charge is already bound to another order.")
+    trace["charge_id"], trace["payment_status"] = payment["charge_id"], payment["status"]
 
     approved = payment["status"] == "Approved"
     order = Order(
@@ -482,6 +497,26 @@ def _audit_rejection(buyer_id, reason, trace):
         current_app.logger.error("Checkout rejection audit event could not be written.")
 
 
+def _audit_unrecorded_charge(buyer_id, trace):
+    """A verified charge exists at the gateway but its order rolled back (T40).
+
+    Records exactly which charge needs reconciliation; IDs and codes only.
+    """
+    try:
+        emit(
+            "payment_unrecorded",
+            actor_id=buyer_id,
+            action="checkout.create",
+            reason="post_charge_rollback",
+            charge_id=trace["charge_id"],
+            payment_status=trace["payment_status"],
+            amount_cents=trace["amount_cents"],
+            currency=CURRENCY,
+        )
+    except Exception:
+        current_app.logger.error("Unrecorded-charge audit event could not be written.")
+
+
 def checkout(user, payload, *, ports=None, now=None):
     """Contract entry point. Raises ValidationError, ConflictError, AuthorizationDenied,
     PaymentVerificationError or CheckoutUnavailable; the route maps them to HTTP."""
@@ -496,18 +531,39 @@ def checkout(user, payload, *, ports=None, now=None):
     buyer_id = user.id
     fingerprint = request_fingerprint(request)
     trace = {}
+    created_id = None
     try:
-        replayed = _replay(session, buyer_id, request.idempotency_key, fingerprint)
+        # Phase 0: bind the key to this exact request and commit that binding alone.
+        existing = _find_attempt(session, buyer_id, request.idempotency_key)
+        if existing is not None:
+            replayed = _resolve_attempt(session, existing, buyer_id, fingerprint)
+            if replayed is not None:
+                return replayed
+            # Same key and same request, but no order: an earlier try may already have
+            # been charged. Resume it; the gateway returns that stored charge (T40).
+        else:
+            created_id = _reserve(session, buyer_id, request.idempotency_key, fingerprint)
+        # Phase 1: one locked transaction. Lock order: attempt -> buyer -> products ->
+        # coupon. A concurrent twin with the same key waits here, then replays.
+        attempt = _find_attempt(session, buyer_id, request.idempotency_key, lock=True)
+        if attempt is None:
+            raise ConflictError("This checkout is still being processed. Retry shortly.")
+        replayed = _resolve_attempt(session, attempt, buyer_id, fingerprint)
         if replayed is not None:
+            session.rollback()  # Release the attempt lock now, not at request teardown.
             return replayed
-        attempt = _reserve(session, buyer_id, request.idempotency_key, fingerprint)
-        if isinstance(attempt, CheckoutResult):
-            return attempt
-        # Reuse/reservation conflicts may refer to an earlier payment. Only a
-        # newly reserved attempt can establish this request's pre-charge phase.
-        trace["payment_attempted"] = False
+        # Only an attempt created by THIS request can prove nothing was charged yet.
+        # A resumed attempt stays "payment may have happened" whatever fails next.
+        trace["payment_attempted"] = created_id is None or attempt.id != created_id
         outcome = _locked_checkout(
-            session, ports, buyer_id, request, attempt, now if now is not None else utcnow(), trace
+            session,
+            ports,
+            buyer_id,
+            request,
+            fingerprint,
+            attempt,
+            now if now is not None else utcnow(),
+            trace,
         )
         session.commit()
     except BaseException as exc:
@@ -516,6 +572,8 @@ def checkout(user, payload, *, ports=None, now=None):
             # Helper/gateway failures after dispatch and reused-key conflicts
             # must preserve recovery. Missing phase information is uncertain.
             exc.payment_attempted = trace.get("payment_attempted", True)
+        if "charge_id" in trace and not isinstance(exc, PaymentVerificationError):
+            _audit_unrecorded_charge(buyer_id, trace)
         if isinstance(exc, PaymentVerificationError):
             _audit_rejection(buyer_id, "verification_failed", trace)
         elif isinstance(exc, GatewayConflict):

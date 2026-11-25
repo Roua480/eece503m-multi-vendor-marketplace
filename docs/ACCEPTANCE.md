@@ -21,8 +21,8 @@ and are deliberately not represented by skipped or fake passing tests.
 | A14 | Feature | Concurrent PostgreSQL last-unit checkouts: at most one Paid, stock never negative | Roua/Abd Rahman. Direct inventory races in `tests/test_inventory.py` and [last-unit checkout with the real gateway](#nour-payment-gateway-and-client). |
 | A15 | Feature | Concurrent PostgreSQL last coupon use and same-buyer use: no over-redemption | Mhamad/Abd Rahman. Coupon service races in `tests/test_coupons_postgres.py` and [last-coupon and same-Buyer checkout races with the real gateway](#nour-payment-gateway-and-client). |
 | A16 | Feature | Concurrent gateway identical key creates one charge; altered payload gives 409 | Nour. [PostgreSQL concurrent charge evidence](#nour-payment-gateway-and-client). |
-| A17 | Feature | Paidâ†’Shippedâ†’Delivered only; wrong owner, skipped/repeated actions denied | Roua/Nour |
-| A18 | Feature | Buyer/Seller web flows work; Admin/Finance API-only demo works | All |
+| A17 | Feature | Paid to Shipped to Delivered only, with wrong-owner, skipped and repeated actions denied | Roua/Nour. Real Seller and Buyer handlers tested over fixture orders, including PostgreSQL delivery contention. [Evidence below](#buyer-orders-and-delivery-evidence-nour-w3w5). |
+| A18 | Feature | Buyer/Seller web flows work; Admin/Finance API-only demo works | All. Buyer orders page, escaping and delivery interaction are covered below. Overall web flow acceptance still includes Seller pages and real checkout/payment integration. |
 | A19 | Feature | Login/preview/checkout rate limits and audit events demonstrated | All |
 | A20 | Feature | Every threat mapped to implementation + real test/demo evidence | All |
 | A21 | Feature | All planned routes implemented; no remaining 501/stub statuses | All |
@@ -419,9 +419,10 @@ Scope: GET `/api/seller/orders`, GET `/api/seller/orders/{order_id}`, and POST
 `stub` to `implemented` and lose only their obsolete foundation 501 responses.
 All other operations, schemas, central policy/configuration, models/migrations,
 checkout, product APIs and inventory remain unchanged. Seller HTML pages stay
-501 stubs. The updated-main snapshot (`1a3a282`) still has Nour's Buyer order and
-delivery stubs: this work preserves their existing gates/contracts and does not
-claim to implement or test a real Shipped-to-Delivered handler.
+501 stubs. On the updated-main snapshot (`1a3a282`), Buyer order routes were
+stubs, so the Seller work exercised their gates. The
+[Buyer W3/W5 evidence](#buyer-orders-and-delivery-evidence-nour-w3w5) supersedes
+that gate-only evidence for Buyer orders and delivery.
 
 `marketplace/seller_order_routes.py` reuses the shared `checkout_routes.order_json`
 serializer and existing `routes.order_context`. Lists filter `Order.seller_id`
@@ -468,7 +469,7 @@ the shipment. Order items, totals, payment data and inventory are never rewritte
 | T14/T25 | Send malformed/oversized bodies, wrong types, blank/overlong tracking or SQL/script strings. Safe validation/errors; strings remain data; no raw tracking/address in logs | Bound ORM values and strict allowlist; `test_seller_orders.py::test_shipping_rejects_invalid_shapes_types_and_tracking`, `::test_transport_errors_are_safe`, `::test_tracking_boundaries_and_repeated_shipping`, `::test_success_is_audited_after_commit_with_no_private_text` | Real route/SQLite; tracking can contain ordinary Unicode/HTML text per the contract and is returned as JSON data. No new HTML page or escaping claim |
 | T16/T21 | A flushed shipment later fails commit, or success is logged too early. Rollback restores Paid/null tracking and emits no success; success visible to an independent connection when logged | Handler commit/rollback and typed audit helper; `test_seller_orders.py::test_success_is_audited_after_commit_with_no_private_text`, `::test_commit_failure_rolls_back_shipping_without_success_event`, `::test_audit_failure_does_not_retry_or_undo_committed_shipping`; PostgreSQL audit recorder independently reads Shipped when receiving the state event | Real SQLite/PG persistence, injected commit/audit failures. Audit retention remains an open section 12B decision |
 | T20/T25, A17 | Read/ship after product price/name changes or overwrite financial/history fields. Historical item snapshots and totals unchanged; no stock changes | Shared stored-item serialization; `test_seller_orders.py::test_detail_uses_shared_contract_and_historical_snapshots`, PostgreSQL concurrent-shipping case | Fixture orders in each state, no gateway call/fake. Not checkout, payment verification or end-to-end evidence |
-| T04, A17 | Buyer tries delivery before shipping, then after Seller shipment | `test_seller_orders.py::test_buyer_delivery_gate_and_stub_are_preserved`: P4 gives 403 before shipping and reaches the still-labelled 501 stub after; order remains Shipped | Gate compatibility only. Nour must implement and test the real delivery handler; no stub has been relabelled as completed |
+| T04, A17 | Buyer tries delivery before shipping, then after Seller shipment | Historical `test_seller_orders.py::test_buyer_delivery_gate_and_stub_are_preserved` recorded 403 before shipping and 501 afterward, with the order still Shipped | Superseded by `test_real_seller_shipping_then_buyer_delivery` in the [Buyer W3/W5 evidence](#buyer-orders-and-delivery-evidence-nour-w3w5) |
 
 Lecture context: local untracked `Access_Control_Attacks.pdf` (object ownership,
 server attributes, structured denial logging), `API_security_OWASP_Top10_Flask.pdf`
@@ -488,8 +489,9 @@ and excluded from this PR. Draft handoff to Nour (not sent):
 > Buyer routes. Shipping commits Paid -> Shipped with tracking atomically after
 > User FOR SHARE -> Order FOR UPDATE and fresh central P1/P4 checks. Use compatible
 > fresh row locking for Shipped -> Delivered and preserve the shared snapshots.
-> Buyer delivery is still a stub on this base; its gate reaches 501 after a real
-> shipment. Please run real ship/deliver compatibility tests when delivery lands.
+
+The draft also requested a real ship/deliver check once Buyer delivery landed.
+That check is recorded in the [Buyer W3/W5 evidence](#buyer-orders-and-delivery-evidence-nour-w3w5).
 
 Exact validation and final self-review results follow below.
 
@@ -513,8 +515,9 @@ a disposable PostgreSQL container, never shared/demo databases; the container
 was removed after validation. Native Windows PostgreSQL remains unavailable under
 the previously observed psycopg DLL application-control restriction, so database
 and full-suite validation ran successfully in Linux. Remote CI, local Compose
-smoke, real gateway and real Buyer delivery/end-to-end shipping/delivery checks
-were not run; Buyer delivery is still unimplemented on this base.
+smoke and real gateway validation were pending at this snapshot. The later
+[Buyer W3/W5 evidence](#buyer-orders-and-delivery-evidence-nour-w3w5) covers the
+fixture-based Seller ship and Buyer deliver lifecycle.
 
 Final self-review inspected the actual tracked diff plus all three untracked
 source/test files, route/policy metadata, exact response fields, validation,
@@ -568,8 +571,9 @@ Threat-model review: the agreed PDF remains authoritative. Its historical snapsh
 is superseded by actual real-module evidence above. T40's cross-database charge/
 commit recovery remains a gateway/checkout integration gap; SMS cannot close it.
 T41 self-suspension is already denied on this branch. The optional T42 suspended
-Seller catalog recommendation and remaining Buyer-order/Seller-page stubs require
-their owners' implementation/evidence before declaring the entire project complete.
+Seller catalog recommendation and Seller-page stubs remain with their owners.
+[Buyer W3/W5 evidence](#buyer-orders-and-delivery-evidence-nour-w3w5) records the
+later Buyer orders implementation.
 
 
 Executed validation for verified-phone support:
@@ -673,11 +677,13 @@ both migration histories and schema checks. Browser controller: 36 passed.
 Full-suite, separate review and latest-head CI evidence is maintained in
 [SECTION2_VALIDATION.md](SECTION2_VALIDATION.md) and the PR.
 
-Unfinished owner integration is explicit: Joud's short-circuited session denials
-need a final denial audit; Mhamad's Finance-create path needs a fresh locked actor
-recheck; Nour's gateway/client and Buyer orders/delivery remain pending. Do not
-use these results to close all of T07/T16 or W4 real-gateway integration. The user
-chose to leave the section 12B log access/retention decision open for the group.
+At this Section 2 snapshot, Joud's short-circuited session denials needed a final
+denial audit, Mhamad's Finance-create path needed a fresh locked actor recheck,
+and Nour's gateway/client and Buyer orders/delivery follow-ups were pending.
+The [Buyer W3/W5 evidence](#buyer-orders-and-delivery-evidence-nour-w3w5)
+supersedes this snapshot for Buyer orders. Do not use these results to close all
+of T07/T16 or W4 real-gateway integration. The user chose to leave the section 12B
+log access/retention decision open for the group.
 
 
 ### Joud Section 2 handoff: final account/session denial audit (T07/T16)
@@ -710,9 +716,10 @@ reach exact absolute expiry. They assert the same audit/nonmutation guarantees.
 Their execution results are established by latest-head CI, not inferred from SQLite
 or a locally skipped database test. No new schema/migration is needed.
 
-This completes only Joud's logged-denial handoff. Finance locking, real gateway/
-checkout integration, Buyer orders/delivery and Seller pages remain separate owner
-work. Log access/retention and section 12B decisions remain open for the team.
+This completes Joud's logged-denial handoff. Finance locking, real gateway/
+checkout integration and Seller pages remain separate owner work. Buyer orders and
+delivery are covered by the [later W3/W5 evidence](#buyer-orders-and-delivery-evidence-nour-w3w5).
+Log access/retention and section 12B decisions remain open for the team.
 The author-chat review is not claimed as a separate independent AI diff review.
 
 Final dedicated audit suite: 39 passed (27 rejection cases, nine valid controls,
@@ -721,6 +728,203 @@ run passed 77 tests before the three extra boundary cases were added. Lint and
 format checks pass; latest-head CI provides the complete Linux/PostgreSQL/Compose
 result for the follow-up PR. No schema, OpenAPI payload/status or risk decision
 changes are introduced by this logging fix.
+
+### Checkout recovery after a rolled-back charge (Abd Rahman, T12/T40, November 25, 2026)
+
+**Finding (Nour's independent gateway review).** The `checkout_attempts` row that binds a
+Buyer's client key to the request fingerprint was written inside the order transaction.
+If the gateway committed a charge and the marketplace then rolled back, the binding was
+lost. A modified checkout with the same key and the same amount could then receive the
+original request's stored charge (same gateway key and request hash). Abuse sequence:
+checkout K for items X → charge stored → marketplace rollback → POST with key K, items Y
+at the same total → old code: Y paid with X's charge.
+
+**Control.**
+
+1. `marketplace/services/checkout.py::_reserve` commits the attempt row on its own, BEFORE
+   any lock or gateway call. It refuses to commit if anything else is pending in the
+   Session. `checkout` then locks the row `FOR UPDATE` (lock order: attempt → Buyer →
+   products → coupon).
+2. `_resolve_attempt`: same key + same fingerprint + no order RESUMES (the gateway returns
+   its stored charge); a different fingerprint is 409 with `payment_attempted=true` and no
+   gateway call.
+3. A binding is never deleted. The first version released a new attempt after a
+   pre-payment failure; the PR #15 independent review (M1) showed that a concurrent
+   same-key request could already have been charged through it, so release was removed.
+   `payment_attempted` still reports what THIS request did; the checkout page discards
+   its key after `false`.
+4. Defence in depth: `checkout_input.gateway_idempotency_key(buyer_id, key, fingerprint)`
+   binds the gateway key to the exact request (CONTRACTS.md step 6).
+5. A verified charge whose order rolls back is audited as `payment_unrecorded` with the
+   charge ID, status and amount, for reconciliation (review S1).
+
+No schema or migration change: the existing unique `(buyer_id, idempotency_key)` row is used.
+
+**Tests.**
+
+| Test | Layer | Proves |
+| --- | --- | --- |
+| `tests/test_checkout_recovery.py::test_binding_survives_the_rollback_unresolved` | SQLite HTTP | Binding committed, survives a post-charge rollback |
+| `::test_unchanged_retry_completes_with_the_original_charge` | SQLite HTTP | Resume completes with the ORIGINAL charge ID; one charge; stock −1 once; later retry replays |
+| `::test_modified_retry_cannot_reuse_the_original_charge` (address, card, items at the same total, quantity) | SQLite HTTP | Nour's scenario: 409, `payment_attempted=true`, zero extra gateway calls, no order |
+| `::test_request_binding_is_committed_before_the_gateway_is_called` | SQLite file DB, separate connection | The committed binding is visible to another connection at charge time |
+| `::test_pre_payment_failure_of_a_resumed_attempt_keeps_its_binding` | SQLite HTTP | A resumed attempt keeps its binding |
+| `::test_pre_payment_failure_keeps_the_binding_for_that_exact_request` | SQLite HTTP | No release: same key + changed cart is 409; a new key works; the same request completes later |
+| `::test_resumer_charge_survives_the_creators_pre_payment_failure` | SQLite HTTP | Review M1 sequence: creator fails before payment, resumer is charged and rolls back, binding intact, recovery completes with one charge |
+| `::test_lost_binding_still_cannot_reuse_the_original_charge` | SQLite HTTP | Step 6 defence: even with the row deleted, a different cart gets a NEW charge |
+| `::test_post_charge_rollback_is_audited_for_reconciliation` | SQLite HTTP | `payment_unrecorded` names the exact charge, status and amount; no address |
+| `tests/test_checkout_review_regressions.py::test_unchanged_retry_of_an_unresolved_attempt_resumes_it` | SQLite HTTP | Unresolved + unchanged request resumes |
+| `tests/test_checkout_postgres.py::test_concurrent_retries_of_a_charged_but_rolled_back_checkout_create_one_order` | PostgreSQL threads | Two simultaneous resumes: one 201, one 200, one charge, stock 49 |
+| `tests/test_checkout_postgres.py::test_modified_retry_after_a_rolled_back_charge_is_refused_on_postgres` | PostgreSQL | Nour's scenario on PostgreSQL |
+| `tests/test_checkout_money_and_input.py::test_gateway_key_is_bound_to_the_exact_checkout_request` | Unit | Gateway key differs for any request change |
+
+**Updated expectations.** Tests that asserted the attempt row disappears now assert it is
+kept, because the binding is never deleted. After a post-charge rollback:
+`test_checkout.py::test_unverifiable_gateway_result_never_creates_an_order`,
+`::test_failure_after_real_inventory_decrement_rolls_back_checkout` and
+`test_checkout_review_regressions.py::test_post_charge_conflict_preserves_uncertainty_and_rolls_back`.
+After a pre-payment failure inside checkout:
+`test_checkout_review_regressions.py::test_committed_session_revocation_after_guard_blocks_payment`,
+`::test_absolute_session_expiry_during_checkout_is_denied_before_gateway`,
+`::test_definitive_new_attempt_conflicts_report_no_payment`,
+`test_checkout.py::test_helper_that_commits_is_detected_and_no_order_is_created`,
+`::test_helper_that_swallows_the_refusal_still_aborts_checkout` and
+`test_checkout_postgres.py::test_session_changes_while_checkout_waits_on_postgres_locks_block_payment`.
+All still require 403/409, `payment_attempted=false`, zero gateway calls and no order.
+Guard rejections (before checkout runs) still create no row. The "pending" case of
+`::test_reused_or_unresolved_keys_never_report_safe_to_discard` binds the unresolved attempt
+to a different request, since an unchanged request correctly resumes.
+
+**Executed results.** First PR #15 head: `python -m pytest -m "not postgres"` → 1140 passed,
+84 deselected (Windows, Python 3.12.6). CI quality, postgres and compose-smoke passed on
+push and pull_request. The postgres job sets `TEST_DATABASE_URL`, so PostgreSQL tests run
+there rather than skip. The review-fix commit must be re-run the same way; record its
+results in the PR.
+
+**Limits.**
+- The gateway is still the test-only FakeGateway, which stores charges by key and request
+  hash exactly as CONTRACTS.md requires of Nour's gateway. W2/W4 must be repeated with
+  the real client and persistent gateway.
+- A charge followed by a marketplace failure that is never retried remains a charge
+  without an order (T40). `payment_unrecorded` identifies it; reconciliation itself is
+  outside this project.
+- If prices change before the unchanged retry, the gateway refuses the same key with a
+  different amount (409), so the original charge also needs reconciliation.
+- Bindings never expire, and a key that failed before payment stays bound to its request.
+  The checkout page always uses a new key after an explicit `payment_attempted=false`.
+- The creator/resumer interleaving is proven by a deterministic sequential test plus the
+  PostgreSQL concurrent-resume test; no test forces the exact thread interleaving with
+  events. Deadlock freedom against concurrent Admin suspension is argued from lock order,
+  not tested.
+
+## Buyer orders and delivery evidence (Nour W3/W5)
+
+November 25, 2026, on `nour/buyer-orders`. The three Buyer JSON operations and
+`GET /orders` use their existing actions and Order schema. History filters by the
+signed-in Buyer's ID in SQL, then sorts by ID and caps the result at 100. Detail
+loads a Buyer-scoped row for central P1. The page renders historical item names,
+prices, totals, address and tracking from order records. It derives the displayed
+payment outcome from the contracted order status.
+
+Delivery takes a refreshed User `FOR SHARE` lock before the refreshed Order
+`FOR UPDATE` lock. Central `authorize` checks the signed session and current
+P1/P4 rules after the lock waits. A conditional update changes only the status
+from Shipped to Delivered. The typed audit event is emitted after commit with
+actor, order, request ID and transition. The local page script submits the
+CSRF-protected POST and updates the selected order after a successful response.
+
+| V2 threat and acceptance | Request or sequence and safe result | Control and executed evidence |
+| --- | --- | --- |
+| T01/T06/T25, F2/F5, A17 | A second Buyer requests history, detail or delivery using another Buyer's order ID or forged role/owner values. History contains only owned orders. Foreign and missing order IDs share the same 403 with a P1 audit. Responses contain the contracted fields and exclude charge identifiers. | Buyer-scoped SQL and shared `order_json` in `buyer_order_routes.py`. HTTP/SQLite in `test_buyer_orders.py::test_history_filters_before_materialization_and_caps_at_100`, `::test_foreign_and_missing_orders_share_generic_p1_denial` and `::test_detail_and_delivery_preserve_snapshots_and_exclude_payment_fields`. Section 11 item 5 covered at the route layer. |
+| T04/T16, F2/F3/F5/F8, A17 | Try to deliver Paid or Failed, repeat a shipment or delivery, or race two confirmations. Skipped/repeated requests get 403 with P4. The concurrent loser gets 403 and the winner preserves the tracking and totals and emits one committed event. | Central P4, refreshed row lock and conditional update. HTTP/SQLite in `test_seller_orders.py::test_real_seller_shipping_then_buyer_delivery` and `test_buyer_orders.py::test_delivery_refuses_skipped_or_repeated_transition`. Real PostgreSQL in `test_buyer_orders_postgres.py::test_concurrent_delivery_commits_once_and_audits_once`, with both requests observed in `pg_blocking_pids` and an independent reader at audit time. Section 11 item 7 covered at the route layer. |
+| T05/T06/T07/T16, F2/F5/F8 | Anonymous or staff access is denied. A suspended or revoked cookie stops working. A request that was initially allowed is denied if the account role, suspension, version, order owner, order state or session expiry changes during a lock wait, with a final correlated denial. An exception from either policy fails closed. | Existing session and policy guard plus central reauthorization in the locked transaction. HTTP/SQLite in `test_buyer_orders.py::test_buyer_routes_require_buyer_authentication`, `::test_existing_buyer_session_is_rejected_after_account_change` and `::test_locked_policy_error_denies_without_delivery`. Real PostgreSQL in `test_buyer_orders_postgres.py::test_delivery_rechecks_actor_after_lock_wait` and `::test_delivery_rechecks_order_and_expiry_after_order_lock_wait`. Section 11 item 14 covered at the route layer. |
+| T13/T14/T25/T26, F2, A18 | Omitted or invalid CSRF returns 400 with the order still Shipped. Forged fields, malformed JSON and oversized bodies are rejected. Stored markup in item names, address and tracking renders as text. Only Shipped cards offer confirmation. Pending, error and success feedback stays on the selected card. | Global CSRF and bounded request parsing, Jinja autoescaping and a local script that updates `textContent`. HTTP/rendered HTML in `test_buyer_orders.py::test_delivery_requires_valid_csrf`, `::test_delivery_rejects_uncontracted_body`, `::test_rendered_order_details_escape_stored_text_and_offer_shipped_delivery` and `::test_orders_page_handles_empty_history_and_safe_load_error`. Browser controller with DOM/HTTP doubles in `tests/buyer_orders_ui.test.cjs`. Section 11 item 13 covered at the route layer. |
+| T04/T16, F5/F8 | A conditional write conflict or a failed commit rolls back without a delivery event. The PostgreSQL audit reader sees Delivered when the event is recorded. | Delivery transaction and typed post-commit audit. HTTP/SQLite in `test_buyer_orders.py::test_conditional_delivery_conflict_rolls_back` and `::test_delivery_commit_failure_rolls_back_without_success_audit`. Committed visibility verified in the PostgreSQL contention test. |
+
+### Validation
+
+Local validation used Python 3.13.2 from the worktree's `.venv` and portable Node
+22.18.0. Before startup, the effective Compose config showed project
+`eece503m-buyer-orders-pg`, images
+`eece503m-buyer-orders-postgres:marketplace-17-alpine` and
+`eece503m-buyer-orders-postgres:gateway-17-alpine`, loopback ports 55437 and
+55438, and project-specific `marketplace-data` and `gateway-data` volumes.
+Both test database URLs were set to the dedicated, migrated PostgreSQL 17.12
+instances `marketplace_test` and `gateway_test`. After testing, both Buyer
+database containers were stopped and their volumes retained. The existing
+`eece503m-marketplace` project still had all four containers running.
+
+| Executed command (PowerShell, worktree root) | Result |
+| --- | --- |
+| `.venv/Scripts/python.exe -m pip check` | No broken requirements |
+| `.venv/Scripts/python.exe -m ruff check .` | Passed |
+| `.venv/Scripts/python.exe -m ruff format --check .` | Passed |
+| `git diff --check` | Passed |
+| `.venv/Scripts/python.exe -m alembic upgrade head` and `.venv/Scripts/python.exe -m alembic -n gateway upgrade head` | Both histories migrated |
+| `.venv/Scripts/python.exe -m alembic check` and `.venv/Scripts/python.exe -m alembic -n gateway check` | No new upgrade operations in either history |
+| `.venv/Scripts/python.exe -m pytest -q --basetemp .venv/pytest-buyer-targeted tests/test_buyer_orders.py tests/test_buyer_orders_postgres.py tests/test_seller_orders.py tests/test_contract.py tests/test_http.py` | 148 passed, including all seven Buyer PostgreSQL cases |
+| `.venv/Scripts/python.exe -m pytest --basetemp .venv/pytest-buyer-final --tb=short` | 1,245 passed, including all 89 PostgreSQL cases |
+| `.venv/buyer-node/node.exe --test tests/account_ui.test.cjs tests/buyer_orders_ui.test.cjs` | 38 passed |
+
+The first focused run used pytest's default Windows temp directory and hit an
+access error there during fixture setup. The workspace-local `--basetemp` resolved
+it. The first full run passed 1,243 tests with
+`.venv/Scripts/python.exe -m pytest --basetemp .venv/pytest-buyer-full --tb=short`.
+Self-review reproduced a form parsing edge case with
+`.venv/Scripts/python.exe -m pytest -q --basetemp .venv/pytest-buyer-form-repro --tb=short 'tests/test_buyer_orders.py::test_delivery_rejects_uncontracted_body[form]'`
+(one failed case). Flask-WTF had already parsed the form while checking CSRF.
+Delivery now explicitly rejects form transports with 415 before taking write locks.
+`.venv/Scripts/python.exe -m pytest -q --basetemp .venv/pytest-buyer-body tests/test_buyer_orders.py -k uncontracted_body`
+passed all seven body-validation cases after the correction.
+
+The lifecycle exercise starts with a persisted Paid fixture, then calls the
+real Seller ship and Buyer deliver handlers. Real payment end-to-end evidence,
+W1/W2 integration and A13/T12/T40 recovery remain open on this branch. Recovery
+is deferred for coordination with Abd Rahman. Python 3.12 CI and Compose smoke
+remain pending for the eventual PR.
+The stdout audit sink has a crash window after commit. Log access and retention
+are section 12B team decisions.
+
+### Separate independent W3/W5 review
+
+On November 25, 2026, Nour reported that the separate W3/W5 reviewer found no
+blocking security or integration findings and judged the feature ready for PR
+submission subject to CI. The reviewer reported 1,156 non-PostgreSQL Python
+tests and 38 Node tests passed, along with Ruff lint, formatting, dependency
+checks and `git diff --check`. The reviewer inspected the PostgreSQL tests
+and Compose smoke workflow. Independent execution was limited to the reported
+non-PostgreSQL Python, Node, Ruff, dependency and diff checks. Reviewer identity,
+tool/model and exact commands were unrecorded. The local validation above and
+the author follow-up table below record author-executed checks.
+
+1. **Low severity, stale Buyer stub references.** Historical Seller and Section 2
+   evidence now points to the current W3/W5 evidence. A13/T12/T40 checkout
+   recovery remains deferred for coordination with Abd Rahman.
+2. **Low severity, collapsed display whitespace.** Buyer order shipping
+   addresses and tracking numbers now use scoped `white-space: pre-wrap`.
+   `test_rendered_order_details_escape_stored_text_and_offer_shipped_delivery`
+   verifies line breaks and repeated spaces in the escaped output and the
+   stylesheet rule for those values.
+
+| Author-executed follow-up command | Result |
+| --- | --- |
+| `.venv/Scripts/python.exe -m pytest -q --basetemp .venv/pytest-buyer-review tests/test_buyer_orders.py tests/test_contract.py tests/test_seller_orders.py::test_real_seller_shipping_then_buyer_delivery tests/test_section2_real_features.py` | 38 passed |
+| `.venv/buyer-node/node.exe --test tests/buyer_orders_ui.test.cjs` | 2 passed |
+| `.venv/Scripts/python.exe -m ruff check .` and `.venv/Scripts/python.exe -m ruff format --check .` | Passed |
+| `git diff --check` | Passed |
+
+On November 25, 2026, the separate Codex reviewer `w3w5_followup_review`
+inspected the actual follow-up diff and relevant contract, policy, OpenAPI and
+threat-model evidence. It confirmed both low-severity fixes and
+found no blockers. The reviewer flagged ambiguous wording about independent
+PostgreSQL and Compose execution. The review record above now states the scope
+explicitly.
+
+| Independently executed follow-up command | Result |
+| --- | --- |
+| `.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider --basetemp .venv/pytest-buyer-independent-review tests/test_buyer_orders.py::test_rendered_order_details_escape_stored_text_and_offer_shipped_delivery tests/test_contract.py tests/test_seller_orders.py::test_real_seller_shipping_then_buyer_delivery` | 8 passed |
+| `.venv/Scripts/python.exe -m ruff check --no-cache .` and `.venv/Scripts/python.exe -m ruff format --check --no-cache .` | Passed |
+| `git diff --check` | Passed |
 
 ## Nour payment gateway and client
 
@@ -788,3 +992,62 @@ redirect body or contacting the redirect target.
 The follow-up passed Ruff lint and formatting checks and 190 focused tests
 across the gateway, payment protocol, checkout, OpenAPI, and Section 2 suites,
 with both dedicated PostgreSQL databases migrated.
+
+### W1/W2 on merged PRs #15 and #16
+
+The local integration uses fresh PostgreSQL databases and fresh Compose
+volumes. It does not reuse charges created under the old gateway-key derivation.
+The coordinator now passes `sha256(buyer_id:key:fingerprint)` as the same
+opaque key accepted by W1/W2. The merged coordinator owns durable binding,
+the marketplace transaction, and the payment audit.
+
+- **A13, T12/T40** — `test_checkout_retry_after_marketplace_rollback` verifies
+  the committed fingerprint and exact derived key, original charge recovery,
+  and one order and payment with one stock decrement and coupon redemption.
+  Changed addresses and equal-price item substitutions return 409 without
+  gateway dispatch. Concurrent unchanged recovery returns one 201 and one 200.
+  A changed server price keeps the gateway key, receives 409 and leaves the
+  original charge and unresolved binding available for reconciliation.
+- **T16/T25/T40** — The rollback test matches `payment_unrecorded` to the actual
+  charge ID, status, amount, currency and Buyer. An independent marketplace
+  read confirms the charge has no payment after rollback. A matching retry
+  attaches that charge once. The event excludes the shipping address.
+- **A11/A14–A17** — Real HTTP and PostgreSQL checks cover approval, decline,
+  replay, last-unit and coupon contention. In
+  `test_real_payment_shipping_and_buyer_delivery`, a verified real charge leads
+  to Paid, then the owning Seller ships and the Buyer confirms delivery. The
+  Buyer detail endpoint and orders page are reachable, and the stored payment
+  still references the original gateway charge.
+
+Reconciliation compares the charge ID from `payment_unrecorded` with the
+gateway charge and marketplace payment. A charge with no matching marketplace
+payment can remain unresolved if checkout cannot resume. An audit entry also
+requires the marketplace to have verified the response and emitted the event.
+The systems commit independently. Any deployment retaining pre-change charge
+data must reconcile unresolved charges under the old key derivation before
+allowing retries. Automated reconciliation remains outside W1/W2.
+
+PR #15 removed the attempt deletion path. Its existing
+`payment_attempted=false` describes the current request only. A same-key peer
+may have dispatched, while the checkout UI can start with a different key.
+Abd Rahman and Joud own that cross-request/UI follow-up. The conflict text
+`Use a new checkout.` is also an Abd Rahman follow-up because an earlier charge
+may need reconciliation. This integration leaves those behaviors intact.
+Abd Rahman retains final W4 coverage, including the broader Section 2 scenario
+and final live attack checklist with the real client.
+
+| Integrated validation command | Result |
+| --- | --- |
+| `python -m pytest -q tests/test_gateway_postgres.py` | 15 passed |
+| `python -m pytest` | 1,321 passed with PostgreSQL configured |
+| `python -m pytest -m postgres -q` | 106 passed, 1,215 deselected |
+| `python -m pip check`, `python -m ruff check .`, `python -m ruff format --check .` | Passed, 99 files formatted |
+| `python -m alembic upgrade head`, `python -m alembic check`, `python -m alembic downgrade base`, then upgrade and check again, including the same sequence with `-n gateway` | Passed for both histories, no drift |
+| `node --test tests/account_ui.test.cjs tests/buyer_orders_ui.test.cjs` | 38 passed |
+| `python scripts/smoke.py` inside the isolated Compose service | Passed |
+| Live Compose checkout, same-key replay, Seller ship, Buyer deliver, Buyer detail | 201 Paid, then 200 for each subsequent step |
+
+Self-review checked the integrated diff against the contracts and confirmed that
+checkout, Buyer and Seller runtime code, central authorization and migrations
+match the merged baseline. A separate final review and latest-head GitHub CI
+remain pending for the integrated version.

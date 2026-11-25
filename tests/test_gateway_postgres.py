@@ -17,8 +17,13 @@ from werkzeug.serving import make_server
 from gateway import create_app
 from gateway.models import Charge
 from gateway.models import db as gateway_db
-from marketplace.models import Coupon, Order, OrderItem, Payment, Product, db
+from marketplace.models import CheckoutAttempt, Coupon, Order, OrderItem, Payment, Product, User, db
 from marketplace.services import inventory
+from marketplace.services.checkout_input import (
+    gateway_idempotency_key,
+    parse_checkout_request,
+    request_fingerprint,
+)
 from marketplace.services.gateway_client import MAX_RESPONSE_BYTES
 from shared.payments import verify_result
 from tests.test_checkout_postgres import _client, _payload, _race
@@ -47,11 +52,14 @@ def pg_gateway():
         }
     )
     keys = set()
+    app.extensions["test_charge_requests"] = []
 
     @app.after_request
     def record_test_keys(response):
         if request.path == "/api/charges":
-            keys.add(request.get_json()["idempotency_key"])
+            key = request.get_json()["idempotency_key"]
+            keys.add(key)
+            app.extensions["test_charge_requests"].append(key)
         return response
 
     try:
@@ -221,15 +229,17 @@ def test_checkout_races_using_real_gateway(checkout_with_gateway, pg_gateway, ki
         assert coupon.uses_count == int(bool(coupon_code))
 
 
-@pytest.mark.parametrize("price_changed", [False, True])
+@pytest.mark.parametrize("retry_kind", ["unchanged", "changed_checkout", "concurrent", "price"])
 def test_checkout_retry_after_marketplace_rollback(
-    checkout_with_gateway, pg_gateway, monkeypatch, price_changed
+    checkout_with_gateway, pg_gateway, monkeypatch, retry_kind
 ):
     world = checkout_with_gateway
     app = world["app"]
     product_id = world["plenty"][0]
     client, token = _client(app, world["buyers"][0])
-    payload = _payload(product_id)
+    payload = _payload(product_id, coupon_code=world["coupon"])
+    parsed = parse_checkout_request(payload)
+    fingerprint = request_fingerprint(parsed)
 
     def fail_after_charge(*args):
         raise RuntimeError("Injected marketplace failure after charge")
@@ -240,24 +250,61 @@ def test_checkout_retry_after_marketplace_rollback(
             submit(client, token, payload)
 
     (original_charge,) = stored_charges(pg_gateway)
+    (unrecorded,) = [row for row in world["audit_records"] if row["event"] == "payment_unrecorded"]
+    assert unrecorded["charge_id"] == original_charge.id
+    assert unrecorded["reason"] == "post_charge_rollback"
+    assert unrecorded["payment_status"] == original_charge.status == "Approved"
+    assert unrecorded["amount_cents"] == original_charge.amount_cents == 900
+    assert unrecorded["currency"] == original_charge.currency
+    assert payload["shipping_address"] not in json.dumps(unrecorded)
+    assert not any(row["event"] == "payment" for row in world["audit_records"])
     with app.app_context():
+        attempt = db.session.scalars(
+            select(CheckoutAttempt).where(CheckoutAttempt.idempotency_key == parsed.idempotency_key)
+        ).one()
+        assert attempt.request_hash == fingerprint and attempt.order_id is None
+        assert unrecorded["actor_id"] == attempt.buyer_id
+        assert original_charge.idempotency_key == gateway_idempotency_key(
+            attempt.buyer_id, parsed.idempotency_key, fingerprint
+        )
         assert (
             db.session.scalar(select(Payment).where(Payment.charge_id == original_charge.id))
             is None
         )
         stored_product = db.session.get(Product, product_id)
         assert stored_product.stock == 50
-        if price_changed:
+        if retry_kind == "price":
             stored_product.price_cents += 10
             db.session.commit()
 
-    replay = submit(client, token, payload)
-    assert replay.status_code == (409 if price_changed else 201)
+    calls = pg_gateway[0].extensions["test_charge_requests"]
+    assert len(calls) == 1
+    if retry_kind == "changed_checkout":
+        for change in (
+            {"shipping_address": "Another street"},
+            {"items": [{"product_id": world["plenty"][1], "quantity": 1}]},
+        ):
+            rejected = submit(client, token, {**payload, **change})
+            assert rejected.status_code == 409
+            assert rejected.json["error"]["details"]["payment_attempted"] is True
+        assert len(calls) == 1
+    if retry_kind == "concurrent":
+        email = world["buyers"][0]
+        results = _race(app, [(email, payload), (email, payload)])
+        assert sorted(status for status, _ in results) == [200, 201]
+        assert len({body["order"]["id"] for _, body in results}) == 1
+    else:
+        replay = submit(client, token, payload)
+        assert replay.status_code == (409 if retry_kind == "price" else 201)
+    assert calls == [original_charge.idempotency_key] * 2
     (retained_charge,) = stored_charges(pg_gateway)
     assert retained_charge.id == original_charge.id
+    if retry_kind != "price":
+        final = submit(client, token, payload)
+        assert final.status_code == 200 and final.json["replayed"] is True
     with app.app_context():
         payment = db.session.scalar(select(Payment).where(Payment.charge_id == original_charge.id))
-        if price_changed:
+        if retry_kind == "price":
             assert payment is None
             assert replay.json["error"]["code"] == "conflict"
             assert replay.json["error"]["details"]["payment_attempted"] is True
@@ -267,8 +314,47 @@ def test_checkout_retry_after_marketplace_rollback(
             assert rejection["reason"] == "gateway_key_conflict"
             assert rejection["request_id"] == replay.headers["X-Request-ID"]
         else:
-            assert payment.order_id == replay.json["order"]["id"]
-        assert db.session.get(Product, product_id).stock == 50 - int(not price_changed)
+            assert payment.order_id == final.json["order"]["id"]
+            assert len([row for row in world["audit_records"] if row["event"] == "payment"]) == 1
+        assert db.session.get(Product, product_id).stock == 50 - int(retry_kind != "price")
+        coupon = db.session.scalars(select(Coupon).where(Coupon.code == world["coupon"])).one()
+        assert coupon.uses_count == int(retry_kind != "price")
+    assert len(calls) == 2
+
+
+def test_real_payment_shipping_and_buyer_delivery(checkout_with_gateway, pg_gateway):
+    world = checkout_with_gateway
+    app = world["app"]
+    product_id = world["plenty"][0]
+    buyer, buyer_token = _client(app, world["buyers"][0])
+    with app.app_context():
+        seller_email = db.session.get(User, db.session.get(Product, product_id).seller_id).email
+    seller, seller_token = _client(app, seller_email)
+    checkout = submit(buyer, buyer_token, _payload(product_id))
+    assert checkout.status_code == 201
+    assert checkout.json["order"]["status"] == "Paid"
+    order_id = checkout.json["order"]["id"]
+    tracking = "INTEGRATION-TRACKING"
+    shipped = seller.post(
+        f"/api/seller/orders/{order_id}/ship",
+        json={"tracking_number": tracking},
+        headers={"X-CSRFToken": seller_token},
+    )
+    assert shipped.status_code == 200
+    assert shipped.json["order"]["status"] == "Shipped"
+    delivered = buyer.post(
+        f"/api/buyer/orders/{order_id}/deliver", json={}, headers={"X-CSRFToken": buyer_token}
+    )
+    assert delivered.status_code == 200
+    assert delivered.json["order"]["status"] == "Delivered"
+    assert delivered.json["order"]["tracking_number"] == tracking
+    assert buyer.get(f"/api/buyer/orders/{order_id}").json["order"]["status"] == "Delivered"
+    assert buyer.get("/orders").status_code == 200
+    (charge_row,) = stored_charges(pg_gateway)
+    with app.app_context():
+        payment = db.session.scalars(select(Payment).where(Payment.order_id == order_id)).one()
+        assert payment.charge_id == charge_row.id and payment.status == "Approved"
+        assert db.session.get(Order, order_id).status == "Delivered"
 
 
 def test_checkout_rejects_a_modified_response_from_real_gateway(checkout_with_gateway, pg_gateway):
