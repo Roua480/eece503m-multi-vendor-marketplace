@@ -129,6 +129,10 @@ def request_fingerprint(request):
     return hashlib.sha256(canonical_json(body)).hexdigest()
 
 
-def gateway_idempotency_key(buyer_id, idempotency_key):
-    """Contract derivation: buyer-scoped, so two buyers' keys can never collide."""
-    return hashlib.sha256(f"{buyer_id}:{idempotency_key}".encode()).hexdigest()
+def gateway_idempotency_key(buyer_id, idempotency_key, fingerprint):
+    """Contract derivation: buyer-scoped AND bound to the exact checkout request.
+
+    Two buyers' keys never collide, and a modified checkout can never obtain the gateway's
+    stored charge for the original request under the same client key (T12/T40).
+    """
+    return hashlib.sha256(f"{buyer_id}:{idempotency_key}:{fingerprint}".encode()).hexdigest()

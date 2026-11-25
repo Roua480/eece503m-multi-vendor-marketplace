@@ -59,11 +59,11 @@ sequenceDiagram
     G->>G: RBAC (Buyer) + P3 (published, not own) → audit allow/deny
     G->>C: handler runs only if allowed
     C->>C: strict schema, normalize, request fingerprint
-    C->>DB: replay? else INSERT checkout_attempt (unique buyer+key)
+    C->>DB: replay? else INSERT and COMMIT checkout_attempt binding, then lock it
     C->>DB: lock buyer FOR SHARE, products FOR UPDATE (sorted IDs)
     C->>C: re-run authorize(P3) on locked rows, one seller, stock
-    C->>DB: subtotal from DB prices; locked coupon quote; cap discount
-    C->>PG: charge {label, total, USD, sha256(buyer:key)} + bearer token
+    C->>DB: subtotal from DB prices, locked coupon quote, discount capped
+    C->>PG: charge {label, total, USD, sha256(buyer:key:fingerprint)} + bearer token
     Note over C,PG: Trust boundary 2 — response must be HMAC-verified and bound
     PG-->>C: {payment{...request_hash...}, signature}
     C->>C: verify signature (Nour) + re-check amount/currency/key/hash/charge ID
@@ -184,8 +184,10 @@ Live demo against the running stack (after inventory and gateway modules merge):
 - **Two databases cannot commit atomically.** If the marketplace rolls back after an
   approved charge (an exceptional case: unverifiable response, reused charge ID, a
   helper bug or a database failure), the buyer is charged with no order.
-  - If nothing changed, a same-key retry is safe: the gateway returns the same stored
-    charge, so the order is created once and nothing is charged twice.
+  - The key's request binding is committed before the charge, so it survives the
+    rollback (T12/T40 fix, November 25). An unchanged same-key retry resumes it: the
+    gateway returns the same stored charge, so the order is created once and nothing is
+    charged twice. A changed request under that key gets 409 before the gateway is called.
   - If the price, coupon or stock changed in between, the retry is refused with 409
     (the gateway's stored request hash no longer matches), so a different amount is
     never charged, but the original charge stays without an order.
@@ -197,5 +199,7 @@ Live demo against the running stack (after inventory and gateway modules merge):
   Compose deployment. Many IPs can still guess coupons slowly.
 - **Shipping addresses are stored in plaintext** in the marketplace DB (never logged).
 - **Idempotency rows never expire.** That is acceptable for coursework; Stripe prunes keys after 24h.
-- Concurrency evidence currently uses contract-conforming fakes for inventory/coupon/
-  gateway. It must be re-run with the owners' real modules before final submission.
+- Concurrency evidence now uses the real inventory and coupon modules; the gateway is
+  still the test fake. It must be re-run with Nour's real gateway before submission.
+- This appendix keeps the November 17 checkout analysis. The agreed register is
+  Marketplace Threat Model v2 (T01–T27, T40–T42); current evidence is in ACCEPTANCE.md.
