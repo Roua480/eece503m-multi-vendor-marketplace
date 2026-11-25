@@ -809,7 +809,10 @@ def test_helper_that_commits_is_detected_and_no_order_is_created(app, client, ga
     with pytest.raises(RuntimeError, match="must not commit"):
         post(client, payload)
     assert count(app, Order) == 0 and gateway.calls == 0
-    assert count(app, CheckoutAttempt) == 0  # The commit was refused, not just detected.
+    # The commit was refused, not just detected: no order exists. The binding row was
+    # committed before the helper ran and is kept (review M1); the retry resumes it.
+    with app.app_context():
+        assert db.session.scalar(select(CheckoutAttempt)).order_id is None
     app.extensions["checkout_ports"] = checkout_fakes.ports(gateway)
     assert post(client, payload).status_code == 201  # Same key still works afterwards.
 
@@ -829,7 +832,7 @@ def test_helper_that_swallows_the_refusal_still_aborts_checkout(app, client, gat
     login(client)
     with pytest.raises(RuntimeError, match="tried to end"):
         post(client, body(ids["Demo Notebook"]))
-    assert count(app, Order) == 0 and count(app, CheckoutAttempt) == 0
+    assert count(app, Order) == 0 and count(app, CheckoutAttempt) == 1
 
 
 def test_injected_ports_are_ignored_outside_testing(app):

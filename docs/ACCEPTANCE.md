@@ -734,16 +734,22 @@ at the same total → old code: Y paid with X's charge.
 
 **Control.**
 
-1. `marketplace/services/checkout.py::_reserve` commits the attempt row on its own,
-   BEFORE any lock or gateway call. `checkout` then locks it `FOR UPDATE` (lock order:
-   attempt → Buyer → products → coupon).
+1. `marketplace/services/checkout.py::_reserve` commits the attempt row on its own, BEFORE
+   any lock or gateway call. It refuses to commit if anything else is pending in the
+   Session. `checkout` then locks the row `FOR UPDATE` (lock order: attempt → Buyer →
+   products → coupon).
 2. `_resolve_attempt`: same key + same fingerprint + no order RESUMES (the gateway returns
    its stored charge); a different fingerprint is 409 with `payment_attempted=true` and no
    gateway call.
-3. `_release` deletes an attempt only when THIS request created it and stopped before
-   dispatch (`payment_attempted=false`), preserving the checkout page's key-release rule.
+3. A binding is never deleted. The first version released a new attempt after a
+   pre-payment failure; the PR #15 independent review (M1) showed that a concurrent
+   same-key request could already have been charged through it, so release was removed.
+   `payment_attempted` still reports what THIS request did; the checkout page discards
+   its key after `false`.
 4. Defence in depth: `checkout_input.gateway_idempotency_key(buyer_id, key, fingerprint)`
    binds the gateway key to the exact request (CONTRACTS.md step 6).
+5. A verified charge whose order rolls back is audited as `payment_unrecorded` with the
+   charge ID, status and amount, for reconciliation (review S1).
 
 No schema or migration change: the existing unique `(buyer_id, idempotency_key)` row is used.
 
@@ -752,37 +758,54 @@ No schema or migration change: the existing unique `(buyer_id, idempotency_key)`
 | Test | Layer | Proves |
 | --- | --- | --- |
 | `tests/test_checkout_recovery.py::test_binding_survives_the_rollback_unresolved` | SQLite HTTP | Binding committed, survives a post-charge rollback |
-| `::test_unchanged_retry_completes_with_the_original_charge` | SQLite HTTP | Resume completes the order with the ORIGINAL charge ID; one charge; stock −1 once; later retry replays |
+| `::test_unchanged_retry_completes_with_the_original_charge` | SQLite HTTP | Resume completes with the ORIGINAL charge ID; one charge; stock −1 once; later retry replays |
 | `::test_modified_retry_cannot_reuse_the_original_charge` (address, card, items at the same total, quantity) | SQLite HTTP | Nour's scenario: 409, `payment_attempted=true`, zero extra gateway calls, no order |
-| `::test_request_binding_is_committed_before_the_gateway_is_called` | SQLite HTTP | An independent connection sees the committed binding at charge time |
-| `::test_pre_payment_failure_of_a_resumed_attempt_keeps_its_binding` | SQLite HTTP | A resumed attempt is never released |
-| `::test_pre_payment_failure_of_a_new_attempt_releases_the_key` | SQLite HTTP | A definitive pre-payment rejection releases only its own attempt |
+| `::test_request_binding_is_committed_before_the_gateway_is_called` | SQLite file DB, separate connection | The committed binding is visible to another connection at charge time |
+| `::test_pre_payment_failure_of_a_resumed_attempt_keeps_its_binding` | SQLite HTTP | A resumed attempt keeps its binding |
+| `::test_pre_payment_failure_keeps_the_binding_for_that_exact_request` | SQLite HTTP | No release: same key + changed cart is 409; a new key works; the same request completes later |
+| `::test_resumer_charge_survives_the_creators_pre_payment_failure` | SQLite HTTP | Review M1 sequence: creator fails before payment, resumer is charged and rolls back, binding intact, recovery completes with one charge |
+| `::test_lost_binding_still_cannot_reuse_the_original_charge` | SQLite HTTP | Step 6 defence: even with the row deleted, a different cart gets a NEW charge |
+| `::test_post_charge_rollback_is_audited_for_reconciliation` | SQLite HTTP | `payment_unrecorded` names the exact charge, status and amount; no address |
 | `tests/test_checkout_review_regressions.py::test_unchanged_retry_of_an_unresolved_attempt_resumes_it` | SQLite HTTP | Unresolved + unchanged request resumes |
 | `tests/test_checkout_postgres.py::test_concurrent_retries_of_a_charged_but_rolled_back_checkout_create_one_order` | PostgreSQL threads | Two simultaneous resumes: one 201, one 200, one charge, stock 49 |
 | `tests/test_checkout_postgres.py::test_modified_retry_after_a_rolled_back_charge_is_refused_on_postgres` | PostgreSQL | Nour's scenario on PostgreSQL |
 | `tests/test_checkout_money_and_input.py::test_gateway_key_is_bound_to_the_exact_checkout_request` | Unit | Gateway key differs for any request change |
 
-**Updated expectations.** These existing tests asserted the old (vulnerable) behaviour that
-the attempt row disappears after a post-charge rollback. They now assert it survives:
+**Updated expectations.** Tests that asserted the attempt row disappears now assert it is
+kept, because the binding is never deleted. After a post-charge rollback:
 `test_checkout.py::test_unverifiable_gateway_result_never_creates_an_order`,
 `::test_failure_after_real_inventory_decrement_rolls_back_checkout` and
 `test_checkout_review_regressions.py::test_post_charge_conflict_preserves_uncertainty_and_rolls_back`.
-The "pending" case of `::test_reused_or_unresolved_keys_never_report_safe_to_discard`
-now binds the unresolved attempt to a different request, since an unchanged request
-correctly resumes. Pre-payment release tests are unchanged and still expect zero rows.
+After a pre-payment failure inside checkout:
+`test_checkout_review_regressions.py::test_committed_session_revocation_after_guard_blocks_payment`,
+`::test_absolute_session_expiry_during_checkout_is_denied_before_gateway`,
+`::test_definitive_new_attempt_conflicts_report_no_payment`,
+`test_checkout.py::test_helper_that_commits_is_detected_and_no_order_is_created`,
+`::test_helper_that_swallows_the_refusal_still_aborts_checkout` and
+`test_checkout_postgres.py::test_session_changes_while_checkout_waits_on_postgres_locks_block_payment`.
+All still require 403/409, `payment_attempted=false`, zero gateway calls and no order.
+Guard rejections (before checkout runs) still create no row. The "pending" case of
+`::test_reused_or_unresolved_keys_never_report_safe_to_discard` binds the unresolved attempt
+to a different request, since an unchanged request correctly resumes.
 
-**Commands.** `python -m pytest tests/test_checkout_recovery.py tests/test_checkout.py
-tests/test_checkout_review_regressions.py tests/test_checkout_money_and_input.py -q`, then
-`python -m pytest -m "not postgres"`. PostgreSQL cases run with `python -m pytest -m postgres`
-against dedicated migrated databases, or in CI. Results are recorded in the PR; the author
-environment could not install the project dependencies, so only the 44 pure unit tests were
-executed there.
+**Executed results.** First PR #15 head: `python -m pytest -m "not postgres"` → 1140 passed,
+84 deselected (Windows, Python 3.12.6). CI quality, postgres and compose-smoke passed on
+push and pull_request. The postgres job sets `TEST_DATABASE_URL`, so PostgreSQL tests run
+there rather than skip. The review-fix commit must be re-run the same way; record its
+results in the PR.
 
 **Limits.**
 - The gateway is still the test-only FakeGateway, which stores charges by key and request
   hash exactly as CONTRACTS.md requires of Nour's gateway. W2/W4 must be repeated with
   the real client and persistent gateway.
 - A charge followed by a marketplace failure that is never retried remains a charge
-  without an order (T40), needing reconciliation outside this project.
+  without an order (T40). `payment_unrecorded` identifies it; reconciliation itself is
+  outside this project.
 - If prices change before the unchanged retry, the gateway refuses the same key with a
   different amount (409), so the original charge also needs reconciliation.
+- Bindings never expire, and a key that failed before payment stays bound to its request.
+  The checkout page always uses a new key after an explicit `payment_attempted=false`.
+- The creator/resumer interleaving is proven by a deterministic sequential test plus the
+  PostgreSQL concurrent-resume test; no test forces the exact thread interleaving with
+  events. Deadlock freedom against concurrent Admin suspension is argued from lock order,
+  not tested.

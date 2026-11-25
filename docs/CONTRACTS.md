@@ -249,9 +249,15 @@ honest 501; nothing else changes when it lands. Signatures are exactly as in the
     its stored charge for the same gateway key, so the order completes with one charge;
   - same key + any change (items, quantities, address, coupon, card): 409 `conflict` with
     `payment_attempted=true`, refused BEFORE the gateway is called;
-  - a failure before gateway dispatch deletes only an attempt this request created
-    (`payment_attempted=false`, matching the checkout page's key release). A resumed
-    attempt is never released, because an earlier try may already have been charged.
+  - a binding is never deleted. Even when this request stops before dispatch
+    (`payment_attempted=false`), a concurrent same-key request may already have used the
+    row to charge, so deleting it would lose recovery (independent review M1). The
+    checkout page discards its key after an explicit `false` and uses a new one; an API
+    client that reuses a key must resend exactly the same request.
+  - the binding commit persists only that row: pending changes from elsewhere abort it.
+  - after a verified charge whose order then rolls back, the coordinator audits
+    `payment_unrecorded` (`reason=post_charge_rollback`, charge ID, status, amount) so the
+    exact charge can be reconciled (T40). IDs and codes only.
   This is the coordinator's only commit besides the final one; helpers still never commit.
 - Rejected gateway results are audited after rollback as event `payment_rejected` with
   `reason` `verification_failed` or `gateway_key_conflict` and the server amount.

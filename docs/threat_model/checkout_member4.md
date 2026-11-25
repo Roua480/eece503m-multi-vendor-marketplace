@@ -59,11 +59,11 @@ sequenceDiagram
     G->>G: RBAC (Buyer) + P3 (published, not own) → audit allow/deny
     G->>C: handler runs only if allowed
     C->>C: strict schema, normalize, request fingerprint
-    C->>DB: replay? else INSERT checkout_attempt (unique buyer+key)
+    C->>DB: replay? else INSERT and COMMIT checkout_attempt binding, then lock it
     C->>DB: lock buyer FOR SHARE, products FOR UPDATE (sorted IDs)
     C->>C: re-run authorize(P3) on locked rows, one seller, stock
     C->>DB: subtotal from DB prices, locked coupon quote, discount capped
-    C->>PG: charge {label, total, USD, sha256(buyer:key)} + bearer token
+    C->>PG: charge {label, total, USD, sha256(buyer:key:fingerprint)} + bearer token
     Note over C,PG: Trust boundary 2 — response must be HMAC-verified and bound
     PG-->>C: {payment{...request_hash...}, signature}
     C->>C: verify signature (Nour) + re-check amount/currency/key/hash/charge ID

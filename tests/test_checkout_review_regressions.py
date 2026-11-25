@@ -69,7 +69,8 @@ def test_committed_session_revocation_after_guard_blocks_payment(
         and record.get("reason") == "session_invalid"
         for record in audit
     )
-    assert count(app, Order) == count(app, CheckoutAttempt) == 0
+    # The binding is kept even before payment (review M1): it is never deleted.
+    assert count(app, Order) == 0 and count(app, CheckoutAttempt) == 1
     with app.app_context():
         assert db.session.get(User, buyer_id).session_version == 2
         assert db.session.get(Product, product_id).stock == 10
@@ -114,7 +115,8 @@ def test_absolute_session_expiry_during_checkout_is_denied_before_gateway(
         and record.get("reason") == "session_invalid"
         for record in audit
     )
-    assert count(app, Order) == count(app, CheckoutAttempt) == 0
+    # The binding is kept even before payment (review M1): it is never deleted.
+    assert count(app, Order) == 0 and count(app, CheckoutAttempt) == 1
 
 
 @pytest.mark.parametrize("conflict", ["stock", "coupon_cap", "buyer_reuse"])
@@ -138,7 +140,8 @@ def test_definitive_new_attempt_conflicts_report_no_payment(app, client, world, 
     assert response.status_code == 409
     assert response.json["error"]["details"]["payment_attempted"] is False
     assert gateway.calls == expected_calls
-    assert count(app, Order) == count(app, CheckoutAttempt) == expected_calls
+    assert count(app, Order) == expected_calls
+    assert count(app, CheckoutAttempt) == expected_calls + 1  # Binding kept (M1).
 
 
 def test_post_charge_conflict_preserves_uncertainty_and_rolls_back(app, client, world):

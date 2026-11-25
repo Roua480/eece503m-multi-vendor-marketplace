@@ -18,11 +18,13 @@ Order of operations (each step is required by the PDF or CONTRACTS.md):
  3. Durably bind the key to the request fingerprint (own commit, before any lock or
     charge), so a rollback after a charge cannot erase it (T12/T40). Then lock that
     row; a concurrent twin waits on it and replays. Unchanged retries of an unresolved
-    attempt resume it; a pre-payment failure releases only an attempt it created.
+    attempt resume it. A binding is never deleted: once another request may have used
+    it to charge, deleting it would lose recovery (independent review M1).
  4. Expire the identity map, lock the buyer (FOR SHARE) and products (FOR UPDATE,
     sorted ID order), then re-run central authorization (P3) on those fresh rows.
  5. One seller, enough stock, server-side subtotal, locked coupon quote, capped discount.
- 6. Charge with a buyer-scoped gateway key; accept only a verified result whose
+ 6. Charge with a gateway key bound to the buyer AND the request fingerprint; accept
+    only a verified result whose
     amount, currency, key and request hash match what THIS server computed.
  7. Approved: Paid order + items + Payment, decrement stock, redeem coupon.
     Declined: Failed order + items + Payment; stock and coupon untouched.
@@ -36,7 +38,7 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass
 
 from flask import current_app
-from sqlalchemy import delete, event, select
+from sqlalchemy import event, select
 from sqlalchemy.exc import IntegrityError
 
 from marketplace.audit import authorization_decision, emit, order_state_change, payment_event
@@ -191,30 +193,16 @@ def _reserve(session, buyer_id, idempotency_key, fingerprint):
         buyer_id=buyer_id, idempotency_key=idempotency_key, request_hash=fingerprint
     )
     session.add(attempt)
+    # This early commit must persist ONLY the binding, never pending work from elsewhere.
+    pending = (set(session.new) - {attempt}) | set(session.dirty) | set(session.deleted)
+    if pending:
+        raise RuntimeError("Unexpected pending changes before the checkout binding commit.")
     try:
         session.commit()
     except IntegrityError:
         session.rollback()  # PostgreSQL aborts the transaction after a unique violation.
         return None
     return attempt.id
-
-
-def _release(session, attempt_id):
-    """Delete an attempt this request created when it stopped BEFORE gateway dispatch.
-
-    Only then is it certain that no charge exists, so the key may be reused for a
-    corrected cart (matches payment_attempted=false). Never called after dispatch.
-    """
-    try:
-        session.execute(
-            delete(CheckoutAttempt).where(
-                CheckoutAttempt.id == attempt_id, CheckoutAttempt.order_id.is_(None)
-            )
-        )
-        session.commit()
-    except Exception:
-        session.rollback()
-        current_app.logger.error("Pre-payment checkout attempt could not be released.")
 
 
 # ---------------------------------------------------------------- locked checks
@@ -379,7 +367,7 @@ class _Outcome:
     amount_cents: int
 
 
-def _locked_checkout(session, ports, buyer_id, request, attempt, now, trace):
+def _locked_checkout(session, ports, buyer_id, request, fingerprint, attempt, now, trace):
     # The route's unlocked pre-check loaded products into the identity map. Expire
     # everything so the locked SELECTs below repopulate from current committed rows.
     session.expire_all()
@@ -409,9 +397,7 @@ def _locked_checkout(session, ports, buyer_id, request, attempt, now, trace):
         "test_card_label": request.test_card_label,
         "amount_cents": total,
         "currency": CURRENCY,
-        "idempotency_key": gateway_idempotency_key(
-            buyer_id, request.idempotency_key, request_fingerprint(request)
-        ),
+        "idempotency_key": gateway_idempotency_key(buyer_id, request.idempotency_key, fingerprint),
     }
     _require_valid_session(actor, buyer_id)
     trace["amount_cents"] = total
@@ -419,6 +405,7 @@ def _locked_checkout(session, ports, buyer_id, request, attempt, now, trace):
     payment = verify_payment_binding(_charge(session, ports, charge_request), charge_request)
     if session.scalar(select(Payment.id).where(Payment.charge_id == payment["charge_id"])):
         raise PaymentVerificationError("Charge is already bound to another order.")
+    trace["charge_id"], trace["payment_status"] = payment["charge_id"], payment["status"]
 
     approved = payment["status"] == "Approved"
     order = Order(
@@ -510,6 +497,26 @@ def _audit_rejection(buyer_id, reason, trace):
         current_app.logger.error("Checkout rejection audit event could not be written.")
 
 
+def _audit_unrecorded_charge(buyer_id, trace):
+    """A verified charge exists at the gateway but its order rolled back (T40).
+
+    Records exactly which charge needs reconciliation; IDs and codes only.
+    """
+    try:
+        emit(
+            "payment_unrecorded",
+            actor_id=buyer_id,
+            action="checkout.create",
+            reason="post_charge_rollback",
+            charge_id=trace["charge_id"],
+            payment_status=trace["payment_status"],
+            amount_cents=trace["amount_cents"],
+            currency=CURRENCY,
+        )
+    except Exception:
+        current_app.logger.error("Unrecorded-charge audit event could not be written.")
+
+
 def checkout(user, payload, *, ports=None, now=None):
     """Contract entry point. Raises ValidationError, ConflictError, AuthorizationDenied,
     PaymentVerificationError or CheckoutUnavailable; the route maps them to HTTP."""
@@ -543,12 +550,20 @@ def checkout(user, payload, *, ports=None, now=None):
             raise ConflictError("This checkout is still being processed. Retry shortly.")
         replayed = _resolve_attempt(session, attempt, buyer_id, fingerprint)
         if replayed is not None:
+            session.rollback()  # Release the attempt lock now, not at request teardown.
             return replayed
         # Only an attempt created by THIS request can prove nothing was charged yet.
         # A resumed attempt stays "payment may have happened" whatever fails next.
         trace["payment_attempted"] = created_id is None or attempt.id != created_id
         outcome = _locked_checkout(
-            session, ports, buyer_id, request, attempt, now if now is not None else utcnow(), trace
+            session,
+            ports,
+            buyer_id,
+            request,
+            fingerprint,
+            attempt,
+            now if now is not None else utcnow(),
+            trace,
         )
         session.commit()
     except BaseException as exc:
@@ -557,8 +572,8 @@ def checkout(user, payload, *, ports=None, now=None):
             # Helper/gateway failures after dispatch and reused-key conflicts
             # must preserve recovery. Missing phase information is uncertain.
             exc.payment_attempted = trace.get("payment_attempted", True)
-        if created_id is not None and trace.get("payment_attempted") is False:
-            _release(session, created_id)
+        if "charge_id" in trace and not isinstance(exc, PaymentVerificationError):
+            _audit_unrecorded_charge(buyer_id, trace)
         if isinstance(exc, PaymentVerificationError):
             _audit_rejection(buyer_id, "verification_failed", trace)
         elif isinstance(exc, GatewayConflict):

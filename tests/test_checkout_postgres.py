@@ -402,6 +402,6 @@ def test_session_changes_while_checkout_waits_on_postgres_locks_block_payment(
                 .select_from(CheckoutAttempt)
                 .where(CheckoutAttempt.buyer_id == buyer_id)
             )
-            == 0
+            == 1  # The binding is kept even before payment (review M1).
         )
         assert db.session.get(Product, world["plenty"][0]).stock == 50
