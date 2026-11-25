@@ -53,11 +53,13 @@ Owner evidence retained includes:
 - Abd Rahman: `tests/test_checkout.py`, `test_checkout_postgres.py`,
   `test_checkout_money_and_input.py`.
 
-The new sequential workflow exercises section 11 attacks 3, 4, 6, 7 (shipping),
-8 (fake gateway), 14 and 16, plus Seller order IDOR. Buyer IDOR/delivery remain gate/owner-test evidence where
-the real Buyer handlers are still stubs. Last-unit and coupon races remain separate
-PostgreSQL evidence; none establishes W4 with a real gateway. W5 page escaping and
-W6 account evidence remain their owners' responsibility, with existing tests retained.
+The sequential workflow exercises section 11 attacks 3, 4, 6, 7 (shipping),
+8 (fake gateway), 14 and 16, plus Seller order IDOR. The
+[Buyer W3/W5 evidence](ACCEPTANCE.md#buyer-orders-and-delivery-evidence-nour-w3w5)
+supersedes this snapshot's gate-only Buyer IDOR and delivery evidence with
+real handlers, PostgreSQL delivery tests, and rendered escaping checks.
+Last-unit and coupon races remain separate PostgreSQL evidence. W4 still requires
+the real gateway. W6 and other W5 page evidence remain with their owners.
 
 ## Required owner follow-ups
 
@@ -65,7 +67,7 @@ W6 account evidence remain their owners' responsibility, with existing tests ret
 | --- | --- | --- |
 | Joud - T07/T16, F2/F4/F8 | Implemented on `feature/account-denial-audit`: account/phone, Admin and logout rechecks use a shared account helper that audits an explicit session rejection or delegates the final decision to central `authorize`. Fresh locks, responses and rollback boundaries are preserved. | `tests/test_account_denial_audit.py` covers nine operations with committed version revocation, suspension and absolute expiry, plus valid controls. `tests/test_account_denial_audit_postgres.py` forces real User-lock waits for version revocation and expiry. Tests require 403, unchanged account data, no success/provider call and exactly one final denial correlated to the response. Execution/CI evidence is in ACCEPTANCE.md and the feature PR; unexecuted PG cases are not claimed passed. |
 | Mhamad - T06/T07/T16, F4/F5/F8 | Finance coupon creation currently uses the gate's actor ID without a fresh locked actor authorization recheck before insert/commit. A suspension/role change after the gate can precede creation. | In Mhamad's own PR, use a fresh actor lock and central `authorize` in the existing transaction; stop and audit on denial. Race suspension/role/version revocation after the gate and prove no coupon or success event. Preserve coupon helper commit ownership. |
-| Nour / Abd Rahman - T11/T12/T18/T40 | Gateway persistence/client and real payment recovery remain pending. Buyer order list/detail/delivery also remain Nour's stubs. | Real gateway signed/bound outcomes and persistent replay, real-module concurrency/live attacks, owned Buyer rows and audited Shipped-to-Delivered. Repeat Section 2 integration with the real client after merge. |
+| Nour / Abd Rahman - T11/T12/T18/T40 | Gateway persistence/client and A13/T12/T40 checkout recovery remain pending. Recovery is deferred for coordination with Abd Rahman. | Real gateway signed/bound outcomes and persistent replay, plus real-module concurrency/live attacks. Repeat Section 2 integration with the real client after merge. |
 | Roua - T14 / W5 | Seller HTML pages remain deferred. The merged APIs are covered; a JSON test is not rendered-page evidence. | Implement owned pages and escaping tests; preserve central actions and owner-filtered queries. |
 
 These gaps were found by reviewing current code, not inferred from the old snapshot.

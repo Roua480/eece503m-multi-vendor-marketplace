@@ -495,16 +495,23 @@ def test_audit_failure_does_not_retry_or_undo_committed_shipping(app, client, or
     assert stored(app, orders["Paid"]) == ("Shipped", TRACKING)
 
 
-def test_buyer_delivery_gate_and_stub_are_preserved(app, client, orders):
+def test_real_seller_shipping_then_buyer_delivery(app, client, orders, audit):
     buyer = app.test_client()
     login(buyer)
     path = f"/api/buyer/orders/{orders['Paid']}/deliver"
     assert buyer.post(path, headers=csrf(buyer)).status_code == 403
     login(client, "seller")
     assert ship(client, orders["Paid"]).status_code == 200
-    # Nour's real delivery handler is not implemented at this main snapshot.
-    assert buyer.post(path, headers=csrf(buyer)).status_code == 501
     assert stored(app, orders["Paid"]) == ("Shipped", TRACKING)
+    assert ship(client, orders["Paid"], "REPLACEMENT").status_code == 403
+    response = buyer.post(path, headers=csrf(buyer))
+    assert response.status_code == 200 and response.json["order"]["status"] == "Delivered"
+    assert buyer.post(path, headers=csrf(buyer)).status_code == 403
+    assert stored(app, orders["Paid"]) == ("Delivered", TRACKING)
+    assert [(event["from_state"], event["to_state"]) for event in changes(audit)] == [
+        ("Paid", "Shipped"),
+        ("Shipped", "Delivered"),
+    ]
     assert client.get("/seller/orders").status_code == 501
 
 
@@ -513,6 +520,5 @@ def test_only_completed_seller_order_api_statuses_change():
     for path in [BASE, BASE + "/{order_id}", BASE + "/{order_id}/ship"]:
         for operation in spec["paths"][path].values():
             assert operation["x-status"] == "implemented" and "501" not in operation["responses"]
-    for path in ["/seller/orders", "/api/buyer/orders/{order_id}/deliver"]:
-        operation = next(iter(spec["paths"][path].values()))
-        assert operation["x-status"] == "stub" and "501" in operation["responses"]
+    operation = spec["paths"]["/seller/orders"]["get"]
+    assert operation["x-status"] == "stub" and "501" in operation["responses"]

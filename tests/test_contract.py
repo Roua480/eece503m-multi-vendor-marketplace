@@ -49,6 +49,20 @@ def test_every_stub_has_named_owner_and_honest_contract_status():
         assert "501" in operation["responses"]
 
 
+def test_buyer_orders_contract_marks_all_four_handlers_implemented():
+    paths = specification()["paths"]
+    operations = [
+        paths["/orders"]["get"],
+        paths["/api/buyer/orders"]["get"],
+        paths["/api/buyer/orders/{order_id}"]["get"],
+        paths["/api/buyer/orders/{order_id}/deliver"]["post"],
+    ]
+    for operation in operations:
+        assert operation["x-status"] == "implemented"
+        assert "501" not in operation["responses"]
+    assert operations[-1]["security"] == [{"cookieAuth": [], "csrfToken": []}]
+
+
 def test_gateway_contract_matches_its_routes():
     app = gateway_factory(
         {
