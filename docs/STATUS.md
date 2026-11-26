@@ -89,15 +89,23 @@ Current evidence and remaining limits are recorded in ACCEPTANCE.md.
 Checkout now verifies signed session version and absolute expiry against the fresh
 locked Buyer row, and rechecks immediately before gateway dispatch after resource
 waits. Invalid sessions deny and audit without payment or checkout persistence.
-A service 409 includes payment_attempted; the Buyer UI releases only a first,
-confirmed uncharged attempt. Reused keys, post-charge failures and uncertain retries
-retain recovery. Original checkout/coupon interfaces and commit ownership remain.
+A service 409 includes `payment_attempted`. The November 23 UI change allowed
+a fresh key after a first response reported `false` and kept the key for known
+uncertain outcomes. That flag describes the current request. The separate final
+review reproduced a concurrent same-key scenario in which a peer dispatched
+payment and the UI could start again with a fresh key. Abd Rahman and Joud were
+notified. The [review record](ACCEPTANCE.md#separate-final-w1w2-review) tracks
+this open checkout/UI issue.
 
 The threat-model PDF preserves its original 31 pages and adds three dated SMS/
 checkout pages with data flows, provider trust boundary, phone privacy and SMS-cost
 abuse, evidence references and deployment limits. SMS remains unconfigured/inactive
-and T27 only partly mitigated; T40 real-gateway recovery remains open. Risk acceptance
-and independent reviewer approval have not been claimed.
+and T27 remains partly mitigated. Subsequent [real-gateway validation](ACCEPTANCE.md#w1w2-on-merged-prs-15-and-16)
+verified same-key recovery on PostgreSQL and the Paid, Shipped and Delivered
+lifecycle. T40 remains open for cross-database reconciliation. Abd Rahman retains
+final W4 validation. The separate W1/W2 review found no implementation blocker
+for PR submission. The reported verdict does not constitute risk acceptance
+or latest-head CI evidence.
 
 
 Checkout guard 403/422 rejections now identify the current request as uncharged,

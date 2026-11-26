@@ -948,11 +948,13 @@ failures to `PaymentVerificationError`. The coordinator continues to own the
 browser response, stock and coupon writes, and payment audit. Its existing test
 fakes remain available for focused fault injection.
 
-The release handoff to Abd Rahman is to use the existing `charge_gateway` port
-with the private Compose gateway URL and the two distinct service credentials,
-rerun the cross-owner Section 2 scenario with the real client, and retain the
-T40 same-key recovery and manual-reconciliation boundary. Section 12B decisions
-remain with the team. Buyer order and delivery features remain W3/W5 work.
+The release handoff to Abd Rahman originally called for using the existing
+`charge_gateway` port with the private Compose gateway URL and distinct service
+credentials. The [merged PR validation](#w1w2-on-merged-prs-15-and-16) now covers
+the real client, PostgreSQL same-key recovery, and Seller shipping through Buyer
+delivery. See also [merged Buyer W3/W5 evidence](#buyer-orders-and-delivery-evidence-nour-w3w5).
+Abd Rahman retains the broader real-client Section 2 scenario and final W4 live
+checks. T40 reconciliation and the team’s Section 12B decisions remain open.
 
 ### Local validation
 
@@ -983,7 +985,8 @@ python -c "from scripts.attack_checkout import Session, product; buyer=Session('
 ```
 
 Self-review inspected the tracked diff and all three new code/test files against
-the contracts. The separate AI diff review and latest-head CI are pending.
+the contracts. This was the pre-integration self-review. The integrated commit
+has a [separate final review record](#separate-final-w1w2-review).
 
 The redirect regression `test_checkout_rejects_redirect_over_http_without_reading_its_body`
 uses the real HTTP adapter and a gateway response with a redirect location and a
@@ -1049,5 +1052,43 @@ and final live attack checklist with the real client.
 
 Self-review checked the integrated diff against the contracts and confirmed that
 checkout, Buyer and Seller runtime code, central authorization and migrations
-match the merged baseline. A separate final review and latest-head GitHub CI
-remain pending for the integrated version.
+match the merged baseline. The separate final review is recorded below.
+Latest-head GitHub CI remains pending.
+
+### Separate final W1/W2 review
+
+Nour reported on November 27, 2026 that the separate independent review
+conversation completed its review of
+`c0028413a9cac2dc21e271d3ffaf346da2b59dcc` on `nour/gateway` and gave a
+**Ready for PR** verdict with no W1/W2 implementation blockers. The reviewer is
+identified here by the separate review conversation. The reviewer name or model,
+exact review execution date, and reviewer-run test totals were not supplied.
+The validation table above records the author-run evidence for the reviewed
+commit, including 1,321 pytest, 106 PostgreSQL, 15 focused gateway and 38
+frontend passes, both migration histories, and live Compose checkout and delivery.
+
+- **Medium, reproduced, open (T12/T40, A13).** A same-key peer can dispatch
+  payment while another checkout reports `payment_attempted=false` for its own
+  pre-dispatch failure. The UI can then discard the original key and submit a
+  purchase under a fresh key, leaving a risk of a second charge. PR #15 keeps the
+  original binding, and that protection is scoped to the original key. Nour
+  confirmed that Abd Rahman (checkout) and Joud (Buyer checkout UI) were notified.
+  The checkout and UI behavior remain an unresolved cross-owner follow-up.
+- **Low, open.** The gateway client applies a two-second connect timeout and a
+  five-second read-inactivity timeout, with a size limit on the streamed
+  success body. Those limits do not enforce an end-to-end deadline. A peer
+  that keeps the response active can extend the call while checkout holds
+  locks. Recorded as a W1/W2 limitation without a transport change.
+
+The review verdict is for PR submission. Final W4 and the broader real-client
+Section 2 rerun remain with Abd Rahman. T40 manual reconciliation remains
+necessary for unresolved charges across the two independent commits, and the
+checkout conflict wording about starting a new checkout remains an open
+Abd Rahman follow-up.
+
+For the documentation follow-up, Ruff lint and format checks passed
+(99 Python files already formatted), and
+`python -m pytest -q -p no:cacheprovider tests/test_contract.py tests/test_payments.py tests/test_gateway_client.py`
+passed all 53 tests. The new documentation anchors and `git diff --check`
+also passed. These checks were run for the follow-up, separate from the
+independent review and the integrated validation above.
