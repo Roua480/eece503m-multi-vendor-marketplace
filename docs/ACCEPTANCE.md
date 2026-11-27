@@ -1130,7 +1130,10 @@ Checks for this follow-up:
 - Marketplace/gateway Alembic upgrade/check and marketplace downgrade to
   `0003_verified_phone` then upgrade: **passed** on disposable test databases.
 - Ruff lint, formatting (99 files) and `git diff --check`: **passed**.
-- Full Python suite running; final result to be recorded below.
+- Full `python -m pytest -q` in the isolated Python 3.12.16 test container:
+  **1196 passed, 99 skipped** (465.96 s). Those 99 PostgreSQL tests were executed
+  separately above with **99 passed**. No failing or unexplained skipped checks.
+  The same final backend and route implementation was used for both runs.
 
 This is a self-reviewed fix, not a separate independent review. Draft PR #19 still
 depends on PR #18, latest-head CI and a separate review. The added route/action and
