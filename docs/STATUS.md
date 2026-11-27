@@ -116,3 +116,21 @@ cover committed revocation, suspension and expiry across nine operations; real
 PostgreSQL lock-wait cases are separate evidence. See SECTION2_INTEGRATION.md and
 ACCEPTANCE.md. Finance/gateway/Seller-page work and log retention/access decisions
 remain with their existing owners; no new risk acceptance is recorded.
+
+
+## Joud checkout recovery safety follow-up (November 27, 2026)
+
+Supersedes the earlier UI key-release descriptions above: every dispatched checkout
+keeps its original key and request across failures/reloads, including the first
+`payment_attempted=false` response. That flag describes only the current request
+and cannot exclude a concurrent peer charge. Local validation before dispatch can
+still be corrected. A confirmed order permits an explicit new purchase.
+The recovery panel links to My orders and explains operator reconciliation when a
+payment cannot complete; an empty order list cannot establish that no charge exists.
+Safe server-backed attempt retirement remains unavailable. Gateway implementation
+and real-module race/attack evidence remain with Nour and Abd Rahman.
+
+T41 is mitigated by the existing Admin self-suspension control; named verification
+is recorded in ACCEPTANCE.md. Joud's account/Admin/logout handlers take no product
+locks, so the L2 user-then-product lock pattern does not occur in those handlers.
+T42 remains with Roua/Abd Rahman; no decision is made on their behalf.

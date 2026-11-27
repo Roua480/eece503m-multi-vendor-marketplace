@@ -927,6 +927,38 @@ explicitly.
 | `git diff --check` | Passed |
 
 
+## Joud checkout key retention evidence (November 27, 2026)
+
+Branch: `joud/checkout-recovery-safety`, based on updated `main` at `84bd1fe`.
+This entry supersedes all earlier statements in this file that the browser releases
+an attempt after a first rejection or `payment_attempted=false`.
+
+| Threat / finding | Abuse sequence and safe outcome | Control and named verification | Evidence layer / limit |
+| --- | --- | --- | --- |
+| T12/T40, concurrent peer charge | A same-key peer has charged while this browser receives its first 403/409/422 with `payment_attempted=false`. Keep the key; block changed input; reload and retry the original request. | `marketplace/assets/accounts.js`, `pay`; `tests/account_ui.test.cjs`: `first HTTP ... with payment_attempted=false cannot retire a peer's charged attempt` (400/401/403/409/422/429/501/502/500), `pre-charge rejection HTTP ... on an uncertain retry retains the original key`, `local validation before dispatch permits correction without saving an attempt` | Node DOM/HTTP doubles verify browser behavior. No actual gateway charge or concurrent backend execution is claimed. |
+| T40, L1 recovery guidance | Payment was approved but its order rolled back; a changed price prevents completion. Offer a direct My orders link and explain reconciliation; do not suggest an empty order list proves no charge. | `marketplace/templates/checkout.html`; `tests/test_accounts.py::test_pages_assets_and_checkout_filtering`; existing controller tests `an unresolved attempt cannot be cleared by the new-order handler`, `a confirmed order survives reload and only an explicit new purchase clears it` | An unresolved attempt cannot safely start a new checkout with the current API. Operator reconciliation and server-backed attempt retirement remain outside this UI change. |
+
+L2 inspection: Joud's `accounts.locked_user`, Admin `operation`, and `auth.logout`
+lock only User rows, then update account fields. No product lock follows, so the
+reported user/product foreign-key lock cycle is absent from these handlers. No
+lock mode was changed and no PostgreSQL deadlock test is claimed. Product handlers
+and T42 remain Roua/Abd Rahman's work.
+
+Validation: `node --test tests/account_ui.test.cjs tests/buyer_orders_ui.test.cjs`
+**44 passed**. `python -m ruff check .` and
+`python -m ruff format --check .` passed (96 files); `git diff --check` passed.
+`python -m pytest` could not collect: the system Python 3.11 lacks `flask_login`.
+An ignored `.local/checkout-tests` Python 3.12 environment was created, but Windows
+Application Control blocked its interpreter (error 4551). Installing the pinned
+requirements in a separate ignored Python 3.11 environment failed because
+`deprecated==3.0.1` requires Python >=3.12. No dependencies or system policies were
+changed to bypass these requirements. The T41 and checkout-rendering Python tests
+were inspected but were **not executed in this session**. Full Python/CI verification
+remains pending; no PostgreSQL or live gateway result is claimed.
+Separate AI diff review and latest-head CI are still required before merge; neither
+has been performed or claimed in this session. No teammate message was sent.
+
+
 ## T41 Admin self-suspension decision (Joud, November 27, 2026)
 
 Decision: **mitigated**, adopting recommendation C1 to prevent the sole Admin
