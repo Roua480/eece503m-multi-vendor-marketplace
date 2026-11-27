@@ -15,7 +15,6 @@
       const message = response.status === 501 ? "This feature is awaiting service integration. Please try again later." : data.error?.message;
       const error = new Error(message || "Request failed. Please try again.");
       error.status = response.status;
-      error.paymentAttempted = data.error?.details?.payment_attempted;
       throw error;
     }
     return data;
@@ -125,7 +124,6 @@
   });
   async function pay(recoverPrevious) {
     if (busy || storageBlocked) return;
-    const previousAttempt = attempt;
     busy = true;
     invalidateQuote();
     syncControls();
@@ -157,14 +155,9 @@
       showOrder(order, data.replayed);
     } catch (error) {
       result.textContent = error.message;
-      // A rejection on a retry says nothing about the original payment's outcome.
-      // Only a first request's definitive pre-charge rejection can release its key.
-      const beforeCharge = [400, 401, 429, 501].includes(error.status)
-        || ([403, 409, 422].includes(error.status) && error.paymentAttempted === false);
-      if (!previousAttempt && beforeCharge) {
-        try { saveAttempt(null); }
-        catch (storageError) { result.textContent = storageError.message; }
-      }
+      // payment_attempted describes only this request. A same-key peer may
+      // already have charged, even on the first response seen by this page.
+      // Keep every dispatched attempt bound until an order is confirmed.
     }
     finally { busy = false; syncControls(); }
   }

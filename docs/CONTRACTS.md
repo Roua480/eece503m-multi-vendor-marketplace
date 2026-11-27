@@ -252,8 +252,8 @@ honest 501; nothing else changes when it lands. Signatures are exactly as in the
   - a binding is never deleted. Even when this request stops before dispatch
     (`payment_attempted=false`), a concurrent same-key request may already have used the
     row to charge, so deleting it would lose recovery (independent review M1). The
-    checkout page discards its key after an explicit `false` and uses a new one; an API
-    client that reuses a key must resend exactly the same request.
+    checkout page retains its key after every dispatched request, including an explicit
+    `false`; any client that reuses a key must resend exactly the same request.
   - the binding commit persists only that row: pending changes from elsewhere abort it.
   - after a verified charge whose order then rolls back, the coordinator audits
     `payment_unrecorded` (`reason=post_charge_rollback`, charge ID, status, amount) so the
@@ -271,19 +271,19 @@ honest 501; nothing else changes when it lands. Signatures are exactly as in the
   The route defaults unknown phase to true. This does not prove any earlier request
   was uncharged: browser retries must retain the original key after an uncertain
   response, including after a later validation, permission or rate-limit error.
-  A first, newly generated browser attempt may discard its key after a service
-  409 only when this flag is explicitly false. Existing-key/reservation conflicts
-  default true, even before a gateway call in the current request. Gateway dispatch
-  and post-charge helper failures also stay true. No retry of an uncertain attempt
-  may discard its key based on a later false flag.
+  No browser attempt may discard its key based on this flag, even on its first
+  response: a concurrent same-key peer may already have charged. Existing-key/reservation
+  conflicts default true, even before a gateway call in the current request. Gateway
+  dispatch and post-charge helper failures also stay true. Starting another purchase
+  requires a confirmed order; permanently unresolved payments need operator reconciliation.
+  No server-backed attempt retirement mechanism is currently implemented.
   Checkout rechecks valid_session against the freshly locked Buyer row and again
   immediately before dispatch, including session version and absolute expiry. A
   failed recheck is an audited 403, with no gateway call and no checkout commit.
   Checkout guard validation/authorization rejections also include false: the
-  checkout handler has not run. This permits a first attempt to be corrected when
-  products become Draft or disappear after the page loads. Other actions retain
-  their existing envelopes; an earlier uncertain retry must still keep its key. No helper signature, request
-  body, transaction boundary or payment policy changes.
+  checkout handler has not run for this request. This does not establish that a peer
+  is uncharged. Other actions retain their existing envelopes. No helper signature,
+  request body, transaction boundary or payment policy changes.
 - Shared money helpers live in `marketplace/services/pricing.py`
   (`percentage_discount_cents` uses Decimal ROUND_HALF_UP; discounts are capped at the
   subtotal). Coupon preview and checkout should both use them so they agree to the cent.

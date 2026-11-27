@@ -68,16 +68,18 @@ test("different sellers and fractional quantities never reach the payment API", 
   assert.equal(ui.requests.length, 0);
 });
 
-test("unavailable integration is explained and a rejected attempt can be corrected", async () => {
+test("unavailable integration preserves the dispatched attempt", async () => {
   const ui = browser();
   ui.setStatus(501);
   await ui.submit();
   assert.match(ui.nodes.result.textContent, /awaiting service integration/);
+  const original = ui.requests[0].payload;
   ui.inputs[0].value = "2";
-  ui.setStatus(201);
   await ui.submit();
-  assert.equal(ui.requests.length, 2);
-  assert.notEqual(ui.requests[0].payload.idempotency_key, ui.requests[1].payload.idempotency_key);
+  assert.equal(ui.requests.length, 1);
+  ui.setStatus(201);
+  await ui.retry();
+  assert.deepEqual(ui.requests[1].payload, original);
 });
 
 test("coupon preview displays server totals without charging or sending an address", async () => {
@@ -109,16 +111,26 @@ for (const status of [400, 401, 403, 409, 422, 429, 501]) {
   });
 }
 
-test("only a confirmed first-request pre-payment validation failure releases its key", async () => {
-  const ui = browser();
-  ui.setStatus(422, false);
-  await ui.submit();
-  assert.equal(ui.storage.size, 0);
-  ui.inputs[0].value = "2";
-  ui.setStatus(201);
-  await ui.submit();
-  assert.notEqual(ui.requests[0].payload.idempotency_key, ui.requests[1].payload.idempotency_key);
-});
+for (const status of [400, 401, 403, 409, 422, 429, 501, 502, 500]) {
+  test(`first HTTP ${status} with payment_attempted=false cannot retire a peer's charged attempt`, async () => {
+    const ui = browser();
+    // Model a peer that already charged under this key, while this request failed.
+    ui.setStatus(status, false);
+    await ui.submit();
+    const original = ui.requests[0].payload;
+    assert.equal(ui.storage.size, 1);
+    assert.equal(ui.nodes["new-order"].hidden, true);
+    ui.nodes["new-order"].handlers.click();
+    ui.inputs[0].value = "2";
+    await ui.submit();
+    assert.equal(ui.requests.length, 1);
+    const reloaded = browser(ui.storage);
+    reloaded.setStatus(201);
+    await reloaded.retry();
+    assert.deepEqual(reloaded.requests[0].payload, original);
+    assert.match(reloaded.nodes.result.textContent, /Paid/);
+  });
+}
 
 for (const [status, attempted] of [[422, true], [422, undefined], [403, true], [403, undefined], [409, true], [409, undefined]]) {
   test(`first-request HTTP ${status} with payment_attempted=${attempted} preserves recovery`, async () => {
@@ -315,46 +327,8 @@ test("phone forms send protected contract inputs and clear sensitive fields on s
 });
 
 
-test("a first confirmed pre-charge conflict permits a corrected cart with a fresh key", async () => {
-  const ui = browser();
-  ui.setStatus(409, false);
-  await ui.submit();
-  assert.equal(ui.storage.size, 0);
-  ui.inputs[0].value = "2";
-  ui.setStatus(201);
-  await ui.submit();
-  assert.equal(ui.requests.length, 2);
-  assert.notEqual(ui.requests[0].payload.idempotency_key, ui.requests[1].payload.idempotency_key);
-  assert.match(ui.nodes.result.textContent, /Paid/);
-});
-
-test("a pre-charge conflict on an uncertain retry never releases the original key", async () => {
-  const ui = browser();
-  ui.setStatus(0);
-  await ui.submit();
-  const original = ui.requests[0].payload;
-  ui.setStatus(409, false);
-  await ui.retry();
-  assert.equal(ui.storage.size, 1);
-  const reloaded = browser(ui.storage);
-  await reloaded.retry();
-  assert.deepEqual(reloaded.requests[0].payload, original);
-});
-
-
-for (const status of [403, 422]) {
-  test(`a confirmed guard rejection HTTP ${status} permits first-attempt cart correction`, async () => {
-    const ui = browser();
-    ui.setStatus(status, false);
-    await ui.submit();
-    assert.equal(ui.storage.size, 0);
-    ui.inputs[0].value = "2";
-    ui.setStatus(201);
-    await ui.submit();
-    assert.equal(ui.requests.length, 2);
-    assert.notEqual(ui.requests[0].payload.idempotency_key, ui.requests[1].payload.idempotency_key);
-  });
-  test(`a confirmed guard rejection HTTP ${status} retains an earlier uncertain attempt`, async () => {
+for (const status of [403, 409, 422]) {
+  test(`pre-charge rejection HTTP ${status} on an uncertain retry retains the original key`, async () => {
     const ui = browser();
     ui.setStatus(0);
     await ui.submit();
@@ -367,3 +341,14 @@ for (const status of [403, 422]) {
     assert.deepEqual(reloaded.requests[0].payload, original);
   });
 }
+
+test("local validation before dispatch permits correction without saving an attempt", async () => {
+  const ui = browser();
+  ui.inputs[0].value = "1.5";
+  await ui.submit();
+  assert.equal(ui.requests.length, 0);
+  assert.equal(ui.storage.size, 0);
+  ui.inputs[0].value = "1";
+  await ui.submit();
+  assert.equal(ui.requests.length, 1);
+});
