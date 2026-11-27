@@ -751,8 +751,7 @@ at the same total → old code: Y paid with X's charge.
 3. A binding is never deleted. The first version released a new attempt after a
    pre-payment failure; the PR #15 independent review (M1) showed that a concurrent
    same-key request could already have been charged through it, so release was removed.
-   `payment_attempted` still reports what THIS request did; the checkout page discards
-   its key after `false`.
+   `false` is now only sent for a retired key (see "Checkout attempt lease" below).
 4. Defence in depth: `checkout_input.gateway_idempotency_key(buyer_id, key, fingerprint)`
    binds the gateway key to the exact request (CONTRACTS.md step 6).
 5. A verified charge whose order rolls back is audited as `payment_unrecorded` with the
@@ -769,8 +768,8 @@ No schema or migration change: the existing unique `(buyer_id, idempotency_key)`
 | `::test_modified_retry_cannot_reuse_the_original_charge` (address, card, items at the same total, quantity) | SQLite HTTP | Nour's scenario: 409, `payment_attempted=true`, zero extra gateway calls, no order |
 | `::test_request_binding_is_committed_before_the_gateway_is_called` | SQLite file DB, separate connection | The committed binding is visible to another connection at charge time |
 | `::test_pre_payment_failure_of_a_resumed_attempt_keeps_its_binding` | SQLite HTTP | A resumed attempt keeps its binding |
-| `::test_pre_payment_failure_keeps_the_binding_for_that_exact_request` | SQLite HTTP | No release: same key + changed cart is 409; a new key works; the same request completes later |
-| `::test_resumer_charge_survives_the_creators_pre_payment_failure` | SQLite HTTP | Review M1 sequence: creator fails before payment, resumer is charged and rolls back, binding intact, recovery completes with one charge |
+| `::test_pre_payment_failure_retires_the_key_for_good` | SQLite HTTP | Row kept; replaced on November 27: the key is retired, so a changed cart AND the same request later get `checkout_retired`; a new key works |
+| `::test_retired_key_can_never_be_charged` | SQLite HTTP | Replaces the M1 resumer sequence: after the creator's pre-payment failure no request can charge under the key |
 | `::test_lost_binding_still_cannot_reuse_the_original_charge` | SQLite HTTP | Step 6 defence: even with the row deleted, a different cart gets a NEW charge |
 | `::test_post_charge_rollback_is_audited_for_reconciliation` | SQLite HTTP | `payment_unrecorded` names the exact charge, status and amount; no address |
 | `tests/test_checkout_review_regressions.py::test_unchanged_retry_of_an_unresolved_attempt_resumes_it` | SQLite HTTP | Unresolved + unchanged request resumes |
@@ -816,6 +815,63 @@ results in the PR.
   PostgreSQL concurrent-resume test; no test forces the exact thread interleaving with
   events. Deadlock freedom against concurrent Admin suspension is argued from lock order,
   not tested.
+
+### Checkout attempt lease and key retirement (Abd Rahman, T12/T40, November 27, 2026)
+
+**Finding (Nour, cross-owner review of the gateway integration).** `payment_attempted=false`
+described only the current request. Sequence: request R1 creates attempt K; a same-key
+duplicate R2 resumes K first, is charged, then fails after the charge; R1 then stops before
+dispatch and answers `false`. The checkout page trusts `false` on a first attempt,
+discards K and pays again with a new key: two charges. The key may be released only if the
+whole attempt can safely be retired.
+
+**Control** (`marketplace/services/checkout.py`, migration
+`0004_checkout_attempt_lease`).
+
+1. `_reserve` writes `lease_expires_at = now + 60 s`. While the lease is valid only the
+   creating request may act on the attempt (`_lock_resolved_attempt`). A duplicate rolls
+   back, waits (polls up to 5 s), then replays the order, gets `checkout_retired`, or gets
+   a retryable 409 `conflict` with `payment_attempted=true`. It never calls the gateway
+   while the creator may still stop before payment.
+2. If the lease-holding creator fails before dispatch with a domain error, `_retire`
+   locks the row in a new transaction and requires no order and a still-valid lease. It
+   then sets `retired_at` and commits. Only after that does the response say `false`. If
+   retirement is not certain (expired lease or database error), the answer is `true`.
+3. `_resolve_attempt` refuses a retired key first: 409 `checkout_retired`,
+   `payment_attempted=false`, no gateway call, for the same or any changed request.
+4. Any other creator failure (after dispatch, verification failure, helper error) clears
+   the lease, so an unchanged retry resumes immediately and recovers the stored charge.
+   Success clears it in the final commit. A creator that crashed stops blocking when
+   the lease expires; resumers then report `true` whatever happens.
+5. Bindings are still never deleted (review M1). The lease and retire writes touch only
+   the attempt row and stay first in the lock order.
+
+**Browser.** No change is required: the existing rule (discard only after an explicit
+`false` on a first attempt) is now safe because `false` implies a retired key. Joud is
+asked to confirm, and may additionally treat code `checkout_retired` on a retry as
+"start a new checkout" (it also carries `false`).
+
+**Tests.**
+
+| Test | Layer | Proves |
+| --- | --- | --- |
+| `tests/test_checkout_recovery.py::test_duplicate_cannot_charge_while_the_creator_holds_the_attempt` | SQLite, duplicate in a second thread between binding and lock | Nour's scenario: duplicate 409 `true` with no gateway call; creator `false`; retry of the kept key → `checkout_retired`; zero charges |
+| `::test_pre_payment_failure_retires_the_key_for_good` | SQLite HTTP | Retired row; changed cart and the same request both refused; a new key works |
+| `::test_retired_key_can_never_be_charged` | SQLite HTTP | Delayed duplicate after retirement: no charge |
+| `::test_creator_that_stopped_without_cleanup_blocks_resume_only_until_its_lease_ends` | SQLite HTTP | Live lease: retryable 409 `true`; expired lease: resume completes; success clears the lease |
+| `::test_creator_whose_lease_expired_never_claims_no_payment` | SQLite HTTP | Without a valid lease the creator answers `true` and does not retire |
+| `::test_post_dispatch_failure_releases_the_lease_for_an_immediate_retry` | SQLite HTTP | Post-charge failure leaves the row resumable at once |
+| `tests/test_checkout_postgres.py::test_duplicate_waiting_on_the_creator_never_charges_a_key_reported_unpaid` | PostgreSQL threads, `pg_stat_activity` lock wait | The duplicate queues on the creator's row lock; creator stops before payment and retires; duplicate gets `checkout_retired`; zero gateway calls |
+
+Existing tests are unchanged apart from the two replaced rows above; post-charge recovery,
+concurrent same-key replay and the session-revocation races keep their expectations.
+
+**Executed results.** To be filled from the PR run: `python -m pytest -m "not postgres"`
+locally and the three CI jobs (the postgres job runs the PostgreSQL race).
+
+**Limits.** A duplicate that arrives while a live creator is still working waits at most
+5 s and may get a retryable 409. A creator process that dies holds the key for up to 60 s.
+Gateway W2/W4 reruns with Nour's real client are still pending.
 
 ## Buyer orders and delivery evidence (Nour W3/W5)
 
