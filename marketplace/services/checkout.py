@@ -319,13 +319,13 @@ def _lock_actor(session, buyer_id):
     return actor
 
 
-def _require_valid_session(actor, buyer_id):
+def _require_valid_session(actor, buyer_id, *, action="checkout.create"):
     # The HTTP guard can precede logout/password/phone changes or a lock wait.
     # Recheck the signed session against the fresh Buyer row before charging.
     if not valid_session(actor):
         authorization_decision(
             actor_id=buyer_id,
-            action="checkout.create",
+            action=action,
             allowed=False,
             policy="account",
             reason="session_invalid",
@@ -695,3 +695,73 @@ def checkout(user, payload, *, ports=None, now=None):
         raise
     _audit(outcome)
     return CheckoutResult(order=outcome.order, replayed=False)
+
+
+def _authorize_retirement_actor(session, buyer_id):
+    actor = session.scalar(
+        select(User)
+        .where(User.id == buyer_id)
+        .with_for_update(read=True)
+        .execution_options(populate_existing=True)
+    )
+    _require_valid_session(actor, buyer_id, action="checkout.retire")
+    if not authorize(actor, "checkout.retire", {}).allowed:
+        raise AuthorizationDenied()
+
+
+def retire_unused_checkout(user, key):
+    """Commit a missing-key tombstone, or confirm an existing retirement.
+
+    Never infer no charge from missing orders or an expired lease. Any existing
+    non-retired attempt is uncertain and cannot be closed through this operation.
+    A unique-key conflict with checkout re-reads under lock before deciding.
+    """
+    from marketplace.services.checkout_input import IDEMPOTENCY_KEY
+
+    if not isinstance(key, str) or not IDEMPOTENCY_KEY.fullmatch(key):
+        raise ValidationError("Invalid checkout key.")
+    session = db.session()
+    buyer_id = user.id
+    try:
+        attempt = _find_attempt(session, buyer_id, key, lock=True)
+        actor_locked = False
+        if attempt is None:
+            # Acquire SHARE before the FK insert's KEY SHARE, avoiding a lock
+            # upgrade behind a concurrent Admin. No attempt row is locked yet.
+            _authorize_retirement_actor(session, buyer_id)
+            actor_locked = True
+            attempt = CheckoutAttempt(
+                buyer_id=buyer_id,
+                idempotency_key=key,
+                request_hash="0" * 64,
+                retired_at=utcnow(),
+                lease_expires_at=None,
+            )
+            session.add(attempt)
+            try:
+                session.flush()
+            except IntegrityError:
+                # Release the actor before waiting on the winner's attempt,
+                # then use checkout's attempt -> actor order with fresh reads.
+                session.rollback()
+                actor_locked = False
+                attempt = _find_attempt(session, buyer_id, key, lock=True)
+        if not actor_locked:
+            _authorize_retirement_actor(session, buyer_id)
+        if attempt is None or attempt.retired_at is None or attempt.order_id is not None:
+            raise ConflictError("This checkout may have been charged. Retry it or check My orders.")
+        attempt_id = attempt.id
+        session.commit()
+    except BaseException:
+        session.rollback()
+        raise
+    try:
+        emit(
+            "checkout_retired",
+            actor_id=buyer_id,
+            action="checkout.retire",
+            resource_type="CheckoutAttempt",
+            resource_id=attempt_id,
+        )
+    except Exception:
+        current_app.logger.error("Checkout retirement audit event could not be written.")

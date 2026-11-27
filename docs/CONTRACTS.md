@@ -537,3 +537,39 @@ the initial gate allow is followed by exactly one final authorization deny with
 its policy/reason and the response's request ID. Success events are not emitted for
 these rejected operations. No payload, permission, status, helper signature, session
 rule or transaction boundary changes. Log access/retention remains a team decision.
+
+
+### Closing an unused key after a checkout guard rejection (T12/T40)
+
+`POST /api/checkout/retire` accepts exactly `{idempotency_key}` and is protected by
+Buyer-only `checkout.retire` with CSRF and independent 10/minute IP/account limits.
+It does not load products or weaken `checkout.create` P3. The Buyer ID always comes
+from the authenticated session. The coordinator service refreshes and locks the
+actor and rechecks the signed session and central authorization before committing.
+
+A key with no attempt gets a permanent `CheckoutAttempt` tombstone: `retired_at`
+is set, `lease_expires_at` is null, `order_id` is null, and `request_hash` is a
+non-request sentinel of 64 zeroes. Checkout checks retirement before fingerprint
+matching, so delayed submissions can never charge under that key. No binding is
+deleted. An already retired key without an order is idempotently confirmed.
+Every other existing attempt returns 409, regardless of its lease age or whether
+it has an order: missing orders do not prove missing charges. This endpoint cannot
+retire live creators, unresolved/legacy attempts, or completed purchases.
+
+Missing-key insertion is serialized by the existing unique `(buyer_id, key)`
+constraint. It takes the actor SHARE lock before the foreign-key insert, avoiding
+a KEY SHARE-to-SHARE upgrade behind an Admin. If checkout wins the insert race,
+retirement rolls back (releasing the actor) before locking the winning attempt,
+then locks and rechecks the actor in checkout's attempt-before-actor order. Existing
+attempts use attempt-before-actor directly. No product locks or gateway calls occur.
+The operation owns only its metadata commit; normal checkout transaction ownership
+and the owner's creator-lease mechanism are unchanged. It reuses PR #18's
+`0004_checkout_attempt_lease`; no additional schema migration is needed.
+
+Only a committed response `{checkout_retired: true}` allows the browser to clear
+its key via Change this checkout. Failure, lost responses, malformed proof or an
+uncertain existing attempt preserves recovery; repeating a successful closure is
+safe. The button needs no shipping address and is serialized against Pay/Retry.
+Successful closure/confirmation emits `checkout_retired` after commit with the
+actor and attempt IDs, never the key or request payload. Potentially charged
+permanent failures still require reconciliation; this adds no refund/cancellation.

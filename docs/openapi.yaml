@@ -715,6 +715,66 @@ paths:
         in: path
         required: true
         schema: *id001
+  /api/checkout/retire:
+    post:
+      operationId: checkout_retire_POST__api_checkout_retire
+      summary: Permanently close an unused checkout key
+      description: Buyer-only operation independent of product availability. Commits a permanent
+        retired tombstone for a missing key, or confirms an existing retirement. An insert race
+        with checkout re-reads the winning row under lock. Any existing non-retired or completed
+        attempt returns 409, even when no order exists or its creator lease expired. Never
+        charges, refunds, deletes a binding, or bypasses checkout P3. Rate limit 10/minute per
+        IP and per Buyer. The UI may clear its key only after checkout_retired=true.
+      tags: [Abd Rahman]
+      x-owner: Abd Rahman
+      x-action: checkout.retire
+      x-service: marketplace
+      x-status: implemented
+      x-policies: []
+      security:
+      - cookieAuth: []
+        csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [idempotency_key]
+              properties:
+                idempotency_key:
+                  type: string
+                  minLength: 16
+                  maxLength: 128
+                  pattern: '^[A-Za-z0-9_-]+$'
+      responses:
+        '200':
+          description: Key is permanently retired and cannot ever charge.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [checkout_retired]
+                properties:
+                  checkout_retired:
+                    type: boolean
+                    enum: [true]
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
   /api/checkout:
     post:
       operationId: checkout_create_POST__api_checkout

@@ -13,7 +13,12 @@ from sqlalchemy import select
 from marketplace.auth import credential_action_key
 from marketplace.models import OrderItem, db
 from marketplace.policy import protected
-from marketplace.services.checkout import AttemptRetired, CheckoutUnavailable, checkout
+from marketplace.services.checkout import (
+    AttemptRetired,
+    CheckoutUnavailable,
+    checkout,
+    retire_unused_checkout,
+)
 from marketplace.services.errors import AuthorizationDenied, ConflictError, ValidationError
 from shared.http import error
 from shared.payments import PaymentVerificationError
@@ -73,6 +78,24 @@ def _checkout_error_details(exc):
 
 def register_checkout(app, checkout_context):
     limiter = app.extensions["team_limiter"]
+
+    @app.post("/api/checkout/retire")
+    @limiter.limit(CHECKOUT_RATE_LIMIT)
+    @limiter.limit(CHECKOUT_RATE_LIMIT, key_func=credential_action_key, scope="checkout-retire")
+    @protected("checkout.retire")
+    def checkout_retire():
+        data = request.get_json()
+        if not isinstance(data, dict) or set(data) != {"idempotency_key"}:
+            return error("validation_error", "Provide only idempotency_key.", 422)
+        try:
+            retire_unused_checkout(current_user._get_current_object(), data["idempotency_key"])
+        except ValidationError as exc:
+            return error("validation_error", _safe_message(exc, "Invalid checkout key."), 422)
+        except ConflictError as exc:
+            return error("conflict", _safe_message(exc, "Checkout cannot be closed."), 409)
+        except AuthorizationDenied:
+            return error("forbidden", "This action is not permitted.", 403)
+        return jsonify(checkout_retired=True)
 
     @app.post("/api/checkout", endpoint="checkout.create")
     @limiter.limit(CHECKOUT_RATE_LIMIT)  # Outermost, exactly like the former stub wiring.
