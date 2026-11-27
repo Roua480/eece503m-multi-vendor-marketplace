@@ -13,7 +13,7 @@ and are deliberately not represented by skipped or fake passing tests.
 | A06 | Foundation | Signature tampering, wrong amount/currency/key/hash/status rejected | Nour/Zakaria |
 | A07 | Feature | Register only Buyer, seller application keeps Buyer, staff separation | Joud |
 | A08 | Feature | Admin must replace BOTH defaults; suspension kills existing sessions immediately | Joud |
-| A09 | Feature | Seller draft/edit/publish and own-order access; cross-owner calls denied | Roua; product JSON APIs implemented/tested in `tests/test_product_api.py` and `tests/test_product_api_postgres.py`; Seller pages remain pending; Seller order JSON handlers are implemented in PR 3 (evidence below) |
+| A09 | Feature | Seller draft/edit/publish and own-order access; cross-owner calls denied | Roua; product JSON APIs implemented/tested in `tests/test_product_api.py` and `tests/test_product_api_postgres.py`; Seller pages implemented on `codex/roua-seller-ui` with [W5 evidence](#seller-pages-and-escaping-evidence-roua-w5); Seller order JSON handlers are implemented in PR 3 (evidence below) |
 | A10 | Feature | Server totals, strict quantities, single seller, unknown fields rejected | Abd Rahman; tests/test_checkout.py, tests/test_checkout_money_and_input.py |
 | A11 | Feature | Approval Paid; decline Failed with unchanged stock/coupon; invalid signature never Paid | Abd Rahman/Nour; coordinator side in tests/test_checkout.py (real gateway Pending) |
 | A12 | Feature | Percentage half-up rounding, fixed cap, UTC boundaries, expiry, global cap, once per buyer | Mhamad; tests/test_coupons.py (`test_validity_window_is_inclusive_start_exclusive_end_in_utc` with fixed clocks, `test_percentage_discount_rounds_half_up_to_the_cent`, `test_fixed_discount_is_capped_at_the_subtotal`, `test_global_cap_and_once_per_buyer_are_checked_in_the_quote`, `test_preview_matches_checkout_to_the_cent`) |
@@ -1140,3 +1140,86 @@ depends on PR #18, latest-head CI and a separate review. The added route/action 
 use of the owner's existing retirement mechanism are documented in the PR for
 Abd Rahman/Nour; no direct teammate message is claimed. Paid-but-unrecorded
 permanent failures remain reconciliation cases, not safely closable unused keys.
+
+
+## Seller pages and escaping evidence (Roua W5)
+
+Implemented on `codex/roua-seller-ui`, November 27, 2026; not yet merged.
+`marketplace/seller_pages.py` replaces GET `/seller` and `/seller/orders`,
+with Jinja templates and a local `marketplace/assets/seller.js` controller.
+The pages support draft creation, product editing, publishing, order details,
+and Paid-to-Shipped confirmation with tracking. Existing product/shipping JSON
+handlers retain all writes, actor/session/resource locks, policy checks and commits.
+No model, migration, policy grant, checkout helper or payment protocol changes.
+OpenAPI marks both pages and the new public static asset implemented.
+
+| Threat / abuse | Control and named evidence | Layer and expected outcome |
+| --- | --- | --- |
+| T01/T06/T25: forge seller_id/limit or read another Seller's rows | `test_seller_pages_filter_owners_before_limit_and_materialization`; `test_seller_orders_escape_historical_items_addresses_and_tracking` | Real Flask/SQLite: SQL filters by session owner before ID sorting/100 cap; observes ORM materialization and excludes foreign rows. Historical item names, totals, addresses and tracking are displayed, without extra Buyer contact/payment data. |
+| T02/T04/T05: unverified publish, ship wrong state, change grants | `test_unverified_drafts_and_action_hints_use_central_configuration`; `test_seller_orders_escape_historical_items_addresses_and_tracking`; `test_rendered_form_targets_and_tokens_drive_real_product_and_shipping_handlers` | Action hints come from central authorize, not a copied permission matrix. Unverified Seller gets draft create/edit, no publish; shipping form only when central P1/P4 permit. A second actual ship is 403. Existing backend verification/state tests remain in place. |
+| T05/T07: wrong role, revoked session or suspended actor opens Seller pages | `test_seller_pages_require_seller_role`; `test_seller_pages_recheck_existing_sessions` | Real session/policy stack: visitor 401; Buyer/staff 403; revoked/suspended session 401; removed Seller role 403. |
+| T13: missing CSRF or use rendered token | `test_empty_states_navigation_asset_and_csrf_stay_available`; `test_rendered_form_targets_and_tokens_drive_real_product_and_shipping_handlers`; JS exact-request test | Missing token remains 400. Rendered token authorizes actual JSON handlers. Browser sends same-origin cookies and X-CSRFToken; publishing has no body. No form writes before JS initializes. |
+| T14/W5: stored script, attribute and textarea breakout | `test_seller_product_page_escapes_stored_text_in_display_and_form_attributes`; `test_seller_orders_escape_historical_items_addresses_and_tracking` | One named test per new page. Stored product name/description and historical item/address/tracking payloads appear as text. Parsed HTML has no injected script/img/event attributes. CSP remains unchanged, with no unsafe-inline. |
+| T14/T16: SQL/error details and hostile API error text | `test_page_load_failure_has_safe_reload_and_no_mutation_controls`; JS expired-session/conflict test | Safe reload message on list failure; no DB exception details. Browser uses fixed feedback text and textContent, never error HTML. Central authorization/audit and existing post-commit operation events remain in the reused handlers. |
+| T19: decimal conversion/limits; duplicate or uncertain writes | JS exact-cents, invalid-field, serialization and uncertain-write tests | USD decimal digits become integer cents, including $0.01, $1.15 and the maximum. Fractional stock, exponent notation and overflow are rejected before fetch. One in-flight mutation per page; uncertain results require reload/inspection, with no automatic creation retry. |
+
+Executed checks on Windows, using the repository `.venv` (Python 3.13.9,
+Node 22.20.0; CI separately targets Python 3.12):
+
+- `.venv/Scripts/python.exe -m pytest tests/test_seller_pages.py -q`: **23 passed** (final focused run).
+- `.venv/Scripts/python.exe -m pytest tests/test_product_api.py tests/test_seller_orders.py tests/test_contract.py -q`: **233 passed**.
+- `node --test tests/account_ui.test.cjs tests/buyer_orders_ui.test.cjs tests/seller_ui.test.cjs`: **67 passed**, including seven Seller controller tests.
+- `.venv/Scripts/python.exe -m ruff check .`: **passed**.
+- `.venv/Scripts/python.exe -m ruff format --check .`: **passed**.
+- `git diff --check`: **passed**.
+- Full `.venv/Scripts/python.exe -m pytest`: **1218 passed, 99 skipped** in 514.30 seconds. All skips require dedicated PostgreSQL databases. This run collected before the additional rendered-form integration test was added; the final 23-test Seller-page run above includes that new test. No application code changed after the full run started.
+
+Limits: order tests start from historical fixtures and do not demonstrate a gateway
+charge or end-to-end checkout. This change does not alter transactions/migrations;
+no new PostgreSQL concurrency claim is made. Browser visual verification was
+attempted against a temporary, isolated in-memory preview: the browser host was
+unavailable and native fallback stopped because the tool could not determine the
+browser URL confidently. No visual/manual walkthrough is claimed. Forms require
+JavaScript; both lists retain the agreed 100-row limit. Absolute stock edits retain
+the existing backend contract and can replace stock changed by sales; the UI warns
+the Seller to refresh before editing. T42 and real-module W4 attacks remain with
+Roua/Abd Rahman as separate work. Self-review checked the actual diff and new files
+against contracts: exact mutation fields, existing endpoint actions, escaped output,
+SQL owner filtering, cents bounds, session/CSRF behavior and untouched backend
+transaction boundaries. This was the author's initial evidence; the independent
+review follow-up below supersedes its review/check status. No direct teammate
+message or risk acceptance is claimed.
+
+## Seller UI independent review follow-up
+
+November 27, 2026: Codex reviewed the pre-existing complete patch and actual tracked
+and new files against the assignment/contracts/security baseline in a separate
+user-requested review session. [Review record](SELLER_UI_REVIEW.md) includes scope,
+severity, original file/line references, reproduction, suggested/applied corrections
+and remaining limits. No second reviewer of the corrections is claimed.
+
+- **Medium, fixed (T09/T19/T20):** name-only product edits sent stale stock/price
+  fields. The controller now PATCHes only deliberately changed fields and avoids
+  no-op writes; existing backend partial-update and absolute-stock contracts remain.
+  Two new controller regressions fail with the original patch's controller
+  (**7 passed, 2 failed**) and pass with the correction. The rendered-form HTTP test
+  also commits a stock change after page load and proves a name-only edit preserves it.
+- **Low, fixed:** the two Seller-page 500 responses now document their actual HTML
+  fallback alongside JSON. The safe-load-failure test checks both MIME contracts.
+- `node --test tests/account_ui.test.cjs tests/buyer_orders_ui.test.cjs tests/seller_ui.test.cjs`:
+  **69 passed, 0 skipped**, including nine Seller tests, after corrections.
+- `.venv/Scripts/python.exe -m ruff check .` and
+  `.venv/Scripts/python.exe -m ruff format --check .`: **passed** after corrections.
+- `git diff --check`: **passed** after corrections.
+
+- `.venv/Scripts/python.exe -m pytest tests/test_seller_pages.py tests/test_product_api.py tests/test_seller_orders.py tests/test_contract.py -q`:
+  **256 passed** after corrections, including the final rendered-form stock and
+  HTML error media-type assertions.
+
+The full Python rerun is in progress at preparation time; its final result will be
+recorded in the PR. Application Python code is unchanged by these review fixes.
+Latest PR head quality/postgres/compose-smoke results will be linked in the PR after GitHub
+execution; pending CI is not a pass. User visual checking remains pending. T42 and
+real-gateway W4/T40 work remain outside this UI review. The PR handoff identifies
+the shared CI/catalog wiring for Zakaria and account-settings link for Joud; no
+direct message to either owner is claimed. No transaction or migration changes.

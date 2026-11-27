@@ -212,13 +212,13 @@ paths:
     get:
       operationId: product_list_own_GET__seller
       summary: product.list_own
-      description: See shared business rules in CONTRACTS.md.
+      description: Own Draft and Published products, draft creation, editing and publishing through the existing JSON APIs. Central policy supplies action availability; browser mutations require CSRF.
       tags:
       - Roua
       x-owner: Roua
       x-action: product.list_own
       x-service: marketplace
-      x-status: stub
+      x-status: implemented
       responses:
         '200':
           description: Rendered HTML page
@@ -245,29 +245,29 @@ paths:
         '429':
           $ref: '#/components/responses/Error'
         '500':
-          $ref: '#/components/responses/Error'
-        '503':
-          $ref: '#/components/responses/Error'
-        '501':
-          description: Foundation stub; Roua must implement. Authorization/CSRF errors
-            can occur first.
+          description: Seller page could not be loaded.
           content:
+            text/html:
+              schema:
+                type: string
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/Error'
       security:
       - cookieAuth: []
   /seller/orders:
     get:
       operationId: order_list_seller_GET__seller_orders
       summary: order.list_seller
-      description: See shared business rules in CONTRACTS.md.
+      description: Own orders and historical item details, shipping address and tracking; shipping uses the existing CSRF-protected JSON API with a fresh policy/state recheck.
       tags:
       - Roua
       x-owner: Roua
       x-action: order.list_seller
       x-service: marketplace
-      x-status: stub
+      x-status: implemented
       responses:
         '200':
           description: Rendered HTML page
@@ -294,16 +294,16 @@ paths:
         '429':
           $ref: '#/components/responses/Error'
         '500':
-          $ref: '#/components/responses/Error'
-        '503':
-          $ref: '#/components/responses/Error'
-        '501':
-          description: Foundation stub; Roua must implement. Authorization/CSRF errors
-            can occur first.
+          description: Seller page could not be loaded.
           content:
+            text/html:
+              schema:
+                type: string
             application/json:
               schema:
                 $ref: '#/components/schemas/Error'
+        '503':
+          $ref: '#/components/responses/Error'
       security:
       - cookieAuth: []
   /orders:
@@ -2243,6 +2243,30 @@ paths:
       responses:
         '200':
           description: Local Buyer orders script
+          content:
+            text/javascript:
+              schema:
+                type: string
+        '404':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+      security: []
+
+  /assets/seller.js:
+    get:
+      operationId: seller_script_GET
+      summary: Seller browser script
+      description: Local product management and shipping controller. No credentials or personal data.
+      tags:
+      - Roua
+      x-owner: Roua
+      x-action: catalog.browse
+      x-service: marketplace
+      x-status: implemented
+      responses:
+        '200':
+          description: Local Seller script
           content:
             text/javascript:
               schema:

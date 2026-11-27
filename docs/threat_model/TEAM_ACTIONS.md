@@ -98,3 +98,17 @@ T16/T25 and checklist items 5, 7, 13 and 14 from section 11 exercised through
 real route tests. PostgreSQL tests observe actual row-lock waits and check the
 committed transition and audit event. The lifecycle starts from an order fixture.
 W1/W2 and A13/T12/T40 gateway and checkout recovery are separate work.
+
+
+## Roua Seller pages W5 evidence
+
+The `/seller` and `/seller/orders` stubs are replaced on `codex/roua-seller-ui`.
+[Seller pages and escaping evidence](../ACCEPTANCE.md#seller-pages-and-escaping-evidence-roua-w5)
+maps T01/T02/T04/T05/T06/T07/T13/T14/T16/T25 to the rendered-page and
+controller tests. Forms reuse the existing locked product/shipping handlers;
+this work adds no checkout, payment or inventory transaction behavior.
+T42 and real-gateway W4 evidence remain separate work with Abd Rahman.
+The November 27 [independent diff review](../SELLER_UI_REVIEW.md) found and fixed
+stale stock/price resubmission on unrelated product edits (T09/T19/T20) and the
+Seller-page error media-type documentation. Browser visual verification remains
+with the user; executed checks and CI evidence are recorded separately.

@@ -512,13 +512,13 @@ def test_real_seller_shipping_then_buyer_delivery(app, client, orders, audit):
         ("Paid", "Shipped"),
         ("Shipped", "Delivered"),
     ]
-    assert client.get("/seller/orders").status_code == 501
+    assert client.get("/seller/orders").status_code == 200
 
 
-def test_only_completed_seller_order_api_statuses_change():
+def test_seller_order_api_and_page_statuses_are_implemented():
     spec = yaml.safe_load(Path("docs/openapi.yaml").read_text(encoding="utf-8"))
     for path in [BASE, BASE + "/{order_id}", BASE + "/{order_id}/ship"]:
         for operation in spec["paths"][path].values():
             assert operation["x-status"] == "implemented" and "501" not in operation["responses"]
     operation = spec["paths"]["/seller/orders"]["get"]
-    assert operation["x-status"] == "stub" and "501" in operation["responses"]
+    assert operation["x-status"] == "implemented" and "501" not in operation["responses"]
