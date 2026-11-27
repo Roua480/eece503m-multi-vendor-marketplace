@@ -55,6 +55,7 @@
   let quoteRevision = 0;
   const retryButton = document.getElementById("retry-payment");
   const newOrderButton = document.getElementById("new-order");
+  const changeButton = document.getElementById("change-checkout");
   function saveAttempt(next) {
     try {
       if (next) sessionStorage.setItem(storageKey, JSON.stringify(next));
@@ -68,6 +69,8 @@
     document.getElementById("pay").disabled = busy || storageBlocked;
     retryButton.hidden = !attempt;
     retryButton.disabled = busy || storageBlocked;
+    changeButton.hidden = !attempt || Boolean(attempt.order);
+    changeButton.disabled = busy || storageBlocked;
     newOrderButton.hidden = !attempt?.order;
     newOrderButton.disabled = busy || storageBlocked;
     document.getElementById("payment-recovery").hidden = !attempt || Boolean(attempt.order);
@@ -96,6 +99,18 @@
     if (busy || storageBlocked || !attempt?.order) return;
     try { saveAttempt(null); location.reload(); }
     catch (error) { result.textContent = error.message; }
+  });
+  changeButton.addEventListener("click", async () => {
+    if (busy || storageBlocked || !attempt || attempt.order) return;
+    busy = true;
+    syncControls();
+    try {
+      const data = await api("/api/checkout/retire", "POST", {idempotency_key: attempt.key});
+      if (data.checkout_retired !== true) throw new Error("Unable to confirm that checkout can be changed. Keep the original payment for recovery.");
+      saveAttempt(null);
+      result.textContent = "This checkout was closed without payment. Correct your selection or coupon, then pay again.";
+    } catch (error) { result.textContent = error.message; }
+    finally { busy = false; syncControls(); }
   });
   function items() {
     const selected = [...checkout.querySelectorAll("[data-product]")].filter(input => Number(input.value) !== 0);

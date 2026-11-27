@@ -10,7 +10,7 @@ function browser(storage = new Map()) {
   const node = (extra = {}) => ({textContent: "", handlers: {}, addEventListener(type, fn) {this.handlers[type] = fn;}, ...extra});
   const inputs = [{value: "1", max: "5", dataset: {product: "product-a", seller: "seller-a"}}];
   const form = node({dataset: {buyer: "buyer-a"}, elements: {shipping_address: {value: "Test address"}, coupon_code: {value: ""}, test_card_label: {value: "TEST-APPROVE"}}, querySelectorAll: () => inputs});
-  const nodes = {checkout: form, result: node(), quote: node(), preview: node(), pay: node(), "new-order": node({hidden: true}), "retry-payment": node({hidden: true}), "payment-recovery": node({hidden: true})};
+  const nodes = {checkout: form, result: node(), quote: node(), preview: node(), pay: node(), "new-order": node({hidden: true}), "change-checkout": node({hidden: true}), "retry-payment": node({hidden: true}), "payment-recovery": node({hidden: true})};
   const requests = [];
   let status = 201;
   let paymentAttempted;
@@ -426,4 +426,58 @@ test("unsupported address control characters do not dispatch or bind a checkout"
   ui.nodes.checkout.elements.shipping_address.value = "Building, Street";
   await ui.submit();
   assert.equal(ui.requests.length, 1);
+});
+
+
+function retirementResponse(ui, status = 200, data = {checkout_retired: true}) {
+  const original = ui.context.fetch;
+  ui.context.fetch = async (path, options) => {
+    if (path === "/api/checkout/retire") {
+      ui.requests.push({path, options, payload: JSON.parse(options.body)});
+      return {ok: status < 400, status, json: async () => data};
+    }
+    return original(path, options);
+  };
+}
+
+test("a guard-rejected key can be closed before selecting another product", async () => {
+  const ui = browser();
+  ui.setStatus(403, false);
+  await ui.submit();
+  const key = ui.requests[0].payload.idempotency_key;
+  retirementResponse(ui);
+  await ui.nodes["change-checkout"].handlers.click();
+  assert.deepEqual(ui.requests[1].payload, {idempotency_key: key});
+  assert.equal(ui.requests[1].options.headers["X-CSRFToken"], "csrf");
+  assert.equal(ui.storage.size, 0);
+  assert.equal(ui.nodes["change-checkout"].hidden, true);
+  ui.inputs[0].dataset.product = "another-product";
+  ui.setStatus(201);
+  await ui.submit();
+  assert.notEqual(ui.requests[2].payload.idempotency_key, key);
+  assert.match(ui.nodes.result.textContent, /Paid/);
+});
+
+for (const [status, data] of [[409, {error: {message: "May have charged"}}], [500, {}], [200, {}], [200, {checkout_retired: "true"}]]) {
+  test(`unconfirmed key closure (${status}, ${JSON.stringify(data)}) keeps recovery`, async () => {
+    const ui = browser();
+    ui.setStatus(0);
+    await ui.submit();
+    const original = ui.requests[0].payload;
+    retirementResponse(ui, status, data);
+    await ui.nodes["change-checkout"].handlers.click();
+    assert.equal(ui.storage.size, 1);
+    const reloaded = browser(ui.storage);
+    await reloaded.retry();
+    assert.deepEqual(reloaded.requests[0].payload, original);
+  });
+}
+
+test("key closure is serialized against Pay and repeated closure clicks", async () => {
+  const ui = browser();
+  ui.setStatus(403, false);
+  await ui.submit();
+  retirementResponse(ui);
+  await Promise.all([ui.nodes["change-checkout"].handlers.click(), ui.submit(), ui.nodes["change-checkout"].handlers.click()]);
+  assert.equal(ui.requests.length, 2);
 });
