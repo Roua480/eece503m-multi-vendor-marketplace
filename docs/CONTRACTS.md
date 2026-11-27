@@ -272,26 +272,24 @@ honest 501; nothing else changes when it lands. Signatures are exactly as in the
   same-key replay after a product became Draft is denied 403 by the route gate (P3
   runs before the handler); the existing order stays visible in the buyer's orders.
 - `app.extensions["checkout_ports"]` is honoured only when `app.testing` is true.
-- Checkout service validation/authorization/conflict failures add the optional boolean
-  `error.details.payment_attempted` to their existing 422/403/409 response. False means
-  that no payment exists or can ever exist under this key (the attempt is retired, or
-  the request never reached the attempt); true means payment may have happened.
-  The route defaults unknown phase to true. This does not prove any earlier request
-  was uncharged: browser retries must retain the original key after an uncertain
-  response, including after a later validation, permission or rate-limit error.
-  No browser attempt may discard its key based on this flag, even on its first
-  response: a concurrent same-key peer may already have charged. Existing-key/reservation
-  conflicts default true, even before a gateway call in the current request. Gateway
-  dispatch and post-charge helper failures also stay true. Starting another purchase
-  requires a confirmed order; permanently unresolved payments need operator reconciliation.
-  No server-backed attempt retirement mechanism is currently implemented.
+- Checkout service validation/authorization/conflict failures retain the optional boolean
+  `error.details.payment_attempted`. The lease-holding creator reports false only after
+  successful permanent retirement. Guard/parser rejections may also report false because
+  this request did not reach payment; they cannot establish a peer's payment outcome.
+  Browser key release therefore requires the separate optional boolean
+  `error.details.checkout_retired: true` (or 409 `error.code: checkout_retired`). The
+  service sets this proof only after `_retire` commits or when reading an already
+  retired attempt. A failed retirement, expired lease, resumed attempt or guard/parser
+  rejection must not include this proof. The browser may clear even an earlier uncertain
+  attempt once permanent retirement is confirmed: no past or future charge is possible
+  under that key. All other errors retain the original key and payload.
   Checkout rechecks valid_session against the freshly locked Buyer row and again
   immediately before dispatch, including session version and absolute expiry. A
-  failed recheck is an audited 403, with no gateway call and no checkout commit.
-  Checkout guard validation/authorization rejections also include false: the
-  checkout handler has not run for this request. This does not establish that a peer
-  is uncharged. Other actions retain their existing envelopes. No helper signature,
-  request body, transaction boundary or payment policy changes.
+  failed recheck is an audited 403 without a gateway call or checkout business commit.
+  Guard/parser errors retain existing response shapes. No helper signature, payment
+  protocol or stock/coupon transaction ownership changes. Potentially charged payments
+  whose unchanged retry cannot complete still need reconciliation; no refund or
+  cancellation is introduced.
 - Shared money helpers live in `marketplace/services/pricing.py`
   (`percentage_discount_cents` uses Decimal ROUND_HALF_UP; discounts are capped at the
   subtotal). Coupon preview and checkout should both use them so they agree to the cent.

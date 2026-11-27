@@ -673,12 +673,15 @@ def checkout(user, payload, *, ports=None, now=None):
             if trace.get("payment_attempted") is False and reported:
                 # payment_attempted=false is only ever sent for a RETIRED attempt, so the
                 # browser may safely discard the key (Nour's review, November 27).
-                if not _retire(session, attempt.id):
+                if _retire(session, attempt.id):
+                    exc.checkout_retired = True
+                else:
                     trace["payment_attempted"] = True
             else:
                 _end_lease(session, attempt.id)
         if isinstance(exc, AttemptRetired):
             exc.payment_attempted = False  # Retired: nothing was or can be charged.
+            exc.checkout_retired = True
         elif reported:
             # Helper/gateway failures after dispatch and reused-key conflicts
             # must preserve recovery. Missing phase information is uncertain.

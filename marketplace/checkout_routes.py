@@ -64,6 +64,13 @@ def _safe_message(exc, fallback):
     return text or fallback
 
 
+def _checkout_error_details(exc):
+    details = {"payment_attempted": getattr(exc, "payment_attempted", True)}
+    if getattr(exc, "checkout_retired", False) is True:
+        details["checkout_retired"] = True
+    return details
+
+
 def register_checkout(app, checkout_context):
     limiter = app.extensions["team_limiter"]
 
@@ -79,28 +86,28 @@ def register_checkout(app, checkout_context):
                 "validation_error",
                 _safe_message(exc, "Invalid checkout."),
                 422,
-                details={"payment_attempted": getattr(exc, "payment_attempted", True)},
+                details=_checkout_error_details(exc),
             )
         except AttemptRetired as exc:
             return error(
                 "checkout_retired",
                 _safe_message(exc, "Start a new checkout."),
                 409,
-                details={"payment_attempted": False},
+                details={"payment_attempted": False, "checkout_retired": True},
             )
         except ConflictError as exc:
             return error(
                 "conflict",
                 _safe_message(exc, "Checkout conflict."),
                 409,
-                details={"payment_attempted": getattr(exc, "payment_attempted", True)},
+                details=_checkout_error_details(exc),
             )
         except AuthorizationDenied as exc:
             return error(
                 "forbidden",
                 "This action is not permitted.",
                 403,
-                details={"payment_attempted": getattr(exc, "payment_attempted", True)},
+                details=_checkout_error_details(exc),
             )
         except PaymentVerificationError:
             return error(

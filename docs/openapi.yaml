@@ -724,14 +724,14 @@ paths:
         Never trust client price/status. Duplicate product IDs are rejected. Implemented by Abd
         Rahman in marketplace/services/checkout.py; returns 501 only while the gateway client
         module from CONTRACTS.md is not merged. Rate limit: 10 per minute per IP and per Buyer.
-        Checkout service 422/403/409 errors and guard 422/403 rejections include
-        error.details.payment_attempted; false confirms
-        that no payment exists or can exist under this key: the attempt was retired before
-        any gateway call. A retired key returns 409 code checkout_retired. A same-key
-        retry whose earlier attempt has no order resumes it once the creating request is
-        done (the gateway returns its stored charge); a concurrent duplicate waits and may
-        get a retryable 409 with payment_attempted=true; a changed request under that key
-        returns 409 without calling the gateway.'
+        Checkout service 422/403/409 errors and guard 422/403 rejections may include
+        error.details.payment_attempted. False alone does not establish a peer charge
+        outcome. The UI releases its key only after error.details.checkout_retired=true
+        or 409 code checkout_retired, which confirms a committed permanent retirement.
+        A creator lease prevents duplicates from charging while the creator may retire
+        an uncharged attempt. Retired keys can never charge and return 409 checkout_retired.
+        An unresolved unchanged retry resumes after the lease ends; other failures retain
+        recovery. A changed request under a live key returns 409 without a gateway call.'
       tags:
       - Abd Rahman
       x-owner: Abd Rahman
