@@ -715,6 +715,66 @@ paths:
         in: path
         required: true
         schema: *id001
+  /api/checkout/retire:
+    post:
+      operationId: checkout_retire_POST__api_checkout_retire
+      summary: Permanently close an unused checkout key
+      description: Buyer-only operation independent of product availability. Commits a permanent
+        retired tombstone for a missing key, or confirms an existing retirement. An insert race
+        with checkout re-reads the winning row under lock. Any existing non-retired or completed
+        attempt returns 409, even when no order exists or its creator lease expired. Never
+        charges, refunds, deletes a binding, or bypasses checkout P3. Rate limit 10/minute per
+        IP and per Buyer. The UI may clear its key only after checkout_retired=true.
+      tags: [Abd Rahman]
+      x-owner: Abd Rahman
+      x-action: checkout.retire
+      x-service: marketplace
+      x-status: implemented
+      x-policies: []
+      security:
+      - cookieAuth: []
+        csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [idempotency_key]
+              properties:
+                idempotency_key:
+                  type: string
+                  minLength: 16
+                  maxLength: 128
+                  pattern: '^[A-Za-z0-9_-]+$'
+      responses:
+        '200':
+          description: Key is permanently retired and cannot ever charge.
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [checkout_retired]
+                properties:
+                  checkout_retired:
+                    type: boolean
+                    enum: [true]
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
   /api/checkout:
     post:
       operationId: checkout_create_POST__api_checkout
@@ -724,14 +784,14 @@ paths:
         Never trust client price/status. Duplicate product IDs are rejected. Implemented by Abd
         Rahman in marketplace/services/checkout.py; returns 501 only while the gateway client
         module from CONTRACTS.md is not merged. Rate limit: 10 per minute per IP and per Buyer.
-        Checkout service 422/403/409 errors and guard 422/403 rejections include
-        error.details.payment_attempted; false confirms
-        that no payment exists or can exist under this key: the attempt was retired before
-        any gateway call. A retired key returns 409 code checkout_retired. A same-key
-        retry whose earlier attempt has no order resumes it once the creating request is
-        done (the gateway returns its stored charge); a concurrent duplicate waits and may
-        get a retryable 409 with payment_attempted=true; a changed request under that key
-        returns 409 without calling the gateway.'
+        Checkout service 422/403/409 errors and guard 422/403 rejections may include
+        error.details.payment_attempted. False alone does not establish a peer charge
+        outcome. The UI releases its key only after error.details.checkout_retired=true
+        or 409 code checkout_retired, which confirms a committed permanent retirement.
+        A creator lease prevents duplicates from charging while the creator may retire
+        an uncharged attempt. Retired keys can never charge and return 409 checkout_retired.
+        An unresolved unchanged retry resumes after the lease ends; other failures retain
+        recovery. A changed request under a live key returns 409 without a gateway call.'
       tags:
       - Abd Rahman
       x-owner: Abd Rahman

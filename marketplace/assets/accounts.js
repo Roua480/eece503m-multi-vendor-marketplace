@@ -15,7 +15,9 @@
       const message = response.status === 501 ? "This feature is awaiting service integration. Please try again later." : data.error?.message;
       const error = new Error(message || "Request failed. Please try again.");
       error.status = response.status;
-      error.paymentAttempted = data.error?.details?.payment_attempted;
+      error.checkoutRetired = [403, 409, 422].includes(response.status)
+        && (data.error?.details?.checkout_retired === true
+          || (response.status === 409 && data.error?.code === "checkout_retired"));
       throw error;
     }
     return data;
@@ -53,6 +55,7 @@
   let quoteRevision = 0;
   const retryButton = document.getElementById("retry-payment");
   const newOrderButton = document.getElementById("new-order");
+  const changeButton = document.getElementById("change-checkout");
   function saveAttempt(next) {
     try {
       if (next) sessionStorage.setItem(storageKey, JSON.stringify(next));
@@ -66,6 +69,8 @@
     document.getElementById("pay").disabled = busy || storageBlocked;
     retryButton.hidden = !attempt;
     retryButton.disabled = busy || storageBlocked;
+    changeButton.hidden = !attempt || Boolean(attempt.order);
+    changeButton.disabled = busy || storageBlocked;
     newOrderButton.hidden = !attempt?.order;
     newOrderButton.disabled = busy || storageBlocked;
     document.getElementById("payment-recovery").hidden = !attempt || Boolean(attempt.order);
@@ -94,6 +99,18 @@
     if (busy || storageBlocked || !attempt?.order) return;
     try { saveAttempt(null); location.reload(); }
     catch (error) { result.textContent = error.message; }
+  });
+  changeButton.addEventListener("click", async () => {
+    if (busy || storageBlocked || !attempt || attempt.order) return;
+    busy = true;
+    syncControls();
+    try {
+      const data = await api("/api/checkout/retire", "POST", {idempotency_key: attempt.key});
+      if (data.checkout_retired !== true) throw new Error("Unable to confirm that checkout can be changed. Keep the original payment for recovery.");
+      saveAttempt(null);
+      result.textContent = "This checkout was closed without payment. Correct your selection or coupon, then pay again.";
+    } catch (error) { result.textContent = error.message; }
+    finally { busy = false; syncControls(); }
   });
   function items() {
     const selected = [...checkout.querySelectorAll("[data-product]")].filter(input => Number(input.value) !== 0);
@@ -125,14 +142,13 @@
   });
   async function pay(recoverPrevious) {
     if (busy || storageBlocked) return;
-    const previousAttempt = attempt;
     busy = true;
     invalidateQuote();
     syncControls();
     try {
       let payload;
       const address = checkout.elements.shipping_address.value.trim();
-      if (!address || address.length > 1000) throw new Error("Enter the original shipping address to retry, or a shipping address for a new order.");
+      if (!address || address.length > 1000 || /[\x00-\x09\x0b-\x1f\x7f]/.test(address)) throw new Error("Enter a valid shipping address, using the original address when retrying.");
       if (recoverPrevious) {
         if (!attempt?.request) throw new Error("Re-enter the original cart and shipping address, then use Pay to recover this older checkout.");
         // Retry the saved request even if the current catalog no longer lists an item.
@@ -141,6 +157,7 @@
       } else {
         payload = {items: items(), test_card_label: checkout.elements.test_card_label.value, shipping_address: address};
         const coupon = checkout.elements.coupon_code.value.trim();
+        if (coupon && !/^[A-Z0-9_-]{1,40}$/.test(coupon.toUpperCase())) throw new Error("Use letters, numbers, underscores or hyphens for the coupon code (up to 40 characters).");
         if (coupon) payload.coupon_code = coupon;
       }
       // Fixed field order also preserves fingerprints from the earlier controller.
@@ -157,13 +174,13 @@
       showOrder(order, data.replayed);
     } catch (error) {
       result.textContent = error.message;
-      // A rejection on a retry says nothing about the original payment's outcome.
-      // Only a first request's definitive pre-charge rejection can release its key.
-      const beforeCharge = [400, 401, 429, 501].includes(error.status)
-        || ([403, 409, 422].includes(error.status) && error.paymentAttempted === false);
-      if (!previousAttempt && beforeCharge) {
-        try { saveAttempt(null); }
-        catch (storageError) { result.textContent = storageError.message; }
+      // A request-local payment_attempted=false cannot release a key. Only the
+      // server's committed retirement tombstone guarantees no peer can charge it.
+      if (error.checkoutRetired) {
+        try {
+          saveAttempt(null);
+          result.textContent = error.message + " No payment was made for this checkout. Correct your selection or coupon and pay again.";
+        } catch (storageError) { result.textContent = storageError.message; }
       }
     }
     finally { busy = false; syncControls(); }
