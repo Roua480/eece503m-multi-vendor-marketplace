@@ -249,11 +249,18 @@ honest 501; nothing else changes when it lands. Signatures are exactly as in the
     its stored charge for the same gateway key, so the order completes with one charge;
   - same key + any change (items, quantities, address, coupon, card): 409 `conflict` with
     `payment_attempted=true`, refused BEFORE the gateway is called;
-  - a binding is never deleted. Even when this request stops before dispatch
-    (`payment_attempted=false`), a concurrent same-key request may already have used the
-    row to charge, so deleting it would lose recovery (independent review M1). The
-    checkout page discards its key after an explicit `false` and uses a new one; an API
-    client that reuses a key must resend exactly the same request.
+  - a binding is never deleted (independent review M1).
+  - creator lease and retirement (Nour's cross-owner finding, November 27): the request
+    that inserts the row holds a lease (`lease_expires_at`, 60 s). While it is valid, a
+    same-key duplicate does not resume: it waits up to 5 s for the creator and then
+    replays, gets `checkout_retired`, or gets a retryable 409 `conflict` with
+    `payment_attempted=true`. If the creator stops before dispatch, it sets `retired_at`
+    in its own short transaction and only then answers `payment_attempted=false`, which
+    is therefore true for the whole key, not just the request. A retired key is
+    refused forever with 409 `checkout_retired` and `payment_attempted=false`, before
+    any gateway call. If the lease has expired or retirement fails, the creator
+    reports `true` instead. Any other creator failure ends the lease, so an unchanged
+    retry resumes at once; a creator that died stops blocking when the lease expires.
   - the binding commit persists only that row: pending changes from elsewhere abort it.
   - after a verified charge whose order then rolls back, the coordinator audits
     `payment_unrecorded` (`reason=post_charge_rollback`, charge ID, status, amount) so the
@@ -267,7 +274,8 @@ honest 501; nothing else changes when it lands. Signatures are exactly as in the
 - `app.extensions["checkout_ports"]` is honoured only when `app.testing` is true.
 - Checkout service validation/authorization/conflict failures add the optional boolean
   `error.details.payment_attempted` to their existing 422/403/409 response. False means
-  this request stopped before the gateway call; true means payment may have happened.
+  that no payment exists or can ever exist under this key (the attempt is retired, or
+  the request never reached the attempt); true means payment may have happened.
   The route defaults unknown phase to true. This does not prove any earlier request
   was uncharged: browser retries must retain the original key after an uncertain
   response, including after a later validation, permission or rate-limit error.
@@ -365,7 +373,9 @@ Then repeat authorization/state/stock checks using those refreshed objects.
 3. Reserve the attempt using the unique constraint and commit that row on its own
    before any lock or charge (durable binding, see "Checkout integration details").
    Then lock it `FOR UPDATE`: concurrent identical attempts wait for the first one and
-   replay its order; an unchanged retry of an unresolved attempt resumes it.
+   replay its order; an unchanged retry of an unresolved attempt resumes it once the
+   creator's lease is no longer valid. A creator that stops before payment retires the
+   key (409 `checkout_retired` afterwards).
 4. Lock products in sorted ID order, then coupon if any. Recheck publication,
    ownership policies, a single seller, stock, coupon eligibility, usage cap and buyer use.
    Inventory editing must take compatible locks; no stale pre-check is authoritative.
