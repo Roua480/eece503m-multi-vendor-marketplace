@@ -1085,3 +1085,55 @@ the full-suite verification. Prototype results from a discarded alternative are
 not evidence for this implementation. Separate independent review and latest-head
 CI remain required; this session's review is a self-review. No direct teammate
 message was sent; PR #18/#19 carry the checkout/gateway-owner handoff.
+
+
+## PR #19 second-review fix: close keys rejected before checkout (T12/T40)
+
+November 27, 2026. The review reproduced a product becoming Draft after the page
+loaded: central P3 returned 403 before reservation, leaving zero attempts/charges
+but a browser key that could not be corrected. This follow-up adds
+`POST /api/checkout/retire` and Change this checkout. It supersedes earlier claims
+that no separate key-closure operation exists. It preserves PR #18's creator lease
+and retirement columns; no new migration is added.
+
+The Buyer-only `checkout.retire` action is configured centrally. The endpoint
+accepts only a key, scopes it to the authenticated Buyer, rechecks the locked
+actor's session and authorization, and commits a permanent missing-key tombstone
+or confirms a retirement already on record. Any other existing attempt returns
+409 (including active/expired leases, legacy unknown state, rollback after charge,
+and completed orders). No product checks are bypassed in normal checkout. An
+insert conflict rolls back before acquiring the winning attempt lock. The UI
+clears recovery only after boolean `checkout_retired: true`; failed/lost/malformed
+responses retain the key and original request. The operation cannot charge and
+never deletes bindings. Missing-key safety relies on the durable binding invariant
+that checkout reserves a key before any gateway call.
+
+Named evidence:
+- `tests/test_checkout_retirement_ui_contract.py`:
+  `test_guard_rejected_checkout_can_be_retired_without_product_authorization`
+  verifies 403, durable tombstone, idempotent confirmation, a delayed old request
+  refused after republication, and a corrected new request producing one charge.
+  Other cases cover unknown/live/completed/charged attempts, buyer scoping, strict
+  input, Buyer-only access, CSRF, commit failure, and account limits across IPs.
+- `tests/test_checkout_retirement_postgres.py`:
+  `test_missing_key_retirement_races_checkout_without_losing_a_charge` (3 runs),
+  `test_retirement_waiting_on_a_charged_peer_never_reports_success` (commit/rollback),
+  and `test_retirement_rechecks_actor_after_waiting_on_postgres` (role/version).
+  Real PostgreSQL locks/connections, real inventory/coupons, test-only FakeGateway.
+- `tests/account_ui.test.cjs`: guard rejection followed by explicit key closure
+  and a changed purchase; refused/malformed confirmation survives reload; Pay and
+  repeated closure clicks are serialized. DOM/HTTP doubles only.
+
+Checks for this follow-up:
+- `node --test tests/account_ui.test.cjs tests/buyer_orders_ui.test.cjs`: **60 passed**.
+- PostgreSQL `python -m pytest -q -m postgres`: **99 passed, 1196 deselected**.
+- Marketplace/gateway Alembic upgrade/check and marketplace downgrade to
+  `0003_verified_phone` then upgrade: **passed** on disposable test databases.
+- Ruff lint, formatting (99 files) and `git diff --check`: **passed**.
+- Full Python suite running; final result to be recorded below.
+
+This is a self-reviewed fix, not a separate independent review. Draft PR #19 still
+depends on PR #18, latest-head CI and a separate review. The added route/action and
+use of the owner's existing retirement mechanism are documented in the PR for
+Abd Rahman/Nour; no direct teammate message is claimed. Paid-but-unrecorded
+permanent failures remain reconciliation cases, not safely closable unused keys.

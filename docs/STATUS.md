@@ -155,3 +155,17 @@ attempts retain recovery; `payment_attempted=false` alone is never sufficient.
 Confirmed 409 `checkout_retired` also safely resolves an earlier uncertain attempt.
 Actual paid-but-unrecorded attempts that cannot complete still need reconciliation.
 Execution evidence and the owner dependency are recorded in ACCEPTANCE.md.
+
+
+## PR #19 second-review correction: guard-level recovery
+
+The recovery panel now includes Change this checkout. If a product becomes Draft
+or unavailable before the first checkout reaches its handler, the Buyer can close
+the unused key through `/api/checkout/retire`, independently of product visibility.
+The service commits a permanent tombstone before the UI clears recovery. All live,
+unknown, potentially charged and completed attempts refuse closure; normal checkout
+P3 remains enforced. The new Buyer-only `checkout.retire` action is centrally
+configured and rechecked against the locked actor, with CSRF and rate limits.
+This reuses PR #18's retirement columns without adding a migration. Contracts,
+OpenAPI and dedicated browser/HTTP/PostgreSQL tests cover the insert/charge races
+and actor revocation during lock waits; execution results are in ACCEPTANCE.md.
