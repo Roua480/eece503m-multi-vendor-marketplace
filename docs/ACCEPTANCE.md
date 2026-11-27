@@ -1063,7 +1063,7 @@ behavior; the backend regressions use real SQLite and a contract FakeGateway.
 
 Final-owner-based verification (Python 3.12.16 in the isolated
 `eece503m-joud-checkout-tests:local` Docker image):
-- `node --test tests/account_ui.test.cjs tests/buyer_orders_ui.test.cjs`: **52 passed**.
+- `node --test tests/account_ui.test.cjs tests/buyer_orders_ui.test.cjs`: **54 passed**.
 - Dedicated PostgreSQL databases: marketplace `alembic upgrade head`, `alembic check`,
   downgrade to `0003_verified_phone`, upgrade head; gateway upgrade/check: **passed**.
 - `python -m pytest -q -m postgres`: **92 passed, 1177 deselected**, including
@@ -1071,7 +1071,13 @@ Final-owner-based verification (Python 3.12.16 in the isolated
   Real inventory/coupons and PostgreSQL locks; gateway remains the contract fake.
 - `python -m ruff check .`, `python -m ruff format --check .` (98 files), and
   `git diff --check`: **passed**.
-- Full Python suite is running; its final result will be recorded separately.
+- `python -m pytest -q`: **1177 passed, 92 skipped** (454.74 s). All skips
+  are PostgreSQL tests, executed separately above with **92 passed**. This includes
+  `test_admin_self_suspension_is_rejected_without_revoking_the_session` (T41).
+- Final `tests/test_checkout_retirement_ui_contract.py` + `tests/test_contract.py`
+  rerun after contract wording updates: **9 passed**.
+- Local coupon-format/address-control checks reject malformed input before saving
+  or dispatching a key; both correction paths have passing browser regressions.
 
 The earlier Windows interpreter limitation was worked around using Docker without
 changing Windows Application Control or pinned dependencies. T41 is included in
