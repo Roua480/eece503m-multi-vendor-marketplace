@@ -263,6 +263,8 @@ def test_pages_assets_and_checkout_filtering(client):
     assert page.status_code == 200
     assert "data-product=" not in page.text  # All seeded published products belong to this seller.
     assert 'id="password-change"' in page.text
+    assert '<a href="/orders">Check My orders</a>' in page.text
+    assert "A missing order does not mean you were not charged." in page.text
     assert "script-src 'unsafe-inline'" not in page.headers["Content-Security-Policy"]
 
 
