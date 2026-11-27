@@ -925,3 +925,15 @@ explicitly.
 | `.venv/Scripts/python.exe -m pytest -q -p no:cacheprovider --basetemp .venv/pytest-buyer-independent-review tests/test_buyer_orders.py::test_rendered_order_details_escape_stored_text_and_offer_shipped_delivery tests/test_contract.py tests/test_seller_orders.py::test_real_seller_shipping_then_buyer_delivery` | 8 passed |
 | `.venv/Scripts/python.exe -m ruff check --no-cache .` and `.venv/Scripts/python.exe -m ruff format --check --no-cache .` | Passed |
 | `git diff --check` | Passed |
+
+
+## T41 Admin self-suspension decision (Joud, November 27, 2026)
+
+Decision: **mitigated**, adopting recommendation C1 to prevent the sole Admin
+from locking themselves out. The existing `marketplace/accounts.py::operation`
+rejects self-suspension with 409 and emits one denial without changing suspension
+or session version. Named regression:
+`tests/test_account_hardening.py::test_admin_self_suspension_is_rejected_without_revoking_the_session`.
+The test was inspected but not rerun in this session because local Python test
+execution is blocked; current verification limits are recorded in the checkout
+recovery evidence below. This records the existing control, not a new handler change.
