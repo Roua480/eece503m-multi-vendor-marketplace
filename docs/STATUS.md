@@ -139,3 +139,19 @@ T41 is mitigated by the existing Admin self-suspension control; named verificati
 is recorded in ACCEPTANCE.md. Joud's account/Admin/logout handlers take no product
 locks, so the L2 user-then-product lock pattern does not occur in those handlers.
 T42 remains with Roua/Abd Rahman; no decision is made on their behalf.
+
+
+## PR #19 review correction: invalid checkout input (November 27, 2026)
+
+Supersedes the earlier statement that every rejection must permanently retain its
+key. This branch integrates Abd Rahman's `8136c69` creator lease/retirement change
+from `Abd-Rahman/checkout-attempt-lease`, preserving its migration
+`0004_checkout_attempt_lease`. No parallel retirement endpoint/state migration is
+introduced. The service/route now supply an explicit `checkout_retired: true` proof
+only after durable retirement. The Buyer UI then releases the local attempt and
+lets the buyer correct an expired coupon or invalid quantity with a fresh key.
+Guard/parser errors, failed retirement, lease expiry and potentially charged
+attempts retain recovery; `payment_attempted=false` alone is never sufficient.
+Confirmed 409 `checkout_retired` also safely resolves an earlier uncertain attempt.
+Actual paid-but-unrecorded attempts that cannot complete still need reconciliation.
+Execution evidence and the owner dependency are recorded in ACCEPTANCE.md.

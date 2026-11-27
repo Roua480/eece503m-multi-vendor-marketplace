@@ -1025,3 +1025,57 @@ or session version. Named regression:
 The test was inspected but not rerun in this session because local Python test
 execution is blocked; current verification limits are recorded in the checkout
 recovery evidence below. This records the existing control, not a new handler change.
+
+
+## PR #19 review fix: correct invalid checkouts after durable retirement
+
+November 27, 2026. Supersedes the earlier key-retention-only limitation for
+**server-confirmed retired** attempts. PR #19 depends on Abd Rahman's PR #18
+(`8136c69`, creator lease and `retired_at` tombstone). The owner's branch is merged
+into this feature branch for integration; it has not been merged into main by this
+session. This preserves his migration `0004_checkout_attempt_lease` after
+`0003_verified_phone`. No competing retirement endpoint/migration is shipped.
+
+T12/T40 abuse sequence: submit EXPIRED10, receive a pre-payment 422, remove the
+coupon and pay again. `marketplace.services.checkout` attaches `checkout_retired`
+only after successful `_retire`, or when it reads an already retired attempt.
+`checkout_routes` exposes the proof in error details. `accounts.js` clears local
+recovery only on boolean `checkout_retired: true` or 409 code `checkout_retired`.
+`payment_attempted=false` alone remains insufficient. The retired key cannot ever
+charge, including delayed duplicates. A confirmed retirement can safely resolve
+an earlier uncertain browser attempt. Failed retirement, guard/parser rejections,
+lease expiry and potentially charged attempts retain their keys. No refunds or
+automatic resolution of paid-but-unrecorded permanent failures are claimed.
+
+Named backend regressions in `tests/test_checkout_retirement_ui_contract.py`:
+- `test_expired_coupon_returns_retirement_proof_and_corrected_cart_succeeds`:
+  persisted retirement, zero charges before correction, delayed old key refused,
+  fresh corrected request completes with one charge.
+- `test_guard_rejection_does_not_claim_whole_key_retirement`: request-local false
+  carries no retirement proof.
+- `test_failed_retirement_cannot_release_the_ui_key`: persistence failure fails
+  closed and carries no retirement proof.
+
+Browser regressions in `tests/account_ui.test.cjs` cover corrected requests after
+403/409/422 permanent retirement, uncertain-to-retired recovery, absent/string/
+false flags, and failure to clear local storage. DOM/HTTP doubles establish UI
+behavior; the backend regressions use real SQLite and a contract FakeGateway.
+
+Final-owner-based verification (Python 3.12.16 in the isolated
+`eece503m-joud-checkout-tests:local` Docker image):
+- `node --test tests/account_ui.test.cjs tests/buyer_orders_ui.test.cjs`: **52 passed**.
+- Dedicated PostgreSQL databases: marketplace `alembic upgrade head`, `alembic check`,
+  downgrade to `0003_verified_phone`, upgrade head; gateway upgrade/check: **passed**.
+- `python -m pytest -q -m postgres`: **92 passed, 1177 deselected**, including
+  `test_duplicate_waiting_on_the_creator_never_charges_a_key_reported_unpaid`.
+  Real inventory/coupons and PostgreSQL locks; gateway remains the contract fake.
+- `python -m ruff check .`, `python -m ruff format --check .` (98 files), and
+  `git diff --check`: **passed**.
+- Full Python suite is running; its final result will be recorded separately.
+
+The earlier Windows interpreter limitation was worked around using Docker without
+changing Windows Application Control or pinned dependencies. T41 is included in
+the full-suite verification. Prototype results from a discarded alternative are
+not evidence for this implementation. Separate independent review and latest-head
+CI remain required; this session's review is a self-review. No direct teammate
+message was sent; PR #18/#19 carry the checkout/gateway-owner handoff.
