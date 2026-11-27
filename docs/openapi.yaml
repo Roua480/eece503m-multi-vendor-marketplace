@@ -726,10 +726,12 @@ paths:
         module from CONTRACTS.md is not merged. Rate limit: 10 per minute per IP and per Buyer.
         Checkout service 422/403/409 errors and guard 422/403 rejections include
         error.details.payment_attempted; false confirms
-        this request did not call the gateway. A rejected retry cannot establish the outcome of
-        an earlier attempt. A same-key retry whose earlier attempt has no order resumes it
-        (the gateway returns its stored charge); a changed request under that key returns
-        409 without calling the gateway.'
+        that no payment exists or can exist under this key: the attempt was retired before
+        any gateway call. A retired key returns 409 code checkout_retired. A same-key
+        retry whose earlier attempt has no order resumes it once the creating request is
+        done (the gateway returns its stored charge); a concurrent duplicate waits and may
+        get a retryable 409 with payment_attempted=true; a changed request under that key
+        returns 409 without calling the gateway.'
       tags:
       - Abd Rahman
       x-owner: Abd Rahman

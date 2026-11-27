@@ -193,4 +193,9 @@ class CheckoutAttempt(db.Model):
     request_hash: Mapped[str] = mapped_column(db.String(64))
     order_id: Mapped[str | None] = mapped_column(ForeignKey("orders.id"), unique=True)
     created_at: Mapped[datetime] = mapped_column(db.DateTime(timezone=True), default=utcnow)
+    # Creator lease (T12/T40): while it is valid only the request that created the attempt
+    # may act on it, so no concurrent duplicate can charge behind its back.
+    lease_expires_at: Mapped[datetime | None] = mapped_column(db.DateTime(timezone=True))
+    # Set when the creator stopped before any payment: this key can never be charged.
+    retired_at: Mapped[datetime | None] = mapped_column(db.DateTime(timezone=True))
     __table_args__ = (UniqueConstraint("buyer_id", "idempotency_key", name="checkout_idempotency"),)

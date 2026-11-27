@@ -405,3 +405,83 @@ def test_session_changes_while_checkout_waits_on_postgres_locks_block_payment(
             == 1  # The binding is kept even before payment (review M1).
         )
         assert db.session.get(Product, world["plenty"][0]).stock == 50
+
+
+def _wait_for_lock_waiter(engine, timeout=10):
+    deadline = time.monotonic() + timeout
+    with engine.connect() as observer:
+        while time.monotonic() < deadline:
+            waiting = observer.scalar(
+                text(
+                    "SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND pid <> pg_backend_pid() AND wait_event_type='Lock'"
+                )
+            )
+            observer.rollback()
+            if waiting:
+                return True
+            time.sleep(0.01)
+    return False
+
+
+def test_duplicate_waiting_on_the_creator_never_charges_a_key_reported_unpaid(world, monkeypatch):
+    """Nour's November 27 finding on real PostgreSQL. The creator holds the attempt lock;
+    a same-key duplicate queues on it. The creator then stops before payment. Only after
+    it has RETIRED the key does it answer payment_attempted=false, and the duplicate is
+    refused with checkout_retired instead of resuming and charging behind its back."""
+    from marketplace.services import checkout as service
+
+    app, gateway = world["app"], world["gateway"]
+    email, product = world["buyers"][0], world["plenty"][0]
+    payload = _payload(product, key=f"lease-{uuid.uuid4()}")
+    creator_client, creator_token = _client(app, email)
+    peer_client, peer_token = _client(app, email)
+    with app.app_context():
+        engine = db.engine
+        buyer_id = db.session.scalar(select(User.id).where(User.email == email))
+    entered, release = threading.Event(), threading.Event()
+    original = service._lock_actor
+    results, failures = {}, []
+
+    def lock_actor(session, actor_id):
+        if threading.current_thread().name == "creator":
+            entered.set()  # The creator now holds the attempt row lock.
+            assert release.wait(20)
+            raise ConflictError("Simulated stop before payment.")
+        return original(session, actor_id)
+
+    monkeypatch.setattr(service, "_lock_actor", lock_actor)
+
+    def run(name, client, token):
+        try:
+            response = client.post("/api/checkout", json=payload, headers={"X-CSRFToken": token})
+            results[name] = (response.status_code, response.json)
+        except BaseException as exc:
+            failures.append(exc)
+
+    creator = threading.Thread(
+        target=run, args=("creator", creator_client, creator_token), name="creator"
+    )
+    peer = threading.Thread(target=run, args=("peer", peer_client, peer_token), name="peer")
+    creator.start()
+    try:
+        assert entered.wait(10), "the creator did not reach its locked phase"
+        peer.start()
+        assert _wait_for_lock_waiter(engine), "the duplicate did not queue on the attempt"
+    finally:
+        release.set()
+        creator.join(timeout=30)
+        if peer.ident is not None:  # Started.
+            peer.join(timeout=30)
+    assert not failures, failures
+    assert results["creator"][0] == 409, results
+    assert results["creator"][1]["error"]["details"]["payment_attempted"] is False
+    assert results["peer"][0] == 409, results
+    assert results["peer"][1]["error"]["code"] == "checkout_retired"
+    assert results["peer"][1]["error"]["details"]["payment_attempted"] is False
+    assert gateway.calls == 0 and not gateway.charges
+    with app.app_context():
+        attempt = db.session.scalar(
+            select(CheckoutAttempt).where(CheckoutAttempt.buyer_id == buyer_id)
+        )
+        assert attempt.retired_at is not None and attempt.order_id is None
+        assert db.session.get(Product, product).stock == 50

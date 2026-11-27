@@ -13,7 +13,7 @@ from sqlalchemy import select
 from marketplace.auth import credential_action_key
 from marketplace.models import OrderItem, db
 from marketplace.policy import protected
-from marketplace.services.checkout import CheckoutUnavailable, checkout
+from marketplace.services.checkout import AttemptRetired, CheckoutUnavailable, checkout
 from marketplace.services.errors import AuthorizationDenied, ConflictError, ValidationError
 from shared.http import error
 from shared.payments import PaymentVerificationError
@@ -80,6 +80,13 @@ def register_checkout(app, checkout_context):
                 _safe_message(exc, "Invalid checkout."),
                 422,
                 details={"payment_attempted": getattr(exc, "payment_attempted", True)},
+            )
+        except AttemptRetired as exc:
+            return error(
+                "checkout_retired",
+                _safe_message(exc, "Start a new checkout."),
+                409,
+                details={"payment_attempted": False},
             )
         except ConflictError as exc:
             return error(
