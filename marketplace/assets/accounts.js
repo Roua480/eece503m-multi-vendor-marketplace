@@ -15,6 +15,9 @@
       const message = response.status === 501 ? "This feature is awaiting service integration. Please try again later." : data.error?.message;
       const error = new Error(message || "Request failed. Please try again.");
       error.status = response.status;
+      error.checkoutRetired = [403, 409, 422].includes(response.status)
+        && (data.error?.details?.checkout_retired === true
+          || (response.status === 409 && data.error?.code === "checkout_retired"));
       throw error;
     }
     return data;
@@ -155,9 +158,14 @@
       showOrder(order, data.replayed);
     } catch (error) {
       result.textContent = error.message;
-      // payment_attempted describes only this request. A same-key peer may
-      // already have charged, even on the first response seen by this page.
-      // Keep every dispatched attempt bound until an order is confirmed.
+      // A request-local payment_attempted=false cannot release a key. Only the
+      // server's committed retirement tombstone guarantees no peer can charge it.
+      if (error.checkoutRetired) {
+        try {
+          saveAttempt(null);
+          result.textContent = error.message + " No payment was made for this checkout. Correct your selection or coupon and pay again.";
+        } catch (storageError) { result.textContent = storageError.message; }
+      }
     }
     finally { busy = false; syncControls(); }
   }

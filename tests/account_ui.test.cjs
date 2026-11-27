@@ -14,6 +14,8 @@ function browser(storage = new Map()) {
   const requests = [];
   let status = 201;
   let paymentAttempted;
+  let checkoutRetired;
+  let errorCode;
   const context = {
     document: {getElementById: id => nodes[id] || null},
     sessionStorage: {getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key)},
@@ -24,11 +26,11 @@ function browser(storage = new Map()) {
       requests.push({path, options, payload: JSON.parse(options.body)});
       if (status === 0) throw new Error("Connection lost");
       if (path === "/api/coupons/preview") return {ok: true, status: 200, json: async () => ({subtotal_cents: 2000, discount_cents: 500, total_cents: 1500, currency: "USD"})};
-      return {ok: status < 400, status, json: async () => status < 400 ? {order: {id: "order-a", status: "Paid", total_cents: 1234}, replayed: requests.length > 1} : {error: {message: "Rejected", details: {payment_attempted: paymentAttempted}}}};
+      return {ok: status < 400, status, json: async () => status < 400 ? {order: {id: "order-a", status: "Paid", total_cents: 1234}, replayed: requests.length > 1} : {error: {code: errorCode, message: "Rejected", details: {payment_attempted: paymentAttempted, checkout_retired: checkoutRetired}}}};
     },
   };
   vm.runInNewContext(source, context);
-  return {context, nodes, inputs, storage, requests, setStatus(value, attempted) {status = value; paymentAttempted = attempted;}, submit: () => form.handlers.submit({preventDefault() {}}), retry: () => nodes["retry-payment"].handlers.click()};
+  return {context, nodes, inputs, storage, requests, setStatus(value, attempted) {status = value; paymentAttempted = attempted;}, setRetired(value, code) {checkoutRetired = value; errorCode = code;}, submit: () => form.handlers.submit({preventDefault() {}}), retry: () => nodes["retry-payment"].handlers.click()};
 }
 
 test("checkout sends only contract inputs and CSRF; identical retries retain the key", async () => {
@@ -351,4 +353,53 @@ test("local validation before dispatch permits correction without saving an atte
   ui.inputs[0].value = "1";
   await ui.submit();
   assert.equal(ui.requests.length, 1);
+});
+
+
+for (const status of [403, 409, 422]) {
+  test(`server-confirmed retirement HTTP ${status} permits a corrected checkout`, async () => {
+    const ui = browser();
+    ui.nodes.checkout.elements.coupon_code.value = "EXPIRED10";
+    ui.setStatus(status, false);
+    ui.setRetired(true);
+    await ui.submit();
+    const key = ui.requests[0].payload.idempotency_key;
+    assert.equal(ui.storage.size, 0);
+    ui.nodes.checkout.elements.coupon_code.value = "";
+    ui.setStatus(201);
+    await ui.submit();
+    assert.notEqual(ui.requests[1].payload.idempotency_key, key);
+    assert.match(ui.nodes.result.textContent, /Paid/);
+  });
+}
+
+test("a retired-key response resolves even an earlier uncertain attempt", async () => {
+  const ui = browser();
+  ui.setStatus(0);
+  await ui.submit();
+  ui.setStatus(409, false);
+  ui.setRetired(undefined, "checkout_retired");
+  await ui.retry();
+  assert.equal(ui.storage.size, 0);
+  assert.match(ui.nodes.result.textContent, /No payment was made/);
+});
+
+for (const value of [false, "true", undefined]) {
+  test(`unconfirmed retirement value ${value} cannot release a key`, async () => {
+    const ui = browser();
+    ui.setStatus(422, false);
+    ui.setRetired(value);
+    await ui.submit();
+    assert.equal(ui.storage.size, 1);
+  });
+}
+
+test("failure to clear recovery storage after retirement keeps the original key", async () => {
+  const ui = browser();
+  ui.context.sessionStorage.removeItem = () => {throw new Error("Storage blocked");};
+  ui.setStatus(422, false);
+  ui.setRetired(true);
+  await ui.submit();
+  assert.equal(ui.storage.size, 1);
+  assert.match(ui.nodes.result.textContent, /Unable to save/);
 });
