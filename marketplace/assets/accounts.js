@@ -133,7 +133,7 @@
     try {
       let payload;
       const address = checkout.elements.shipping_address.value.trim();
-      if (!address || address.length > 1000) throw new Error("Enter the original shipping address to retry, or a shipping address for a new order.");
+      if (!address || address.length > 1000 || /[\x00-\x09\x0b-\x1f\x7f]/.test(address)) throw new Error("Enter a valid shipping address, using the original address when retrying.");
       if (recoverPrevious) {
         if (!attempt?.request) throw new Error("Re-enter the original cart and shipping address, then use Pay to recover this older checkout.");
         // Retry the saved request even if the current catalog no longer lists an item.
@@ -142,6 +142,7 @@
       } else {
         payload = {items: items(), test_card_label: checkout.elements.test_card_label.value, shipping_address: address};
         const coupon = checkout.elements.coupon_code.value.trim();
+        if (coupon && !/^[A-Z0-9_-]{1,40}$/.test(coupon.toUpperCase())) throw new Error("Use letters, numbers, underscores or hyphens for the coupon code (up to 40 characters).");
         if (coupon) payload.coupon_code = coupon;
       }
       // Fixed field order also preserves fingerprints from the earlier controller.

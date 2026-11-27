@@ -403,3 +403,27 @@ test("failure to clear recovery storage after retirement keeps the original key"
   assert.equal(ui.storage.size, 1);
   assert.match(ui.nodes.result.textContent, /Unable to save/);
 });
+
+
+test("malformed coupon input is correctable before any key is dispatched", async () => {
+  const ui = browser();
+  ui.nodes.checkout.elements.coupon_code.value = "INVALID!";
+  await ui.submit();
+  assert.equal(ui.requests.length, 0);
+  assert.equal(ui.storage.size, 0);
+  ui.nodes.checkout.elements.coupon_code.value = "";
+  await ui.submit();
+  assert.equal(ui.requests.length, 1);
+  assert.match(ui.nodes.result.textContent, /Paid/);
+});
+
+test("unsupported address control characters do not dispatch or bind a checkout", async () => {
+  const ui = browser();
+  ui.nodes.checkout.elements.shipping_address.value = "Building\tStreet";
+  await ui.submit();
+  assert.equal(ui.requests.length, 0);
+  assert.equal(ui.storage.size, 0);
+  ui.nodes.checkout.elements.shipping_address.value = "Building, Street";
+  await ui.submit();
+  assert.equal(ui.requests.length, 1);
+});
