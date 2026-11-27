@@ -1216,10 +1216,22 @@ and remaining limits. No second reviewer of the corrections is claimed.
   **256 passed** after corrections, including the final rendered-form stock and
   HTML error media-type assertions.
 
-The full Python rerun is in progress at preparation time; its final result will be
-recorded in the PR. Application Python code is unchanged by these review fixes.
-Latest PR head quality/postgres/compose-smoke results will be linked in the PR after GitHub
-execution; pending CI is not a pass. User visual checking remains pending. T42 and
+- Full `.venv/Scripts/python.exe -m pytest`: **1219 passed, 99 skipped** in
+  592.18 seconds. Skips require dedicated PostgreSQL databases. This run collected
+  before the review added assertions to the existing rendered-form/error tests;
+  the final 256-pass focused run above executes those assertions. Application
+  Python code is unchanged by the review fixes.
+- GitHub PR #20 [CI run 46040697219](https://github.com/Roua480/eece503m-multi-vendor-marketplace/actions/runs/46040697219)
+  on implementation head `1c55e98da5d0bd1479ce61ce69bed95e9344d1d9`:
+  **quality, postgres and compose-smoke passed**. Job logs show **1219 passed,
+  99 deselected** for quality and **99 passed, 1219 deselected** for PostgreSQL;
+  both migration drift checks and downgrade/upgrade passed. These are separate
+  from local PostgreSQL skips.
+
+The latest evidence-only commit's CI results are linked from
+[PR #20](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/20);
+the preceding run is evidence only for its named implementation head.
+User visual checking remains pending. T42 and
 real-gateway W4/T40 work remain outside this UI review. The PR handoff identifies
 the shared CI/catalog wiring for Zakaria and account-settings link for Joud; no
 direct message to either owner is claimed. No transaction or migration changes.
