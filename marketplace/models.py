@@ -193,8 +193,10 @@ class CheckoutAttempt(db.Model):
     request_hash: Mapped[str] = mapped_column(db.String(64))
     order_id: Mapped[str | None] = mapped_column(ForeignKey("orders.id"), unique=True)
     created_at: Mapped[datetime] = mapped_column(db.DateTime(timezone=True), default=utcnow)
-    # Creator lease (T12/T40): while it is valid only the request that created the attempt
-    # may act on it, so no concurrent duplicate can charge behind its back.
+    # Creator lease (T12/T40): while the creator's token is in place only the creating
+    # request may act on the attempt. A duplicate may take over (clearing the token, in its
+    # own commit) only after lease_expires_at, so the creator can tell, without any clock.
+    lease_token: Mapped[str | None] = mapped_column(db.String(32))
     lease_expires_at: Mapped[datetime | None] = mapped_column(db.DateTime(timezone=True))
     # Set when the creator stopped before any payment: this key can never be charged.
     retired_at: Mapped[datetime | None] = mapped_column(db.DateTime(timezone=True))

@@ -170,7 +170,10 @@ paths:
     get:
       operationId: checkout_page_GET__checkout
       summary: checkout.page
-      description: See shared business rules in CONTRACTS.md.
+      description: >-
+        Buyer checkout UI validates the returned order ID, status and integer-cent
+        total before saving completion or enabling a new purchase. Malformed success
+        responses retain the original key and request for recovery.
       tags:
       - Joud
       x-owner: Joud
@@ -831,7 +834,9 @@ paths:
         outcome. The UI releases its key only after error.details.checkout_retired=true
         or 409 code checkout_retired, which confirms a committed permanent retirement.
         A creator lease prevents duplicates from charging while the creator may retire
-        an uncharged attempt. Retired keys can never charge and return 409 checkout_retired.
+        an uncharged attempt; a same-key duplicate waits at most about 5 s for the
+        attempt row (not the whole reservation), then gets a retryable 409 with
+        payment_attempted=true. Retired keys can never charge and return 409 checkout_retired.
         An unresolved unchanged retry resumes after the lease ends; other failures retain
         recovery. A changed request under a live key returns 409 without a gateway call.'
       tags:

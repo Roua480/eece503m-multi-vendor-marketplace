@@ -82,7 +82,9 @@ No teammate message or independent review has been sent or claimed here.
 Checkout migration `0004_checkout_attempt_lease` (Abd Rahman) follows `0003_verified_phone`.
 It adds two nullable columns, `lease_expires_at` and `retired_at`, to `checkout_attempts`,
 which only checkout reads or writes. Any other branch that adds a marketplace migration must
-rebase onto it, so that Alembic keeps a single head.
+rebase onto it, so that Alembic keeps a single head. Migration `0005_checkout_lease_token`
+(Abd Rahman, November 28) follows it and adds the nullable `lease_token` fencing column
+(independent review follow-up; see ACCEPTANCE.md).
 Delivery is unavailable until real provider credentials are configured locally.
 Default demo mode retains per-Buyer eligibility; it does not claim T27 is solved.
 Current evidence and remaining limits are recorded in ACCEPTANCE.md.
@@ -203,3 +205,14 @@ The updated branch remains uncommitted/unpublished; rebuild the stack to use the
 Browser sign-in now lands on the Souq homepage instead of the JSON profile.
 Credential-bootstrap-restricted Admins retain their existing profile landing.
 JSON login, CSRF, session rotation, rate limits and credential checks are unchanged.
+
+
+## Joud checkout response validation (November 28, 2026)
+
+The Buyer UI validates the order fields it saves/displays before treating an HTTP
+success as completed: lowercase UUID ID, Paid/Failed/Shipped/Delivered status, and
+integer total cents within 0–9,000,000,000,000. Invalid responses retain the original
+key/request and keep New order unavailable, allowing same-key recovery after reload.
+Saved order summaries receive the same checks; damaged storage blocks new payments.
+OpenAPI remains implemented; no backend interface or deployment behavior changes.
+See ACCEPTANCE.md for T12/T40 browser regression evidence and execution limits.
