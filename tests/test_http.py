@@ -100,7 +100,35 @@ def test_html_login_form(client):
         "/login", data={"email": "buyer@demo.local", "password": DEMO_PASSWORD, "csrf_token": token}
     )
     assert response.status_code == 302
+    assert response.headers["Location"] == "/"
     assert client.get("/api/auth/me").status_code == 200
+
+
+@pytest.mark.parametrize(
+    "account,destination",
+    [
+        ("buyer", "/"),
+        ("seller", "/"),
+        ("unverified", "/"),
+        ("finance", "/"),
+        ("admin", "/api/auth/me"),
+    ],
+)
+def test_browser_login_uses_fixed_safe_landing_and_preserves_admin_bootstrap(
+    client, account, destination
+):
+    response = client.post(
+        "/login?next=https://untrusted.example/",
+        data={"email": f"{account}@demo.local", "password": DEMO_PASSWORD},
+        headers=csrf(client),
+    )
+    assert response.status_code == 302 and response.headers["Location"] == destination
+    landing = client.get(destination)
+    assert landing.status_code == 200
+    if destination == "/":
+        assert landing.mimetype == "text/html" and "Souq" in landing.text
+    else:
+        assert landing.json["user"]["must_reset_credentials"] is True
 
 
 def test_suspension_invalidates_existing_session_and_blocks_login(app, client):

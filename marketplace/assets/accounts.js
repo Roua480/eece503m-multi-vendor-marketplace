@@ -76,6 +76,14 @@
     document.getElementById("payment-recovery").hidden = !attempt || Boolean(attempt.order);
   }
   const money = cents => "$" + Math.floor(cents / 100) + "." + String(cents % 100).padStart(2, "0");
+  function validOrder(order) {
+    return order !== null && typeof order === "object" && !Array.isArray(order)
+      && typeof order.id === "string"
+      && /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.test(order.id)
+      && ["Paid", "Failed", "Shipped", "Delivered"].includes(order.status)
+      && Number.isSafeInteger(order.total_cents)
+      && order.total_cents >= 0 && order.total_cents <= 9000000000000;
+  }
   function showOrder(order, replayed) {
     result.textContent = `Order ${order.id}: ${order.status}. Total ${money(order.total_cents)} USD${replayed ? " (existing order)" : ""}.`;
   }
@@ -89,7 +97,10 @@
         throw new Error("Invalid saved attempt");
       }
     }
-    if (attempt?.order) showOrder(attempt.order, true);
+    if (attempt && Object.hasOwn(attempt, "order")) {
+      if (!validOrder(attempt.order)) throw new Error("Invalid saved order");
+      showOrder(attempt.order, true);
+    }
   } catch {
     storageBlocked = true;
     result.textContent = "Payment recovery information is unavailable. Check My orders before starting another payment.";
@@ -169,6 +180,7 @@
       saveAttempt({...attempt, fingerprint, key: attempt?.key || crypto.randomUUID(), request: recoverableRequest});
       result.textContent = "Processing payment…";
       const data = await api("/api/checkout", "POST", {...payload, idempotency_key: attempt.key});
+      if (!validOrder(data?.order)) throw new Error("Unable to confirm the order response. Retry the original payment or check My orders before starting another payment.");
       const order = {id: data.order.id, status: data.order.status, total_cents: data.order.total_cents};
       saveAttempt({...attempt, order});
       showOrder(order, data.replayed);
@@ -190,4 +202,37 @@
     return pay(false);
   });
   retryButton.addEventListener("click", () => pay(true));
+})();
+
+// Souq presentation-only theme. No auth, payment, API, cookie or form changes.
+(() => {
+  const root = document.documentElement;
+  if (!root || root.dataset.souqThemeReady) return;
+  root.dataset.souqThemeReady = "true";
+  const preferenceKey = "souq-theme";
+  const system = window.matchMedia("(prefers-color-scheme: dark)");
+  let preference = null;
+  try {
+    const saved = localStorage.getItem(preferenceKey);
+    if (saved === "light" || saved === "dark") preference = saved;
+  } catch { /* Visual preferences may be unavailable without affecting the app. */ }
+  function apply(theme) {
+    root.dataset.theme = theme;
+    for (const button of document.querySelectorAll("[data-theme-toggle]")) {
+      button.hidden = false;
+      button.setAttribute("aria-label", theme === "dark" ? "Switch to light mode" : "Switch to dark mode");
+      button.setAttribute("aria-pressed", String(theme === "dark"));
+    }
+  }
+  apply(preference || (system.matches ? "dark" : "light"));
+  document.addEventListener("DOMContentLoaded", () => apply(root.dataset.theme), { once: true });
+  document.addEventListener("click", (event) => {
+    if (!event.target.closest("[data-theme-toggle]")) return;
+    preference = root.dataset.theme === "dark" ? "light" : "dark";
+    try { localStorage.setItem(preferenceKey, preference); } catch { /* Keep this page usable. */ }
+    apply(preference);
+  });
+  system.addEventListener?.("change", () => {
+    if (!preference) apply(system.matches ? "dark" : "light");
+  });
 })();

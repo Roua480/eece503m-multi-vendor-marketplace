@@ -108,6 +108,18 @@ Self-suspension is rejected with 409 as an account-state safety constraint, afte
 central role grant and locked recheck. A denied Admin operation is audited without
 changing suspension or session version. Admin roles/Finance grants are unchanged.
 
+### Dedicated Buyer/Seller account page
+
+User-requested UI separation: `GET /account` renders existing account forms under
+central `account.page`, configured for Buyer (including Buyer+Seller), matching
+those forms' former checkout-page access. Admin/Finance remain API-only. Checkout
+now contains only purchase and recovery controls. Password/phone/seller-application/
+logout API URLs, methods, payloads, CSRF handling, session rules and policy grants
+are unchanged. The account controller attaches the same form IDs and returns before
+checkout initialization when no checkout form exists; visiting Account never clears
+an unresolved checkout key. Navigation and seller-application links use `/account`.
+This adds one read-only HTML route/action; no model or migration change.
+
 ## Central authorization
 
 Every marketplace route carries `@protected(action, context_loader)` metadata.
@@ -250,6 +262,12 @@ module is unavailable. Signatures are exactly as in the table.
   → products `FOR UPDATE` in sorted ID order → coupon `FOR UPDATE`. Admin suspension and
   product/coupon edits must lock the same rows directly (no reverse multi-row order) so
   they never deadlock with checkout. No other code locks `checkout_attempts`.
+- Deployment (final independent review, November 28): never run pre-0005 and 0005
+  checkout workers at the same time. Drain in-flight checkout requests, stop every
+  pre-0005 marketplace worker, migrate, then start the new version before serving
+  checkout traffic. Retirement tombstones (`checkout_attempts.retired_at`) must be
+  preserved: never delete attempt rows or clear `retired_at`. Downgrading a populated
+  database below 0004 can make retired keys usable again. See README "Migrations".
 - Step 6 binding: the gateway persists `(gateway key, request hash)` before answering, so
   a same-key retry with a recomputed different amount is refused by the gateway (409)
   and never charged. The coordinator maps that to 409 `conflict` without creating an
@@ -269,13 +287,13 @@ module is unavailable. Signatures are exactly as in the table.
   - creator lease, fencing token and retirement (Nour's cross-owner finding, November
     27, and its independent review): the inserting request writes a secret
     `lease_token` (migration 0005) and `lease_expires_at` (60 s). While its token is on
-    the row, only the creator may act on the attempt. The duplicate's attempt-resolution
-    loop budgets about 5 s for polling and the attempt-row lock. PostgreSQL
-    `lock_timeout` uses the remaining budget for that lock only. Initial reservation
-    and unique-key insert contention, later resource locks, and gateway I/O are outside
-    this bound. A timed-out attempt resolution returns a retryable 409 `conflict`
-    with `payment_attempted=true`. A completed or retired attempt returns its replay or
-    `checkout_retired`, respectively. Only after the lease has expired may a duplicate take
+    the row, only the creator may act on the attempt. A same-key duplicate's wait FOR
+    THE ATTEMPT ROW (polling plus row-lock waits) is bounded to about 5 s (PostgreSQL
+    `lock_timeout` set for the attempt lock only). This bound does not cover the whole
+    reservation: the earlier binding INSERT can still wait for a concurrent
+    insert of the same key to commit or abort. It then replays, gets
+    `checkout_retired`, or gets a retryable 409 `conflict` with
+    `payment_attempted=true`. Only after the lease has expired may a duplicate take
     over: it clears the token in its OWN commit before any charge. If the creator stops
     before dispatch, it retires the row (`retired_at`) only if its token is still there.
     Only then does it answer `payment_attempted=false` with the `checkout_retired: true`
@@ -287,12 +305,6 @@ module is unavailable. Signatures are exactly as in the table.
     fails before it owns the row (its token is released by key). A creator that died
     stops blocking when the lease expires. A live lease without a token (a creator
     from before migration 0005) is held until it expires.
-  - **Deployment requirement for 0005:** Drain in-flight checkout requests and stop
-    every pre-0005 checkout worker before serving checkout traffic with the fencing-token
-    implementation. Older workers do not enforce fencing tokens, so mixed-version
-    checkout traffic is unsafe. Preserve existing retirement tombstones across the
-    migration and deployment. Downgrading a populated database below 0004 drops the
-    retirement marker and can make retired keys usable again.
   - the binding commit persists only that row: pending changes from elsewhere abort it.
   - after a verified charge whose order then rolls back, the coordinator audits
     `payment_unrecorded` (`reason=post_charge_rollback`, charge ID, status, amount) so the
@@ -608,3 +620,11 @@ safe. The button needs no shipping address and is serialized against Pay/Retry.
 Successful closure/confirmation emits `checkout_retired` after commit with the
 actor and attempt IDs, never the key or request payload. Potentially charged
 permanent failures still require reconciliation; this adds no refund/cancellation.
+
+
+### Browser login landing
+
+User-requested correction: successful form POST `/login` redirects (302) to `/`.
+An Admin still requiring credential bootstrap retains the permitted `/api/auth/me`
+landing so the reset gate is preserved. The destination is fixed by server state;
+client `next` parameters are not used. JSON POST `/api/auth/login` remains unchanged.

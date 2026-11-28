@@ -1,0 +1,10 @@
+<svg viewBox="0 0 400 280" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs><linearGradient id="notebook-cover" x1="110" y1="30" x2="280" y2="260" gradientUnits="userSpaceOnUse"><stop stop-color="#C2ACEA"/><stop offset="1" stop-color="#8561B3"/></linearGradient></defs>
+  <ellipse cx="203" cy="239" rx="117" ry="17" fill="#54416F" opacity=".12"/>
+  <g transform="rotate(-12 200 140)"><rect x="110" y="48" width="178" height="200" rx="10" fill="#D9C8EF"/><path d="M118 48h163v190H118z" fill="#FFF9F1"/>
+  <path d="M125 59h151M125 65h151M125 231h151" stroke="#D2C7B9" stroke-width="2"/>
+  <rect x="104" y="35" width="178" height="196" rx="10" fill="url(#notebook-cover)"/><path d="M122 36v194" stroke="#725097" stroke-width="2" opacity=".6"/>
+  <rect x="156" y="92" width="88" height="53" rx="3" fill="#F4ECFC"/><path d="M170 110h60m-60 10h45m-45 10h53" stroke="#A08AB8" stroke-width="2"/>
+  <path d="M258 36v195" stroke="#675178" stroke-width="5"/></g>
+  <g transform="rotate(24 300 155)"><rect x="304" y="68" width="8" height="155" rx="4" fill="#C49B64"/><path d="m304 223 4 17 4-17" fill="#F3D6A9"/><path d="m306 233 2 7 2-7" fill="#454052"/></g>
+</svg>

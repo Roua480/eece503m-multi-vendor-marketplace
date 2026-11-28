@@ -66,7 +66,12 @@ def test_seller_product_page_escapes_stored_text_in_display_and_form_attributes(
     assert attack in page.text and description in page.text
     assert any(tag == "input" and attrs.get("value") == attack for tag, attrs in page.tags)
     assert not any(tag == "img" or "onerror" in attrs for tag, attrs in page.tags)
-    assert [attrs["src"] for tag, attrs in page.tags if tag == "script"] == ["/assets/seller.js"]
+    # The shared shell adds only the existing, same-origin theme bootstrap asset.
+    # Exact script enumeration continues to reject injected/inline scripts.
+    assert [attrs["src"] for tag, attrs in page.tags if tag == "script"] == [
+        "/assets/accounts.js",
+        "/assets/seller.js",
+    ]
     assert b"<script>alert" not in response.data
     assert b"$90000000000.00" in response.data
     assert b'value="90000000000.00"' in response.data

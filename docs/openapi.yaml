@@ -170,11 +170,56 @@ paths:
     get:
       operationId: checkout_page_GET__checkout
       summary: checkout.page
-      description: See shared business rules in CONTRACTS.md.
+      description: >-
+        Buyer checkout UI validates the returned order ID, status and integer-cent
+        total before saving completion or enabling a new purchase. Malformed success
+        responses retain the original key and request for recovery.
       tags:
       - Joud
       x-owner: Joud
       x-action: checkout.page
+      x-service: marketplace
+      x-status: implemented
+      responses:
+        '200':
+          description: Rendered HTML page
+          content:
+            text/html:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security:
+      - cookieAuth: []
+  /account:
+    get:
+      operationId: account_page_GET__account
+      summary: account.page
+      description: Buyer and Buyer-Seller account settings, moved from checkout. Existing account APIs and CSRF handling are unchanged.
+      tags:
+      - Joud
+      x-owner: Joud
+      x-action: account.page
       x-service: marketplace
       x-status: implemented
       responses:
@@ -789,11 +834,9 @@ paths:
         outcome. The UI releases its key only after error.details.checkout_retired=true
         or 409 code checkout_retired, which confirms a committed permanent retirement.
         A creator lease prevents duplicates from charging while the creator may retire
-        an uncharged attempt. Duplicate attempt resolution uses an approximately
-        five-second budget for polling and the attempt-row lock. This does not bound
-        initial reservation or unique-key insert waits, later resource locks, or gateway
-        I/O. An attempt-resolution timeout returns a retryable 409 with payment_attempted=true.
-        Retired keys can never charge and return 409 checkout_retired.
+        an uncharged attempt; a same-key duplicate waits at most about 5 s for the
+        attempt row (not the whole reservation), then gets a retryable 409 with
+        payment_attempted=true. Retired keys can never charge and return 409 checkout_retired.
         An unresolved unchanged retry resumes after the lease ends; other failures retain
         recovery. A changed request under a live key returns 409 without a gateway call.'
       tags:
@@ -1632,8 +1675,7 @@ paths:
     post:
       operationId: auth_login_POST__login
       summary: auth.login
-      description: Form login with hidden CSRF token. Successful login redirects to
-        /api/auth/me. Invalid credentials re-render HTML with 401. Login is limited
+      description: Form login with hidden CSRF token. Successful browser login redirects to the storefront at /, except an Admin awaiting credential bootstrap retains /api/auth/me. Invalid credentials re-render HTML with 401. Login is limited
         to 5 per minute per IP and 10 per 15 minutes per normalized email shared
         with JSON login. Sessions expire absolutely after eight hours.
       tags:
@@ -1649,7 +1691,7 @@ paths:
             Location:
               schema:
                 type: string
-              description: /api/auth/me
+              description: / for normal browser sessions; /api/auth/me for credential-bootstrap-restricted Admins.
         '400':
           $ref: '#/components/responses/Error'
         '401':

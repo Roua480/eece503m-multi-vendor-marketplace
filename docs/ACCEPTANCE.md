@@ -909,8 +909,19 @@ or `checkout_retired` while a charge exists, no double charge, no lost recovery,
 quality, postgres and compose-smoke passed on push and pull_request. Second-review head:
 see the PR.
 
+**Final independent review (Nour's PR #17, real gateway, November 28).** It confirmed
+that the original duplicate-charge issue is resolved with the real gateway. It raised two
+items for checkout, both resolved in documentation:
+
+| Finding | Resolution |
+| --- | --- |
+| Conditional mixed-version deployment risk | Deployment rule in README "Migrations", CONTRACTS.md and migration 0005: stop all pre-0005 workers before deploying 0005; preserve retirement tombstones. No shared live deployment exists; the project runs only local Compose (stop, migrate, start) |
+| "5 s" wording conflated the attempt-row wait with the whole reservation | CONTRACTS.md and OpenAPI now state that the bound covers the attempt-row wait only; the binding INSERT may still wait briefly for a concurrent insert of the same key |
+
 **Limits.** A duplicate that arrives while a live creator is still working gets a
-retryable 409 after about 5 s. A creator process that dies holds the key for up to 60 s.
+retryable 409 after about 5 s of waiting for the attempt row. A creator process that
+dies holds the key for up to 60 s. Mixed pre-0005/0005 workers are unsupported (see the
+deployment rule).
 Rows written between migrations 0004 and 0005 have no token; they are held while their
 lease is live and resumable afterwards. Gateway W2/W4 reruns with Nour's real client are still pending.
 
@@ -1182,6 +1193,32 @@ use of the owner's existing retirement mechanism are documented in the PR for
 Abd Rahman/Nour; no direct teammate message is claimed. Paid-but-unrecorded
 permanent failures remain reconciliation cases, not safely closable unused keys.
 
+## Joud: validate successful checkout order fields (November 28, 2026)
+
+T12/T40, browser checkout/recovery: `marketplace/assets/accounts.js` now validates
+all persisted/displayed order fields before saving completion. A malformed HTTP
+success cannot enable New order or discard the original key/request. The same
+validation rejects damaged saved summaries before permitting another payment.
+Allowed statuses include Shipped/Delivered because a replay may return a later
+order state. UUIDs and integer-cent bounds follow existing contracts.
+
+`tests/account_ui.test.cjs` covers missing/null/array orders; missing/invalid IDs,
+statuses and amounts; unchanged-key retry across reload; changed-cart blocking;
+valid statuses with zero/maximum totals; and malformed saved summaries.
+These are DOM/HTTP doubles, not real gateway or PostgreSQL evidence.
+
+Executed on this branch:
+- `node --test tests/account_ui.test.cjs tests/buyer_orders_ui.test.cjs`: 88 passed.
+- `python -m ruff check .`: passed.
+- `python -m ruff format --check .`: passed (99 files).
+- `python -m pytest -q`: could not collect: host Python lacks `flask_login`.
+  No Windows Python executable exists in the repository's `.venv`; Docker daemon
+  access is unavailable in this sandbox. Full backend/CI validation remains pending.
+
+Self-reviewed against the response schema and recovery controls. A separate
+independent review has not been performed for this follow-up. This is Joud's UI
+follow-up only; the mixed-version worker rollout and reservation-wait wording
+remain with the checkout owner. No new real-gateway/concurrency claim is made.
 
 ## Seller pages and escaping evidence (Roua W5)
 
@@ -1276,6 +1313,89 @@ User visual checking remains pending. T42 and
 real-gateway W4/T40 work remain outside this UI review. The PR handoff identifies
 the shared CI/catalog wiring for Zakaria and account-settings link for Joud; no
 direct message to either owner is claimed. No transaction or migration changes.
+
+
+## Souq presentation preservation evidence (November 28, 2026)
+
+`ui/souq-redesign` is a local presentation-only proposal on PR #20's merged base.
+[SOUQ_REDESIGN.md](SOUQ_REDESIGN.md) records baseline/after results, full file inventory,
+form/controller preservation, original art provenance and explicit manual-browser limits.
+`tests/test_souq_presentation.py` compares 21 pre-redesign role/page inventories and
+checks safe search/art; `tests/souq_theme.test.cjs` checks theme persistence, system
+preference, blocked storage, accessibility labels, no API calls and duplicate-load safety.
+Existing T01/T02/T04/T05/T06/T07/T13/T14/T19/T25 tests remain in place. The sole existing
+assertion adjustment enumerates the additional existing same-origin script URL while
+retaining exact rejection of injected scripts. No T42 decision or W4/payment claim is made.
+Branding and bundled illustrations remain provisional pending the team's decision.
+
+
+### Souq independent-review corrections (November 28, 2026)
+
+F01-F05 are corrected: meaningful homepage smoke markers, locally bundled Bootstrap
+5.3.8 before Souq CSS, persistent mobile link names, escaped readable search feedback,
+and server-confirmed delivery badge synchronization. No application route, API contract,
+security configuration, business logic or model/migration changed. New form-ancestry,
+framework-serving and accessibility-name checks complement the original inventories.
+Current execution: 1251 Python passes/99 dedicated-DB skips on Windows; all 99 PostgreSQL
+cases passed separately in disposable Linux databases (1251 deselected), with both migration
+upgrade/drift and downgrade/upgrade checks. JavaScript: 74 passed. Documented Compose startup
+and the complete smoke script passed. Final CSS HTTP response matched the working bundle
+with unchanged CSP. F06 remains the permitted favicon-serving limitation; F07 manual
+rendering/visual acceptance is unverified because browser access is unavailable. See
+[SOUQ_REDESIGN.md](SOUQ_REDESIGN.md) for exact commands, files and evidence distinctions.
+No remote CI, commit, push, publication, PR or merge is claimed.
+
+
+### Account settings separation (user-requested)
+
+`GET /account` with central `account.page` replaces the settings area formerly on
+checkout, preserving Buyer/Seller scope and all mutation API contracts. Tests in
+`test_account_page.py` cover visitor/staff denial, both Seller states, suspension,
+revocation, DB role removal, CSRF and password-session behavior. Existing flat
+inventories compare `/checkout` plus `/account` against the original checkout so
+no account control is dropped; form-ancestry tests use the page that now owns each
+form. Navigation and seller-application links point to the new route. T05/T06/T07/
+T13/T14 coverage remains; no checkout, stock, coupon or gateway service changes.
+Current validation is recorded in SOUQ_REDESIGN.md.
+
+
+### Browser sign-in landing correction
+
+At the user's request, successful HTML POST `/login` redirects to the Souq storefront
+at `/`, rather than the JSON profile endpoint. The bootstrap-restricted Admin still
+lands on permitted `/api/auth/me`; JSON login and all credential/session/CSRF/rate-limit
+and audit behavior are unchanged. HTTP tests cover Buyer, both Seller states, Finance,
+and bootstrap Admin, including ignored untrusted `next` parameters. The targeted HTTP
+and contract run passed 42 tests. After documented Compose rebuild, a real form POST
+with the seeded Buyer and hidden CSRF returned 302 Location `/`, followed by 200 HTML
+for the signed-in Souq homepage. Full-suite results are recorded in SOUQ_REDESIGN.md.
+
+
+## Souq integration with main PRs #21-#23 (November 28, 2026)
+
+The user authorized a local commit/backup and merge of latest main into the Souq
+branch, with no push. Redesign `c887651` is backed up on
+`backup/souq-redesign-before-main-20261128`; merge `32d85b4` incorporates main
+`a08612e`. The only conflict was STATUS.md append content; both sections were
+retained. The functional account-controller prefix equals main and the Souq theme
+suffix equals the reviewed redesign. Templates/CSS/assets are unchanged from the
+reviewed redesign; checkout services/models/migrations/tests equal main.
+
+Current validation: `.venv/Scripts/python.exe -m pytest`: **1279 passed, 101 skipped**,
+no failures/errors, 814.41s. All 101 dedicated-PostgreSQL cases passed separately
+with 1279 deselected in disposable Linux Python 3.12/PostgreSQL databases, including
+both Alembic upgrade/drift and downgrade/upgrade cycles. The four-file Node suite
+passed **102 tests**. Ruff lint/format, CSS freshness, whitespace, Compose rebuild
+and complete smoke passed. The old marketplace worker was stopped before migration
+0005/startup; existing volumes and retired-key tombstones were preserved.
+
+T05/T06/T07/T13/T14 presentation/account preservation and main's T12/T40 fencing,
+response-validation and recovery controls are retained. No real-gateway, T40 closure,
+T42 decision, rendered-browser acceptance or remote-CI claim is made. This is
+integration self-review; a separate review of the merged diff and latest-head CI
+remain before self-merge. Exact commands, imported commits and limits are in the
+local integration section of SOUQ_REDESIGN.md. Lecture slides and ignored local QA
+files remain excluded; no push or merge of the redesign into main occurred.
 
 ## Nour payment gateway and client
 
@@ -1536,3 +1656,52 @@ Documentation follow-up validation used a read-only workspace mount.
 `python -m pytest -q -p no:cacheprovider tests/test_contract.py tests/test_checkout_retirement_ui_contract.py`
 passed 22 tests. Ruff lint and format, documentation anchor checks, and
 `git diff --check` also passed.
+
+### W1/W2 integration with merged PRs #22–24
+
+The final integration uses `b1edb1919b3821838450521589064e71cc82965d` as
+its main baseline. The gateway endpoint, shared payment helpers and verified
+client match independent review head `a4f84df`. Checkout, browser controllers,
+Seller and Buyer runtime, policy, and migrations match the merged baseline.
+
+- Joud's PR #22 addresses the Low malformed-success finding. The checkout UI
+  validates the order ID, status, and integer-cent total before saving or
+  displaying a completed checkout, including when it restores saved state.
+  Malformed responses preserve recovery. The existing controller regressions
+  verify this behavior.
+- Abd Rahman's PR #23 addresses the deployment and duplicate-wait documentation
+  findings. Its README and migration notes require stopping older workers and
+  preserving retirement tombstones. The five-second budget covers polling and
+  attempt-row locking. The initial reservation insert and later locks or
+  gateway I/O remain outside that budget.
+- PR #24 adds the Souq presentation and theme tests. The complete frontend
+  check includes those tests alongside the account, Buyer and Seller suites.
+
+Abd Rahman confirmed the required rollout procedure and authorized integration.
+Drain in-flight checkout requests and stop all pre-0005 workers before serving
+traffic with the fencing-token implementation. Preserve retirement tombstones
+and avoid downgrading a populated database below 0004. The rollout procedure
+is confirmed. Disposable Compose validation provides no evidence of compliance
+on any separate deployed environment.
+
+The independently reviewed duplicate-charge resolution remains in effect.
+T40 manual reconciliation, the gateway end-to-end deadline limitation and
+Abd Rahman's checkout conflict wording follow-up remain. Abd Rahman also
+retains final W4 and the broader real-client Section 2 verification. Final CI
+must run on the eventual PR head, and merge requires Nour's explicit approval.
+
+| Author-run validation on the final integration | Result |
+| --- | --- |
+| `python -m pytest -p no:cacheprovider` with dedicated PostgreSQL databases | 1,444 passed |
+| `python -m pytest -m postgres -q -p no:cacheprovider` | 120 passed, 1,324 deselected |
+| `python -m pytest -q -p no:cacheprovider tests/test_gateway_postgres.py tests/test_checkout_retirement_postgres.py` | 26 passed, including 19 real-gateway cases |
+| `node --test tests/account_ui.test.cjs tests/buyer_orders_ui.test.cjs tests/seller_ui.test.cjs tests/souq_theme.test.cjs` | 102 passed |
+| `python -m pip check`, `python -m ruff check --no-cache .`, `python -m ruff format --check --no-cache .` | Passed, 112 Python files already formatted |
+| Alembic `upgrade head`, `current` and `check` in both histories, then marketplace `downgrade 0004_checkout_attempt_lease` and re-upgrade, plus `downgrade base` and re-upgrade in both histories | Passed with no schema drift. Marketplace head `0005_checkout_lease_token`, gateway head `0001_gateway`. Disposable databases only. |
+| `python scripts/smoke.py` in the fresh Compose project | Passed |
+| Live API flow on the isolated Compose stack | 200 retirement proof, 409 old-key rejection, 201 Paid, then 200 for same-key replay, Seller ship, Buyer deliver and Buyer detail |
+
+The integration self-review found no change to W1/W2 runtime or gateway tests
+since `a4f84df`. The resolved conflicts and follow-up edits are documentation.
+The upstream implementation and regressions from PRs #22–24 remain intact.
+Documentation anchors and `git diff --check` passed.
