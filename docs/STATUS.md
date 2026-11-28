@@ -238,6 +238,16 @@ is applied in the rebuilt local Compose stack. Exact current checks and limitati
 are recorded in SOUQ_REDESIGN.md. Nothing has been pushed; branding, visual acceptance,
 real-gateway integration, T40/T42 and latest-head CI remain separate requirements.
 
+
+## Storefront polish (November 28, 2026)
+
+Light-mode page/navbar backgrounds use pure white; dark mode and hero gradients
+are unchanged. Customer navigation no longer links to APIs, and customer wording
+omits developer instructions. Staff documentation access and payment-simulator
+notices remain. The auth illustration tagline has 1rem of top spacing. No API,
+policy, model, migration or transaction behavior changes. Validation and separate
+AI review are recorded in ACCEPTANCE.md; remote CI must pass before merge.
+
 ## Combined gateway and retirement verification
 
 PRs #18, #19 and #21 preserve the original key when a peer may have charged.

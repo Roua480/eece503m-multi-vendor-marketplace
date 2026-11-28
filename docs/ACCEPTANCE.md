@@ -1397,6 +1397,21 @@ remain before self-merge. Exact commands, imported commits and limits are in the
 local integration section of SOUQ_REDESIGN.md. Lecture slides and ignored local QA
 files remain excluded; no push or merge of the redesign into main occurred.
 
+
+## Storefront polish evidence (November 28, 2026)
+
+Scope: pure-white light background, customer-facing navigation/copy, and auth
+tagline spacing. No endpoint implementation or x-status change. T05/T13/T14 and
+T12/T40 controls are preserved; this is presentation evidence, not new security
+closure or real-gateway/concurrency evidence. Form/CSRF attributes, escaped search,
+staff documentation access, API availability and durable payment recovery remain.
+
+- `.venv/Scripts/python.exe -m pytest tests/test_souq_presentation.py tests/test_souq_review_corrections.py tests/test_account_page.py -q`: 48 passed on the isolated UI work.
+- Four-file Node controller/theme suite: 102 passed.
+- Ruff lint/format and CSS bundle verification: passed.
+- Separate Codex reviewer `review_ui_merge` inspected the actual scoped diff and contracts: no blockers. Independently ran 11 presentation tests, 91 account/theme JavaScript tests and the bundle check. Optional staff empty-footer-column polish was deferred; the staff header documentation link remains.
+- Full Python suite before the final copy/spacing edits: 1294 passed, 103 PostgreSQL skips (included preexisting T42 work). This is historical local evidence, not the final isolated-head result. Final-head quality/PostgreSQL/Compose evidence is supplied by PR CI before merge. Browser rendering was not independently inspected.
+
 ## Nour payment gateway and client
 
 W1 replaces the gateway stub using the existing Charge model and Alembic head.
@@ -1705,3 +1720,35 @@ The integration self-review found no change to W1/W2 runtime or gateway tests
 since `a4f84df`. The resolved conflicts and follow-up edits are documentation.
 The upstream implementation and regressions from PRs #22–24 remain intact.
 Documentation anchors and `git diff --check` passed.
+
+### W1/W2 integration with storefront polish PR #25
+
+The local integration uses `7555a39f4ab34a79330587a045f41e0d4beea8a8`
+as its main baseline. The delta from `b1edb19` changes light-mode CSS,
+customer copy and navigation, and related assertions. The account controller
+changes only two display messages. Checkout form identifiers, request fields,
+CSRF, retirement proof, and recovery behavior are preserved. The API and
+authorization configuration are unchanged. The storefront and gateway
+acceptance records are both retained.
+
+Gateway runtime and tests match the reviewed W1/W2 implementation. Teammate
+runtime, migrations and smoke scripts match the updated main baseline. The
+earlier complete combined validation remains recorded above. The presentation
+delta calls for targeted regression checks and introduces no substantive
+W1/W2 implementation change requiring another independent code review.
+Nour reported that main CI #107 passed. That baseline result does not replace
+latest-head CI for the eventual PR update.
+
+| Author-run validation for the PR #25 integration | Result |
+| --- | --- |
+| `node --test tests/account_ui.test.cjs tests/buyer_orders_ui.test.cjs tests/seller_ui.test.cjs tests/souq_theme.test.cjs` | 102 passed |
+| Focused pytest run covering Souq presentation and review corrections, account pages and API, checkout, recovery, retirement UI contract, checkout review regressions, HTTP and OpenAPI contracts | 257 passed |
+| `python -m pytest -q -p no:cacheprovider tests/test_gateway_postgres.py tests/test_checkout_retirement_postgres.py` | 26 passed on two fresh disposable PostgreSQL databases, including 19 real-gateway and 7 retirement cases |
+| `python scripts/build_styles.py --check` | Generated CSS bundle matches sources |
+| `python -m pip check`, `python -m ruff check --no-cache .`, `python -m ruff format --check --no-cache .` | Passed, 112 Python files already formatted |
+| Acceptance anchors, conflict-marker scan and `git diff --check` | Passed |
+
+The single-version deployment requirement and tombstone preservation still
+apply. T40 manual reconciliation, the gateway deadline limitation, checkout
+conflict wording, and Abd Rahman's final W4 and real-client Section 2 work
+remain open.

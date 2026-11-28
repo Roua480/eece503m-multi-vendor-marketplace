@@ -74,7 +74,7 @@ test("unavailable integration preserves the dispatched attempt", async () => {
   const ui = browser();
   ui.setStatus(501);
   await ui.submit();
-  assert.match(ui.nodes.result.textContent, /awaiting service integration/);
+  assert.match(ui.nodes.result.textContent, /service is currently unavailable/);
   const original = ui.requests[0].payload;
   ui.inputs[0].value = "2";
   await ui.submit();

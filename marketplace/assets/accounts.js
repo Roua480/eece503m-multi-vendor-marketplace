@@ -12,7 +12,7 @@
     });
     const data = response.status === 204 ? {} : await response.json();
     if (!response.ok) {
-      const message = response.status === 501 ? "This feature is awaiting service integration. Please try again later." : data.error?.message;
+      const message = response.status === 501 ? "This service is currently unavailable. Please try again later." : data.error?.message;
       const error = new Error(message || "Request failed. Please try again.");
       error.status = response.status;
       error.checkoutRetired = [403, 409, 422].includes(response.status)
@@ -41,7 +41,7 @@
   attach("phone-check", "/api/auth/phone/verification/check", "POST", "Phone verified. Coupon eligibility will be checked again at checkout.");
   attach("registration", "/api/auth/register", "POST", "Account created. You can now sign in.");
   attach("password-change", "/api/auth/password", "PATCH", "Password updated. Other sessions have been signed out.");
-  attach("seller-application", "/api/seller/application", "POST", "Application received. An Admin must verify your store before you publish.");
+  attach("seller-application", "/api/seller/application", "POST", "Application received. Your store must be verified before you can publish products.");
   document.getElementById("logout")?.addEventListener("click", async () => {
     try { await api("/api/auth/logout", "POST", {}); location.assign("/"); }
     catch (error) { result.textContent = error.message; }
