@@ -26,7 +26,7 @@ function browser(storage = new Map()) {
       requests.push({path, options, payload: JSON.parse(options.body)});
       if (status === 0) throw new Error("Connection lost");
       if (path === "/api/coupons/preview") return {ok: true, status: 200, json: async () => ({subtotal_cents: 2000, discount_cents: 500, total_cents: 1500, currency: "USD"})};
-      return {ok: status < 400, status, json: async () => status < 400 ? {order: {id: "order-a", status: "Paid", total_cents: 1234}, replayed: requests.length > 1} : {error: {code: errorCode, message: "Rejected", details: {payment_attempted: paymentAttempted, checkout_retired: checkoutRetired}}}};
+      return {ok: status < 400, status, json: async () => status < 400 ? {order: {id: "11111111-1111-4111-8111-111111111111", status: "Paid", total_cents: 1234}, replayed: requests.length > 1} : {error: {code: errorCode, message: "Rejected", details: {payment_attempted: paymentAttempted, checkout_retired: checkoutRetired}}}};
     },
   };
   vm.runInNewContext(source, context);
@@ -200,7 +200,7 @@ test("a confirmed order survives reload and only an explicit new purchase clears
   const ui = browser();
   await ui.submit();
   const reloaded = browser(ui.storage);
-  assert.match(reloaded.nodes.result.textContent, /order-a.*Paid/);
+  assert.match(reloaded.nodes.result.textContent, /11111111-1111-4111-8111-111111111111.*Paid/);
   assert.equal(reloaded.nodes["new-order"].hidden, false);
   reloaded.nodes["new-order"].handlers.click();
   assert.equal(ui.storage.size, 0);
@@ -439,6 +439,72 @@ function retirementResponse(ui, status = 200, data = {checkout_retired: true}) {
     return original(path, options);
   };
 }
+
+const validOrder = {id: "11111111-1111-4111-8111-111111111111", status: "Paid", total_cents: 1234};
+const malformedOrders = [
+  undefined, null, [], {},
+  ...[undefined, null, "", "order-a", 123, validOrder.id.toUpperCase().replace("11111111", "AAAAAAAA")].map(id => ({...validOrder, id})),
+  ...[undefined, null, "Pending", "paid", true].map(status => ({...validOrder, status})),
+  ...[undefined, null, "1234", true, -1, 1.5, 9000000000001, Number.MAX_SAFE_INTEGER + 1].map(total_cents => ({...validOrder, total_cents})),
+];
+
+for (const [index, order] of malformedOrders.entries()) {
+  test(`malformed successful order ${index} preserves recovery across reload`, async () => {
+    const ui = browser();
+    const originalFetch = ui.context.fetch;
+    ui.context.fetch = async (path, options) => {
+      const response = await originalFetch(path, options);
+      return path === "/api/checkout" ? {...response, json: async () => ({order})} : response;
+    };
+    await ui.submit();
+    const original = ui.requests[0].payload;
+    assert.match(ui.nodes.result.textContent, /Unable to confirm the order response/);
+    assert.equal(JSON.parse([...ui.storage.values()][0]).order, undefined);
+    assert.equal(ui.nodes["new-order"].hidden, true);
+    ui.nodes["new-order"].handlers.click();
+    const reloaded = browser(ui.storage);
+    reloaded.inputs[0].value = "2";
+    await reloaded.submit();
+    assert.equal(reloaded.requests.length, 0);
+    await reloaded.retry();
+    assert.deepEqual(reloaded.requests[0].payload, original);
+    assert.match(reloaded.nodes.result.textContent, /Paid/);
+  });
+}
+
+for (const status of ["Paid", "Failed", "Shipped", "Delivered"]) {
+  test(`contract order status ${status} and money boundaries permit explicit new purchase`, async () => {
+    for (const total_cents of [0, 9000000000000]) {
+      const ui = browser();
+      const originalFetch = ui.context.fetch;
+      ui.context.fetch = async (path, options) => {
+        const response = await originalFetch(path, options);
+        return path === "/api/checkout" ? {...response, json: async () => ({order: {...validOrder, status, total_cents}, replayed: true})} : response;
+      };
+      await ui.submit();
+      const reloaded = browser(ui.storage);
+      assert.match(reloaded.nodes.result.textContent, new RegExp(status));
+      assert.equal(reloaded.nodes["new-order"].hidden, false);
+      reloaded.nodes["new-order"].handlers.click();
+      assert.equal(ui.storage.size, 0);
+    }
+  });
+}
+
+test("malformed saved order cannot authorize a new payment", async () => {
+  const ui = browser();
+  await ui.submit();
+  const [key, value] = [...ui.storage][0];
+  for (const order of malformedOrders.filter(value => value !== undefined)) {
+    ui.storage.set(key, JSON.stringify({...JSON.parse(value), order}));
+    const reloaded = browser(ui.storage);
+    assert.equal(reloaded.nodes.pay.disabled, true);
+    reloaded.nodes["new-order"].handlers.click();
+    await reloaded.submit();
+    assert.equal(reloaded.requests.length, 0);
+    assert.equal(ui.storage.size, 1);
+  }
+});
 
 test("a guard-rejected key can be closed before selecting another product", async () => {
   const ui = browser();

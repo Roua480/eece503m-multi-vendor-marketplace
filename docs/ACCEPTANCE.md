@@ -1182,6 +1182,32 @@ use of the owner's existing retirement mechanism are documented in the PR for
 Abd Rahman/Nour; no direct teammate message is claimed. Paid-but-unrecorded
 permanent failures remain reconciliation cases, not safely closable unused keys.
 
+## Joud: validate successful checkout order fields (November 28, 2026)
+
+T12/T40, browser checkout/recovery: `marketplace/assets/accounts.js` now validates
+all persisted/displayed order fields before saving completion. A malformed HTTP
+success cannot enable New order or discard the original key/request. The same
+validation rejects damaged saved summaries before permitting another payment.
+Allowed statuses include Shipped/Delivered because a replay may return a later
+order state. UUIDs and integer-cent bounds follow existing contracts.
+
+`tests/account_ui.test.cjs` covers missing/null/array orders; missing/invalid IDs,
+statuses and amounts; unchanged-key retry across reload; changed-cart blocking;
+valid statuses with zero/maximum totals; and malformed saved summaries.
+These are DOM/HTTP doubles, not real gateway or PostgreSQL evidence.
+
+Executed on this branch:
+- `node --test tests/account_ui.test.cjs tests/buyer_orders_ui.test.cjs`: 88 passed.
+- `python -m ruff check .`: passed.
+- `python -m ruff format --check .`: passed (99 files).
+- `python -m pytest -q`: could not collect: host Python lacks `flask_login`.
+  No Windows Python executable exists in the repository's `.venv`; Docker daemon
+  access is unavailable in this sandbox. Full backend/CI validation remains pending.
+
+Self-reviewed against the response schema and recovery controls. A separate
+independent review has not been performed for this follow-up. This is Joud's UI
+follow-up only; the mixed-version worker rollout and reservation-wait wording
+remain with the checkout owner. No new real-gateway/concurrency claim is made.
 
 ## Seller pages and escaping evidence (Roua W5)
 
