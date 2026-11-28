@@ -68,10 +68,7 @@ def product_json(product):
 
 
 # method, path, action, owner, context loader. Shared with contract generation/tests.
-FEATURE_ROUTES = [
-    ("GET", "/seller", "product.list_own", "Roua", None),
-    ("GET", "/seller/orders", "order.list_seller", "Roua", None),
-]
+FEATURE_ROUTES = []
 
 
 def register_routes(app):
@@ -81,6 +78,7 @@ def register_routes(app):
     from marketplace.coupon_routes import register_coupons
     from marketplace.product_routes import register_products
     from marketplace.seller_order_routes import register_seller_orders
+    from marketplace.seller_pages import register_seller_pages
 
     register_checkout(app, checkout_context)
     register_accounts(app)
@@ -88,6 +86,7 @@ def register_routes(app):
     register_products(app, product_json)
     register_seller_orders(app, order_context)
     register_buyer_orders(app)
+    register_seller_pages(app)
 
     @app.get("/assets/accounts.js")
     @protected("catalog.browse")

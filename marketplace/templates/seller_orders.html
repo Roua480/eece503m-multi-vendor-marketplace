@@ -1,0 +1,37 @@
+{% extends 'seller_base.html' %}
+{% block title %}Seller orders{% endblock %}
+{% block content %}
+  <h1>Seller orders</h1>
+  {% if unavailable %}
+  <p role="alert">Your orders could not be loaded. <a href="{{ url_for('order.list_seller.page') }}">Try again</a>.</p>
+  {% else %}
+  <p>Showing up to 100 orders for your products.</p>
+  <section class="products" aria-label="Seller orders">
+    {% for card in cards %}{% set order = card.order %}
+    <article>
+      <h2>Order <code>{{ order.id }}</code></h2>
+      <p><strong>{{ order.status }}</strong> &middot; {{ money(order.total_cents) }} {{ order.currency }}</p>
+      <details><summary>Order details</summary>
+        <dl>
+          <dt>Placed</dt><dd><time datetime="{{ order.created_at }}">{{ order.created_at[:10] }}</time></dd>
+          <dt>Shipping address</dt><dd class="order-text">{{ order.shipping_address }}</dd>
+          <dt>Tracking number</dt><dd class="order-text">{{ order.tracking_number or 'Not available yet' }}</dd>
+          <dt>Subtotal</dt><dd>{{ money(order.subtotal_cents) }}</dd>
+          <dt>Discount</dt><dd>{{ money(order.discount_cents) }}</dd>
+          <dt>Total</dt><dd>{{ money(order.total_cents) }} {{ order.currency }}</dd>
+        </dl>
+        <h3>Items</h3><ul>{% for item in order['items'] %}
+          <li>{{ item.name }} &times; {{ item.quantity }} at {{ money(item.unit_price_cents) }} each</li>
+        {% endfor %}</ul>
+      </details>
+      {% if card.can_ship %}
+      <form data-seller-form="ship" method="post" action="{{ url_for('order.ship', order_id=order.id) }}">
+        <fieldset disabled><label>Tracking number<input name="tracking_number" required maxlength="120"></label><button>Mark shipped</button></fieldset>
+        <p role="status" data-feedback></p>
+      </form>
+      {% endif %}
+    </article>
+    {% else %}<p>You have no orders yet.</p>{% endfor %}
+  </section>
+  {% endif %}
+{% endblock %}

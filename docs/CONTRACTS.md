@@ -159,6 +159,22 @@ separate endpoint and no request body. Product IDs and seller IDs are server-gen
 There is no product deletion/unpublishing requirement in version 1. Seller list
 includes own Draft and Published products. Public list/search includes Published only.
 
+Seller HTML uses the existing `/seller` and `/seller/orders` GET contracts, with
+local `/assets/seller.js` protected as a public static asset by `catalog.browse`.
+Both lists filter by the authenticated owner before ID ordering and the 100-row cap.
+Forms call the existing product create/PATCH/publish and order ship JSON endpoints;
+they introduce no write endpoint, transaction or permission grant.
+Product PATCH submits only fields changed since page load, so a name/description
+edit does not overwrite stock or prices changed by a sale or another session.
+Deliberate stock edits remain absolute replacements under the existing API contract.
+Central `authorize` supplies action hints, while each mutation retains its
+authoritative backend checks.
+USD text is converted to integer cents by splitting decimal digits (at most two),
+never multiplying a floating-point dollar value. Stored and historical text stays
+Jinja-escaped; feedback uses fixed text and `textContent`. An uncertain write disables
+further submissions until reload so the Seller can inspect saved state first.
+JavaScript is required for mutation forms; read-only listings remain available without it.
+
 Orders have exactly `Paid`, `Failed`, `Shipped`, `Delivered`. There is no persisted
 Checkout or Pending order status. A CheckoutAttempt coordination row is not an order.
 
