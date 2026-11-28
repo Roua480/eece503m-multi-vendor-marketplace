@@ -174,7 +174,7 @@ and actor revocation during lock waits; execution results are in ACCEPTANCE.md.
 
 The Buyer UI validates the order fields it saves/displays before treating an HTTP
 success as completed: lowercase UUID ID, Paid/Failed/Shipped/Delivered status, and
-integer total cents within 0–9,000,000,000,000. Invalid responses retain the original
+integer total cents within 0â€“9,000,000,000,000. Invalid responses retain the original
 key/request and keep New order unavailable, allowing same-key recovery after reload.
 Saved order summaries receive the same checks; damaged storage blocks new payments.
 OpenAPI remains implemented; no backend interface or deployment behavior changes.
