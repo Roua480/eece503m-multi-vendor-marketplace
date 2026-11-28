@@ -189,6 +189,10 @@ The combined PostgreSQL and real-gateway tests verify safe retirement, bounded
 duplicates, failed retirement recovery and the creator being fenced after a
 peer charge. Browser regressions verify that the UI releases a dispatched key
 only on valid retirement proof. See [combined evidence](ACCEPTANCE.md#w1w2-on-merged-prs-1821).
-The local result is ready for separate independent review. Latest-head CI,
-explicit merge approval, final W4 and broader real-client Section 2 verification
-remain pending. T40 reconciliation remains manual.
+The [independent review](ACCEPTANCE.md#independent-review-of-the-combined-gateway-and-retirement-flow)
+at `a4f84df` confirmed resolution of the original duplicate-charge blocker.
+Drain and stop every pre-0005 checkout worker before serving traffic with the
+fencing-token implementation, and preserve retirement tombstones. Latest-head
+CI, explicit merge approval, final W4 and broader real-client Section 2
+verification remain pending. T40 reconciliation remains manual. Joud owns
+the Low malformed-success-response follow-up in the checkout UI.

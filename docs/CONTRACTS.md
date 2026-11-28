@@ -269,10 +269,13 @@ module is unavailable. Signatures are exactly as in the table.
   - creator lease, fencing token and retirement (Nour's cross-owner finding, November
     27, and its independent review): the inserting request writes a secret
     `lease_token` (migration 0005) and `lease_expires_at` (60 s). While its token is on
-    the row, only the creator may act on the attempt. A same-key duplicate waits at most
-    about 5 s, row-lock wait included (PostgreSQL `lock_timeout` set for the attempt lock
-    only). It then replays, gets `checkout_retired`, or gets a retryable 409 `conflict`
-    with `payment_attempted=true`. Only after the lease has expired may a duplicate take
+    the row, only the creator may act on the attempt. The duplicate's attempt-resolution
+    loop budgets about 5 s for polling and the attempt-row lock. PostgreSQL
+    `lock_timeout` uses the remaining budget for that lock only. Initial reservation
+    and unique-key insert contention, later resource locks, and gateway I/O are outside
+    this bound. A timed-out attempt resolution returns a retryable 409 `conflict`
+    with `payment_attempted=true`. A completed or retired attempt returns its replay or
+    `checkout_retired`, respectively. Only after the lease has expired may a duplicate take
     over: it clears the token in its OWN commit before any charge. If the creator stops
     before dispatch, it retires the row (`retired_at`) only if its token is still there.
     Only then does it answer `payment_attempted=false` with the `checkout_retired: true`
@@ -284,6 +287,12 @@ module is unavailable. Signatures are exactly as in the table.
     fails before it owns the row (its token is released by key). A creator that died
     stops blocking when the lease expires. A live lease without a token (a creator
     from before migration 0005) is held until it expires.
+  - **Deployment requirement for 0005:** Drain in-flight checkout requests and stop
+    every pre-0005 checkout worker before serving checkout traffic with the fencing-token
+    implementation. Older workers do not enforce fencing tokens, so mixed-version
+    checkout traffic is unsafe. Preserve existing retirement tombstones across the
+    migration and deployment. Downgrading a populated database below 0004 drops the
+    retirement marker and can make retired keys usable again.
   - the binding commit persists only that row: pending changes from elsewhere abort it.
   - after a verified charge whose order then rolls back, the coordinator audits
     `payment_unrecorded` (`reason=post_charge_rollback`, charge ID, status, amount) so the

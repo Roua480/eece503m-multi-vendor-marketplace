@@ -1462,8 +1462,9 @@ requires durable retirement proof before releasing a dispatched key.
 | Recovery and reconciliation controls | The real-gateway suite also verifies approval, decline, contention, unchanged and concurrent recovery, same-total changed requests, changed-price conflicts, signed-response validation, and `payment_unrecorded` correlation across databases. The paid-to-delivered test uses real checkout, Seller shipping and Buyer delivery handlers. |
 
 The reproduced automatic key replacement path is corrected in these combined
-local cases. A separate independent review of this integration, CI on the
-eventual PR head, and Nour's explicit merge approval are still required.
+local cases and was confirmed by the [separate independent review](#independent-review-of-the-combined-gateway-and-retirement-flow).
+CI on the eventual PR head, pre-merge verification, and Nour's explicit merge
+approval are still required.
 PR #17 remains draft on its existing remote head. Abd Rahman retains final W4
 live checks and the broader real-client Section 2 rerun.
 
@@ -1489,3 +1490,49 @@ Self-review checked the resulting diff and verified that the merged checkout,
 account UI, Seller and Buyer runtime, authorization configuration, and
 migrations match `origin/main`. The gateway runtime matches the prior W1/W2
 head. `git diff --check` and the new documentation anchors passed.
+
+### Independent review of the combined gateway and retirement flow
+
+Nour reported on November 28, 2026 that the separate independent reviewer
+reviewed `a4f84dfe3037e226d16916cb16807286e720bc7f` on `nour/gateway`.
+The reviewer confirmed that the original T12/T40 (A13) duplicate-charge
+merge blocker is resolved on the combined implementation and that PR #17 may
+proceed to final CI and pre-merge verification.
+
+| Independently executed validation | Result |
+| --- | --- |
+| Full Python suite with PostgreSQL configured | 1,388 passed, including 120 PostgreSQL tests |
+| Focused gateway integration suite | 19 passed, a subset of the PostgreSQL coverage above |
+| Account, Buyer Orders and Seller frontend suites | 69 passed |
+| Marketplace and gateway Alembic histories | Both passed |
+| Ruff lint and format checks | Passed |
+
+The isolated Compose smoke and live retirement and Paid-to-Delivered results
+in the preceding table are author-run evidence. Independent Compose execution
+was not reported.
+
+- **Conditional Medium, mixed-version deployment (T12/T40).** Pre-0005
+  checkout workers do not enforce the fencing-token invariant. Drain in-flight
+  checkout requests and stop all pre-0005 checkout workers before serving
+  traffic with the new fencing-token implementation. Preserve the retirement
+  tombstones during migration, deployment, and any recovery. Mixed-version
+  checkout traffic is unsafe. See [the deployment contract](CONTRACTS.md#checkout-integration-details-abd-rahman-compatible-clarification).
+- **Duplicate-wait documentation.** The approximate five-second budget covers
+  attempt resolution and its row-lock wait. Initial reservation and unique-key
+  insert contention can wait outside that budget. This is not an end-to-end
+  checkout deadline.
+- **Low, malformed success response.** The Buyer checkout controller reads
+  fields from a successful order envelope and can save an incomplete order
+  as a completed attempt. Joud owns validating the success envelope before
+  treating it as completion and preserving recovery for malformed success.
+  This follow-up makes no runtime change.
+
+T40 manual reconciliation, the lack of a gateway end-to-end deadline, and
+the checkout conflict wording follow-up remain open. Abd Rahman retains final
+W4 live validation and the broader real-client Section 2 rerun. Latest-head
+CI, pre-merge verification, and Nour's explicit merge approval remain required.
+
+Documentation follow-up validation used a read-only workspace mount.
+`python -m pytest -q -p no:cacheprovider tests/test_contract.py tests/test_checkout_retirement_ui_contract.py`
+passed 22 tests. Ruff lint and format, documentation anchor checks, and
+`git diff --check` also passed.
