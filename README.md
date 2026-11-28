@@ -177,6 +177,14 @@ deliberately and run the full CI suite on Python 3.12 before merging.
 
 Do not use `create_all()` at runtime. Marketplace and gateway have separate Alembic
 histories and explicit database URLs. Startup applies migrations automatically.
+
+**Checkout deployment rule (migrations 0004/0005, Abd Rahman).** Never run checkout
+workers of different versions at the same time. Stop every running marketplace
+worker, then migrate, then start the new version: the Compose flow `docker compose
+down` → `python scripts/dev.py` already does this. Pre-0005 code resumes an expired
+attempt without the fencing-token takeover, so it must not overlap 0005 workers. Never
+delete `checkout_attempts` rows or clear `retired_at`: retirement tombstones guarantee
+that a released key can never be charged. Downgrades are for empty test databases only.
 With the development stack running, generate a revision directly into your checkout:
 
 ```sh

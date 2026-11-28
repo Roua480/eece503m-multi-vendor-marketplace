@@ -250,6 +250,11 @@ honest 501; nothing else changes when it lands. Signatures are exactly as in the
   → products `FOR UPDATE` in sorted ID order → coupon `FOR UPDATE`. Admin suspension and
   product/coupon edits must lock the same rows directly (no reverse multi-row order) so
   they never deadlock with checkout. No other code locks `checkout_attempts`.
+- Deployment (final independent review, November 28): never run pre-0005 and 0005
+  checkout workers at the same time. Stop all marketplace workers, migrate, then start
+  the new version (the Compose flow does this). Retirement tombstones
+  (`checkout_attempts.retired_at`) must be preserved: never delete attempt rows or clear
+  `retired_at`. See README "Migrations".
 - Step 6 binding: the gateway persists `(gateway key, request hash)` before answering, so
   a same-key retry with a recomputed different amount is refused by the gateway (409)
   and never charged. The coordinator maps that to 409 `conflict` without creating an
@@ -269,10 +274,13 @@ honest 501; nothing else changes when it lands. Signatures are exactly as in the
   - creator lease, fencing token and retirement (Nour's cross-owner finding, November
     27, and its independent review): the inserting request writes a secret
     `lease_token` (migration 0005) and `lease_expires_at` (60 s). While its token is on
-    the row, only the creator may act on the attempt. A same-key duplicate waits at most
-    about 5 s, row-lock wait included (PostgreSQL `lock_timeout` set for the attempt lock
-    only). It then replays, gets `checkout_retired`, or gets a retryable 409 `conflict`
-    with `payment_attempted=true`. Only after the lease has expired may a duplicate take
+    the row, only the creator may act on the attempt. A same-key duplicate's wait FOR
+    THE ATTEMPT ROW (polling plus row-lock waits) is bounded to about 5 s (PostgreSQL
+    `lock_timeout` set for the attempt lock only). This bound does not cover the whole
+    reservation: the earlier binding INSERT can still wait briefly for a concurrent
+    insert of the same key to commit or abort. It then replays, gets
+    `checkout_retired`, or gets a retryable 409 `conflict` with
+    `payment_attempted=true`. Only after the lease has expired may a duplicate take
     over: it clears the token in its OWN commit before any charge. If the creator stops
     before dispatch, it retires the row (`retired_at`) only if its token is still there.
     Only then does it answer `payment_attempted=false` with the `checkout_retired: true`
