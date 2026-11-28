@@ -87,7 +87,7 @@ def test_search_and_generic_illustrations_do_not_interpret_untrusted_text(client
     assert page.status_code == 200
     assert attack not in page.text
     assert "&lt;script&gt;" in page.text
-    assert "No published products found." in page.text
+    assert "No products found." in page.text
     assert "<svg onload=" not in page.text
 
 

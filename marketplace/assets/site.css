@@ -10,7 +10,7 @@
 /* Souq: presentation tokens. No external resources or security overrides. */
 :root {
   color-scheme: light;
-  --bg: #fff8f2; --surface: #ffffff; --surface-soft: #fcf9ff;
+  --bg: #ffffff; --surface: #ffffff; --surface-soft: #fcf9ff;
   --text: #302b40; --muted: #716b80; --border: #e6deed; --control-border: #94879e;
   --primary: #7650b8; --primary-hover: #633ea3; --on-primary: #ffffff;
   --lavender: #ede3fa; --sky: #d6e8fa; --peach: #fadcce;
@@ -163,7 +163,7 @@ article { background: var(--surface); border: 1px solid var(--border); border-ra
 .auth-story h2 { font-size: clamp(2rem, 3vw, 3rem); line-height: 1.15; }
 .auth-story > p:not(.eyebrow) { color: var(--text); }
 .auth-story .hero-art { margin: -.5rem -1rem -1rem; width: calc(100% + 2rem); }
-.auth-tagline { text-align: center; font-size: .875rem; }
+.auth-tagline { text-align: center; font-size: .875rem; margin-top: 1rem; }
 .auth-panel { max-width: 440px; width: 100%; padding-block: 1rem; }
 .auth-panel h1 { font-size: 2.5rem; }
 .auth-panel > p { color: var(--muted); }
