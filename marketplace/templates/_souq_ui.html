@@ -1,0 +1,23 @@
+{% macro icon(name) -%}
+<svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+{% if name == 'search' %}<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/>
+{% elif name == 'bag' %}<path d="M5 7h14l2 14H3L5 7Z"/><path d="M8 9V6a4 4 0 0 1 8 0v3"/>
+{% elif name == 'box' %}<path d="m3 7 9-5 9 5v10l-9 5-9-5V7Zm0 0 9 5 9-5M12 12v10M7.5 4.5l9 5"/>
+{% elif name == 'shield' %}<path d="m12 2 9 4v6c0 5-9 10-9 10S3 17 3 12V6l9-4Z"/><path d="m8 12 3 3 5-6"/>
+{% elif name == 'truck' %}<path d="M2 5h13v12H2V5Zm13 5h4l3 4v3h-7"/><circle cx="6" cy="18" r="2"/><circle cx="18" cy="18" r="2"/>
+{% elif name == 'user' %}<circle cx="12" cy="8" r="4"/><path d="M4 22v-3a8 8 0 0 1 16 0v3"/>
+{% elif name == 'spark' %}<path d="m12 2 2.5 7.5L22 12l-7.5 2.5L12 22l-2.5-7.5L2 12l7.5-2.5L12 2Z"/>
+{% elif name == 'sun' %}<circle cx="12" cy="12" r="4"/><path d="M12 1v2m0 18v2M1 12h2m18 0h2M4.2 4.2l1.4 1.4m12.8 12.8 1.4 1.4M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4"/>
+{% elif name == 'moon' %}<path d="M21 14A9 9 0 0 1 10 3a9 9 0 1 0 11 11Z"/>
+{% endif %}</svg>
+{%- endmacro %}
+
+{% macro money(cents) %}${{ '%d.%02d'|format(cents // 100, cents % 100) }}{% endmacro %}
+
+{% macro product_art(name='') %}
+<div class="product-visual" aria-hidden="true">
+  {% if name == 'Demo Notebook' %}{% include 'visuals/notebook.svg' ignore missing %}
+  {% else %}{% include 'visuals/parcel.svg' ignore missing %}{% endif %}
+  <span class="image-note">Illustration</span>
+</div>
+{% endmacro %}

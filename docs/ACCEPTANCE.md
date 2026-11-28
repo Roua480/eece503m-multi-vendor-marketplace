@@ -1313,3 +1313,86 @@ User visual checking remains pending. T42 and
 real-gateway W4/T40 work remain outside this UI review. The PR handoff identifies
 the shared CI/catalog wiring for Zakaria and account-settings link for Joud; no
 direct message to either owner is claimed. No transaction or migration changes.
+
+
+## Souq presentation preservation evidence (November 28, 2026)
+
+`ui/souq-redesign` is a local presentation-only proposal on PR #20's merged base.
+[SOUQ_REDESIGN.md](SOUQ_REDESIGN.md) records baseline/after results, full file inventory,
+form/controller preservation, original art provenance and explicit manual-browser limits.
+`tests/test_souq_presentation.py` compares 21 pre-redesign role/page inventories and
+checks safe search/art; `tests/souq_theme.test.cjs` checks theme persistence, system
+preference, blocked storage, accessibility labels, no API calls and duplicate-load safety.
+Existing T01/T02/T04/T05/T06/T07/T13/T14/T19/T25 tests remain in place. The sole existing
+assertion adjustment enumerates the additional existing same-origin script URL while
+retaining exact rejection of injected scripts. No T42 decision or W4/payment claim is made.
+Branding and bundled illustrations remain provisional pending the team's decision.
+
+
+### Souq independent-review corrections (November 28, 2026)
+
+F01-F05 are corrected: meaningful homepage smoke markers, locally bundled Bootstrap
+5.3.8 before Souq CSS, persistent mobile link names, escaped readable search feedback,
+and server-confirmed delivery badge synchronization. No application route, API contract,
+security configuration, business logic or model/migration changed. New form-ancestry,
+framework-serving and accessibility-name checks complement the original inventories.
+Current execution: 1251 Python passes/99 dedicated-DB skips on Windows; all 99 PostgreSQL
+cases passed separately in disposable Linux databases (1251 deselected), with both migration
+upgrade/drift and downgrade/upgrade checks. JavaScript: 74 passed. Documented Compose startup
+and the complete smoke script passed. Final CSS HTTP response matched the working bundle
+with unchanged CSP. F06 remains the permitted favicon-serving limitation; F07 manual
+rendering/visual acceptance is unverified because browser access is unavailable. See
+[SOUQ_REDESIGN.md](SOUQ_REDESIGN.md) for exact commands, files and evidence distinctions.
+No remote CI, commit, push, publication, PR or merge is claimed.
+
+
+### Account settings separation (user-requested)
+
+`GET /account` with central `account.page` replaces the settings area formerly on
+checkout, preserving Buyer/Seller scope and all mutation API contracts. Tests in
+`test_account_page.py` cover visitor/staff denial, both Seller states, suspension,
+revocation, DB role removal, CSRF and password-session behavior. Existing flat
+inventories compare `/checkout` plus `/account` against the original checkout so
+no account control is dropped; form-ancestry tests use the page that now owns each
+form. Navigation and seller-application links point to the new route. T05/T06/T07/
+T13/T14 coverage remains; no checkout, stock, coupon or gateway service changes.
+Current validation is recorded in SOUQ_REDESIGN.md.
+
+
+### Browser sign-in landing correction
+
+At the user's request, successful HTML POST `/login` redirects to the Souq storefront
+at `/`, rather than the JSON profile endpoint. The bootstrap-restricted Admin still
+lands on permitted `/api/auth/me`; JSON login and all credential/session/CSRF/rate-limit
+and audit behavior are unchanged. HTTP tests cover Buyer, both Seller states, Finance,
+and bootstrap Admin, including ignored untrusted `next` parameters. The targeted HTTP
+and contract run passed 42 tests. After documented Compose rebuild, a real form POST
+with the seeded Buyer and hidden CSRF returned 302 Location `/`, followed by 200 HTML
+for the signed-in Souq homepage. Full-suite results are recorded in SOUQ_REDESIGN.md.
+
+
+## Souq integration with main PRs #21-#23 (November 28, 2026)
+
+The user authorized a local commit/backup and merge of latest main into the Souq
+branch, with no push. Redesign `c887651` is backed up on
+`backup/souq-redesign-before-main-20261128`; merge `32d85b4` incorporates main
+`a08612e`. The only conflict was STATUS.md append content; both sections were
+retained. The functional account-controller prefix equals main and the Souq theme
+suffix equals the reviewed redesign. Templates/CSS/assets are unchanged from the
+reviewed redesign; checkout services/models/migrations/tests equal main.
+
+Current validation: `.venv/Scripts/python.exe -m pytest`: **1279 passed, 101 skipped**,
+no failures/errors, 814.41s. All 101 dedicated-PostgreSQL cases passed separately
+with 1279 deselected in disposable Linux Python 3.12/PostgreSQL databases, including
+both Alembic upgrade/drift and downgrade/upgrade cycles. The four-file Node suite
+passed **102 tests**. Ruff lint/format, CSS freshness, whitespace, Compose rebuild
+and complete smoke passed. The old marketplace worker was stopped before migration
+0005/startup; existing volumes and retired-key tombstones were preserved.
+
+T05/T06/T07/T13/T14 presentation/account preservation and main's T12/T40 fencing,
+response-validation and recovery controls are retained. No real-gateway, T40 closure,
+T42 decision, rendered-browser acceptance or remote-CI claim is made. This is
+integration self-review; a separate review of the merged diff and latest-head CI
+remain before self-merge. Exact commands, imported commits and limits are in the
+local integration section of SOUQ_REDESIGN.md. Lecture slides and ignored local QA
+files remain excluded; no push or merge of the redesign into main occurred.

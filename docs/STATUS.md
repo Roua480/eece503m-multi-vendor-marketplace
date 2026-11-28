@@ -172,6 +172,41 @@ This reuses PR #18's retirement columns without adding a migration. Contracts,
 OpenAPI and dedicated browser/HTTP/PostgreSQL tests cover the insert/charge races
 and actor revocation during lock waits; execution results are in ACCEPTANCE.md.
 
+
+## Souq visual proposal (November 28, 2026)
+
+Uncommitted on `ui/souq-redesign`, based on merged PR #20 (`9e3839f`). Existing HTML
+pages share Souq branding, responsive styling, local SVG illustrations and light/dark
+themes. This is the user's proposal, not a team-approved name or image decision.
+Backend, policy, models, migrations, API contracts and functional controllers are
+preserved. See [redesign report](SOUQ_REDESIGN.md) for complete preservation/test
+evidence and browser/favicons/photography limits. No publication or merge is claimed.
+
+
+Souq review corrections: Bootstrap 5.3.8 CSS is now locally bundled through the
+existing stylesheet URL, with Souq overrides and real component/grid usage. The
+smoke assertion, mobile link names, search punctuation and delivery badge styling
+are corrected. Current Python/JavaScript/PostgreSQL, migration and Compose smoke
+evidence is in SOUQ_REDESIGN.md. Browser visual acceptance and the favicon-serving
+exception remain explicit limitations. All work is still uncommitted on the same
+feature branch; neither branding nor imagery is asserted as team-approved.
+
+
+### Dedicated account settings page
+
+At the user's request, `/account` now hosts Buyer/Seller password changes, optional
+phone verification, seller applications and sign-out. `/checkout` retains only
+purchase and recovery controls. New read-only `account.page` is centrally configured
+for Buyer (Seller retains Buyer), documented in OpenAPI and tested with role/session
+and form-relocation coverage. Account APIs and payment recovery behavior are unchanged.
+The updated branch remains uncommitted/unpublished; rebuild the stack to use the new URL.
+
+
+Browser sign-in now lands on the Souq homepage instead of the JSON profile.
+Credential-bootstrap-restricted Admins retain their existing profile landing.
+JSON login, CSRF, session rotation, rate limits and credential checks are unchanged.
+
+
 ## Joud checkout response validation (November 28, 2026)
 
 The Buyer UI validates the order fields it saves/displays before treating an HTTP
@@ -181,3 +216,14 @@ key/request and keep New order unavailable, allowing same-key recovery after rel
 Saved order summaries receive the same checks; damaged storage blocks new payments.
 OpenAPI remains implemented; no backend interface or deployment behavior changes.
 See ACCEPTANCE.md for T12/T40 browser regression evidence and execution limits.
+
+
+## Souq local integration after review (November 28, 2026)
+
+Supersedes the earlier uncommitted-state notes: the 47-file redesign was committed
+as `c887651`, backed up on `backup/souq-redesign-before-main-20261128`, and main at
+`a08612e` was merged into `ui/souq-redesign` as `32d85b4`. Both Souq pages/themes and
+PR #21/#22 checkout fencing/response-validation controls are retained. Migration 0005
+is applied in the rebuilt local Compose stack. Exact current checks and limitations
+are recorded in SOUQ_REDESIGN.md. Nothing has been pushed; branding, visual acceptance,
+real-gateway integration, T40/T42 and latest-head CI remain separate requirements.

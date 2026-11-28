@@ -20,6 +20,7 @@ for (const button of document.querySelectorAll("[data-delivery-url]")) {
       });
       if (response.ok && (await response.json()).order?.status === "Delivered") {
         orderStatus.textContent = "Delivered";
+        orderStatus.dataset.status = "Delivered";
         feedback.textContent = "Delivery confirmed.";
         button.hidden = true;
         return;

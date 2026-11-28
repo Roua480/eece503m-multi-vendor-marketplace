@@ -211,6 +211,48 @@ paths:
           $ref: '#/components/responses/Error'
       security:
       - cookieAuth: []
+  /account:
+    get:
+      operationId: account_page_GET__account
+      summary: account.page
+      description: Buyer and Buyer-Seller account settings, moved from checkout. Existing account APIs and CSRF handling are unchanged.
+      tags:
+      - Joud
+      x-owner: Joud
+      x-action: account.page
+      x-service: marketplace
+      x-status: implemented
+      responses:
+        '200':
+          description: Rendered HTML page
+          content:
+            text/html:
+              schema:
+                type: string
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '405':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
+      security:
+      - cookieAuth: []
   /seller:
     get:
       operationId: product_list_own_GET__seller
@@ -1634,8 +1676,7 @@ paths:
     post:
       operationId: auth_login_POST__login
       summary: auth.login
-      description: Form login with hidden CSRF token. Successful login redirects to
-        /api/auth/me. Invalid credentials re-render HTML with 401. Login is limited
+      description: Form login with hidden CSRF token. Successful browser login redirects to the storefront at /, except an Admin awaiting credential bootstrap retains /api/auth/me. Invalid credentials re-render HTML with 401. Login is limited
         to 5 per minute per IP and 10 per 15 minutes per normalized email shared
         with JSON login. Sessions expire absolutely after eight hours.
       tags:
@@ -1651,7 +1692,7 @@ paths:
             Location:
               schema:
                 type: string
-              description: /api/auth/me
+              description: / for normal browser sessions; /api/auth/me for credential-bootstrap-restricted Admins.
         '400':
           $ref: '#/components/responses/Error'
         '401':

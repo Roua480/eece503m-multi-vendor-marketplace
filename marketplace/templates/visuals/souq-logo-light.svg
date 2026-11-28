@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 270 90" fill="none" role="img" aria-label="Souq">
+  <circle cx="43" cy="44" r="30" stroke="#A98AE5" stroke-width="9"/>
+  <circle cx="77" cy="44" r="30" stroke="#91C8EC" stroke-width="9"/>
+  <path d="m109 10 4-7m2 15 7-4m-5 12h7" stroke="#A98AE5" stroke-width="3" stroke-linecap="round"/>
+<text x="140" y="61" fill="#302B40" font-family="Segoe UI,system-ui,sans-serif" font-size="48" font-weight="650" letter-spacing="-2">Souq</text></svg>

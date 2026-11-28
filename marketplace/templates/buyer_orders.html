@@ -1,29 +1,19 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>My orders</title>
-  <link rel="stylesheet" href="{{ url_for('stylesheet') }}">
-  {% if orders is defined and orders|selectattr('status', 'equalto', 'Shipped')|first %}
+{% extends 'souq_base.html' %}{% block title %}My orders{% endblock %}{% block head %}{% if orders is defined and orders|selectattr('status', 'equalto', 'Shipped')|first %}
   <meta name="csrf-token" content="{{ csrf_token() }}">
   <script src="{{ url_for('buyer_orders_script') }}" defer></script>
   {% endif %}
-</head>
-<body>
-<main class="buyer-orders">
-  <nav><a href="{{ url_for('home') }}">Catalog</a> · <a href="{{ url_for('checkout_page') }}">Checkout</a></nav>
-  <h1>My orders</h1>
+{% endblock %}{% block main_class %}buyer-orders{% endblock %}{% block content %}
+  <div class="page-heading"><p class="eyebrow">YOUR SOUQ STORY</p><h1>My orders</h1><p>Your finds, from checkout to your doorstep.</p></div>
   {% if history_unavailable %}
   <p role="alert">Your orders could not be loaded. <a href="{{ url_for('order.list_buyer.page') }}">Try again</a>.</p>
   {% elif orders %}
   {% macro money(cents) %}${{ '%d.%02d'|format(cents // 100, cents % 100) }}{% endmacro %}
   <section class="products" aria-label="Order history">
     {% for order in orders %}
-    <article>
+    <article class="order-card">
       <h2>Order <code>{{ order.id }}</code></h2>
       <p><time datetime="{{ order.created_at }}">{{ order.created_at[:10] }}</time> ·
-        <strong data-order-status>{{ order.status }}</strong> · {{ money(order.total_cents) }} {{ order.currency }}</p>
+        <strong class="status-badge badge" data-status="{{ order.status }}" data-order-status>{{ order.status }}</strong> · {{ money(order.total_cents) }} {{ order.currency }}</p>
       <details>
         <summary>Order details</summary>
         <dl>
@@ -41,7 +31,7 @@
           {% endfor %}
         </ul>
         {% if order.status == 'Shipped' %}
-        <button type="button" data-delivery-url="{{ url_for('order.deliver', order_id=order.id) }}" hidden>Confirm delivery</button>
+        <button class="btn btn-primary" type="button" data-delivery-url="{{ url_for('order.deliver', order_id=order.id) }}" hidden>Confirm delivery</button>
         <p role="status" data-delivery-status></p>
         <noscript>Enable JavaScript to confirm delivery.</noscript>
         {% endif %}
@@ -50,8 +40,6 @@
     {% endfor %}
   </section>
   {% else %}
-  <p>You have no orders yet. <a href="{{ url_for('checkout_page') }}">Go to checkout</a>.</p>
+  <div class="empty-state">{{ icon('box') }}<h2>Your next chapter starts here.</h2><p>You have no orders yet. <a href="{{ url_for('checkout_page') }}">Go to checkout</a>.</p></div>
   {% endif %}
-</main>
-</body>
-</html>
+{% endblock %}

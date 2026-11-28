@@ -108,6 +108,18 @@ Self-suspension is rejected with 409 as an account-state safety constraint, afte
 central role grant and locked recheck. A denied Admin operation is audited without
 changing suspension or session version. Admin roles/Finance grants are unchanged.
 
+### Dedicated Buyer/Seller account page
+
+User-requested UI separation: `GET /account` renders existing account forms under
+central `account.page`, configured for Buyer (including Buyer+Seller), matching
+those forms' former checkout-page access. Admin/Finance remain API-only. Checkout
+now contains only purchase and recovery controls. Password/phone/seller-application/
+logout API URLs, methods, payloads, CSRF handling, session rules and policy grants
+are unchanged. The account controller attaches the same form IDs and returns before
+checkout initialization when no checkout form exists; visiting Account never clears
+an unresolved checkout key. Navigation and seller-application links use `/account`.
+This adds one read-only HTML route/action; no model or migration change.
+
 ## Central authorization
 
 Every marketplace route carries `@protected(action, context_loader)` metadata.
@@ -606,3 +618,11 @@ safe. The button needs no shipping address and is serialized against Pay/Retry.
 Successful closure/confirmation emits `checkout_retired` after commit with the
 actor and attempt IDs, never the key or request payload. Potentially charged
 permanent failures still require reconciliation; this adds no refund/cancellation.
+
+
+### Browser login landing
+
+User-requested correction: successful form POST `/login` redirects (302) to `/`.
+An Admin still requiring credential bootstrap retains the permitted `/api/auth/me`
+landing so the reset gate is preserved. The destination is fixed by server state;
+client `next` parameters are not used. JSON POST `/api/auth/login` remains unchanged.

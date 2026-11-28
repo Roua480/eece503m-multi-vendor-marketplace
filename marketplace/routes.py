@@ -93,6 +93,11 @@ def register_routes(app):
     def accounts_script():
         return send_file(Path(app.root_path) / "assets/accounts.js", mimetype="text/javascript")
 
+    @app.get("/account")
+    @protected("account.page")
+    def account_page():
+        return render_template("account.html")
+
     @app.get("/checkout")
     @protected("checkout.page")
     def checkout_page():
@@ -204,7 +209,9 @@ def register_routes(app):
             return render_template("login.html", failure=True), 401
         start_session(user)
         emit("login_succeeded", actor_id=user.id)
-        return redirect("/api/auth/me")
+        # Normal browser logins land on the storefront. Bootstrap-restricted
+        # Admins retain the permitted profile endpoint until credentials change.
+        return redirect("/api/auth/me" if user.must_reset_credentials else "/")
 
     for method, path, action, owner, context in FEATURE_ROUTES:
 

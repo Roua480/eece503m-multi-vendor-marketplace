@@ -1,0 +1,40 @@
+{% from '_souq_ui.html' import icon, money, product_art %}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>{% block title %}Your everyday discoveries{% endblock %} · Souq</title>
+  <script src="/assets/accounts.js"></script>
+  <link rel="stylesheet" href="{{ url_for('stylesheet') }}">
+  {% block head %}{% endblock %}
+</head>
+<body class="{% block body_class %}{% endblock %}">
+<a class="skip-link" href="#main-content">Skip to content</a>
+<header class="site-header"><div class="header-inner">
+  <a href="{{ url_for('home') }}" class="brand" aria-label="Souq home">{% include 'visuals/souq-mark.svg' ignore missing %}<span>Souq <span class="brand-arabic" lang="ar" dir="rtl">سوق</span><span class="brand-tagline">Your everyday discoveries</span></span></a>
+  <nav class="primary-nav" aria-label="Main navigation">
+    <a href="{{ url_for('home') }}#collection" {% if request.path == '/' %}aria-current="page"{% endif %}>Discover</a>
+    {% if current_user.is_authenticated and current_user.is_buyer %}
+    <a href="{{ url_for('checkout_page') }}">Checkout</a><a href="{{ url_for('order.list_buyer.page') }}">My orders</a>
+    {% endif %}
+    {% if current_user.is_authenticated and current_user.is_seller %}<a href="{{ url_for('product.list_own.page') }}">Seller workspace</a>{% endif %}
+  </nav>
+  {% block header_search %}{% endblock %}
+  <div class="header-actions">
+    <button class="btn btn-primary icon-button theme-toggle" type="button" data-theme-toggle aria-label="Change color theme" hidden><span class="theme-moon">{{ icon('moon') }}</span><span class="theme-sun">{{ icon('sun') }}</span></button>
+    {% if current_user.is_authenticated %}
+      {% if current_user.is_buyer %}<a class="account-link" aria-label="Account" href="{{ url_for('account_page') }}">{{ icon('user') }}<span>Account</span></a>
+      {% else %}<a class="account-link" aria-label="API documentation" href="{{ url_for('docs') }}">{{ icon('user') }}<span>API docs</span></a>{% endif %}
+    {% else %}<a href="{{ url_for('login_page') }}" class="sign-in-link">Sign in</a><a href="/register" class="btn btn-primary button button-small">Join Souq</a>{% endif %}
+  </div>
+</div></header>
+<main id="main-content" class="container {% block main_class %}{% endblock %}">{% block content %}{% endblock %}</main>
+<footer class="site-footer"><div class="container footer-grid">
+  <div><a href="{{ url_for('home') }}" class="brand footer-brand">{% include 'visuals/souq-mark.svg' ignore missing %}<span>Souq <span class="brand-arabic" lang="ar" dir="rtl">سوق</span></span></a><p>Your everyday discoveries</p><p class="footer-description">Independent sellers.<br>A place for your next little find.</p></div>
+  <div><h2>Explore</h2><a href="{{ url_for('home') }}#collection">The collection</a><a href="/api/products">Product API</a>{% if not current_user.is_authenticated %}<a href="/register">Create an account</a><a href="/login">Sign in</a>{% endif %}</div>
+  <div><h2>Your marketplace</h2>{% if current_user.is_authenticated and current_user.is_buyer %}<a href="/checkout">Checkout</a><a href="/account">Account settings</a><a href="/orders">My orders</a>{% endif %}{% if current_user.is_authenticated and current_user.is_seller %}<a href="/seller">My products</a><a href="/seller/orders">Seller orders</a>{% endif %}<a href="/api/docs">API documentation{% if not current_user.is_authenticated %} (sign in first){% endif %}</a></div>
+  <div class="footer-note">{{ icon('spark') }}<h2>A thoughtful little marketplace.</h2><p>Independent sellers. Everyday discoveries.</p></div>
+</div><div class="container footer-bottom"><span>Souq Marketplace</span><span>Discover. Connect. Make it yours.</span></div></footer>
+</body></html>
