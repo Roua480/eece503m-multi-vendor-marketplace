@@ -169,3 +169,13 @@ configured and rechecked against the locked actor, with CSRF and rate limits.
 This reuses PR #18's retirement columns without adding a migration. Contracts,
 OpenAPI and dedicated browser/HTTP/PostgreSQL tests cover the insert/charge races
 and actor revocation during lock waits; execution results are in ACCEPTANCE.md.
+
+## Joud checkout response validation (November 28, 2026)
+
+The Buyer UI validates the order fields it saves/displays before treating an HTTP
+success as completed: lowercase UUID ID, Paid/Failed/Shipped/Delivered status, and
+integer total cents within 0–9,000,000,000,000. Invalid responses retain the original
+key/request and keep New order unavailable, allowing same-key recovery after reload.
+Saved order summaries receive the same checks; damaged storage blocks new payments.
+OpenAPI remains implemented; no backend interface or deployment behavior changes.
+See ACCEPTANCE.md for T12/T40 browser regression evidence and execution limits.
