@@ -266,22 +266,31 @@ honest 501; nothing else changes when it lands. Signatures are exactly as in the
   - same key + any change (items, quantities, address, coupon, card): 409 `conflict` with
     `payment_attempted=true`, refused BEFORE the gateway is called;
   - a binding is never deleted (independent review M1).
-  - creator lease and retirement (Nour's cross-owner finding, November 27): the request
-    that inserts the row holds a lease (`lease_expires_at`, 60 s). While it is valid, a
-    same-key duplicate does not resume: it waits up to 5 s for the creator and then
-    replays, gets `checkout_retired`, or gets a retryable 409 `conflict` with
-    `payment_attempted=true`. If the creator stops before dispatch, it sets `retired_at`
-    in its own short transaction and only then answers `payment_attempted=false`, which
-    is therefore true for the whole key, not just the request. A retired key is
-    refused forever with 409 `checkout_retired` and `payment_attempted=false`, before
-    any gateway call. If the lease has expired or retirement fails, the creator
-    reports `true` instead. Any other creator failure ends the lease, so an unchanged
-    retry resumes at once; a creator that died stops blocking when the lease expires.
+  - creator lease, fencing token and retirement (Nour's cross-owner finding, November
+    27, and its independent review): the inserting request writes a secret
+    `lease_token` (migration 0005) and `lease_expires_at` (60 s). While its token is on
+    the row, only the creator may act on the attempt. A same-key duplicate waits at most
+    about 5 s, row-lock wait included (PostgreSQL `lock_timeout` set for the attempt lock
+    only). It then replays, gets `checkout_retired`, or gets a retryable 409 `conflict`
+    with `payment_attempted=true`. Only after the lease has expired may a duplicate take
+    over: it clears the token in its OWN commit before any charge. If the creator stops
+    before dispatch, it retires the row (`retired_at`) only if its token is still there.
+    Only then does it answer `payment_attempted=false` with the `checkout_retired: true`
+    proof. Safety needs no clock agreement: the clock decides only when a takeover may
+    start. A retired key is refused forever with 409 `checkout_retired`, before any
+    gateway call. If the attempt was taken over or retirement fails, the creator answers
+    `true`, gives no proof and releases the lease. Any other creator failure also
+    releases it, so an unchanged retry resumes at once, including when the creator
+    fails before it owns the row (its token is released by key). A creator that died
+    stops blocking when the lease expires. A live lease without a token (a creator
+    from before migration 0005) is held until it expires.
   - the binding commit persists only that row: pending changes from elsewhere abort it.
   - after a verified charge whose order then rolls back, the coordinator audits
     `payment_unrecorded` (`reason=post_charge_rollback`, charge ID, status, amount) so the
     exact charge can be reconciled (T40). IDs and codes only.
-  This is the coordinator's only commit besides the final one; helpers still never commit.
+  Besides the final commit, the coordinator commits only the binding, a takeover of an
+  expired lease, and the retirement or lease release after a failure. Each touches only
+  the attempt row, after the main transaction has ended; helpers still never commit.
 - Rejected gateway results are audited after rollback as event `payment_rejected` with
   `reason` `verification_failed` or `gateway_key_conflict` and the server amount.
 - A missing product returns 422, matching the central guard's `checkout_context`. A
