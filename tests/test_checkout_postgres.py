@@ -556,3 +556,41 @@ def test_duplicate_wait_on_a_busy_attempt_is_bounded(world, monkeypatch):
     assert replay.status_code == 200 and replay.json["replayed"] is True
     with app.app_context():
         assert db.session.get(Product, product).stock == 49
+
+
+def test_attempt_lock_timeout_does_not_leak_to_product_locks(world, monkeypatch):
+    """Second review, Low 3: lock_timeout bounds only the attempt lock. A checkout that
+    then waits on a product lock for longer than LEASE_WAIT_SECONDS must still succeed."""
+    from marketplace.services import checkout as service
+
+    app, gateway = world["app"], world["gateway"]
+    product = world["plenty"][0]
+    client, token = _client(app, world["buyers"][0])
+    with app.app_context():
+        engine = db.engine
+    monkeypatch.setattr(service, "LEASE_WAIT_SECONDS", 0.3)
+    results, failures = [], []
+
+    def run():
+        try:
+            response = client.post(
+                "/api/checkout", json=_payload(product), headers={"X-CSRFToken": token}
+            )
+            results.append((response.status_code, response.json))
+        except BaseException as exc:
+            failures.append(exc)
+
+    with engine.connect() as locker:
+        transaction = locker.begin()
+        locker.execute(select(Product.id).where(Product.id == product).with_for_update())
+        thread = threading.Thread(target=run)
+        thread.start()
+        try:
+            assert _wait_for_lock_waiter(engine), "checkout did not wait on the product lock"
+            time.sleep(1.0)  # Well past the 0.3 s attempt-lock limit.
+        finally:
+            transaction.commit()
+            thread.join(timeout=30)
+    assert not failures, failures
+    assert results and results[0][0] == 201, results
+    assert gateway.calls == 1

@@ -422,6 +422,68 @@ def test_failed_retirement_answers_true_and_ends_the_lease(app, client, notebook
     assert post(client, payload).status_code == 201 and gateway.calls == 1
 
 
+def test_creator_failing_before_it_owns_the_attempt_releases_its_token(
+    app, client, notebook, monkeypatch
+):
+    """Second review, Low 1: if the creator fails before owning its attempt (here its
+    bounded lock wait gives up), its token is released, so a retry resumes at once
+    instead of waiting for the 60 s lease."""
+    gateway = FakeGateway()
+    app.extensions["checkout_ports"] = checkout_fakes.ports(gateway)
+    monkeypatch.setattr(service, "LEASE_WAIT_SECONDS", 0.2)
+    original = service._lock_resolved_attempt
+    calls = []
+
+    def give_up_once(*args):
+        calls.append(1)
+        if len(calls) == 1:
+            raise ConflictError(service.IN_PROGRESS)
+        return original(*args)
+
+    monkeypatch.setattr(service, "_lock_resolved_attempt", give_up_once)
+    login(client)
+    payload = body(notebook)
+    first = post(client, payload)
+    assert first.status_code == 409
+    assert first.json["error"]["details"]["payment_attempted"] is True
+    attempt = _attempt(app)
+    assert attempt.lease_token is None and attempt.lease_expires_at is None
+    retry = post(client, payload)  # Without the release this would wait and get 409.
+    assert retry.status_code == 201 and gateway.calls == 1
+
+
+def test_live_lease_without_token_is_treated_as_held(app, client, notebook, monkeypatch):
+    """Second review, Low 2: a row written by a 0004-era creator has a live lease but no
+    token. It is held until the lease expires, never resumed under that creator."""
+    gateway = FakeGateway()
+    app.extensions["checkout_ports"] = checkout_fakes.ports(gateway)
+    monkeypatch.setattr(service, "LEASE_WAIT_SECONDS", 0.2)
+    login(client)
+    payload = body(notebook)
+    parsed = parse_checkout_request(payload)
+    with app.app_context():
+        buyer_id = db.session.scalar(select(User.id).where(User.email == "buyer@demo.local"))
+        db.session.add(
+            CheckoutAttempt(
+                buyer_id=buyer_id,
+                idempotency_key=parsed.idempotency_key,
+                request_hash=request_fingerprint(parsed),
+                lease_expires_at=utcnow() + timedelta(seconds=30),
+            )
+        )
+        db.session.commit()
+    held = post(client, payload)
+    assert held.status_code == 409
+    assert held.json["error"]["details"]["payment_attempted"] is True
+    assert gateway.calls == 0
+    with app.app_context():
+        db.session.scalar(select(CheckoutAttempt)).lease_expires_at = utcnow() - timedelta(
+            seconds=1
+        )
+        db.session.commit()
+    assert post(client, payload).status_code == 201 and gateway.calls == 1
+
+
 def test_post_dispatch_failure_releases_the_lease_for_an_immediate_retry(
     app, charged_then_rolled_back
 ):

@@ -5,8 +5,9 @@ Revises: 0004_checkout_attempt_lease
 
 The creator's retirement decision no longer depends on clocks: only the request whose
 token is still on the row may retire the attempt, and a takeover clears the token in its
-own commit before any charge. Existing rows get NULL (no holder), which keeps them
-resumable exactly as before.
+own commit before any charge. Existing rows get NULL. A NULL token with a still-valid
+lease is treated as held until the lease expires, so a creator still running 0004-era
+code during the upgrade cannot be raced; otherwise NULL rows stay resumable as before.
 
 Downgrade warning: downgrading below 0004 drops retired_at, which makes retired keys
 resumable again. Downgrade only an empty or test database.

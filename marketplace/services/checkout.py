@@ -282,13 +282,17 @@ def _lock_resolved_attempt(session, buyer_id, idempotency_key, fingerprint, leas
         replayed = _resolve_attempt(session, attempt, buyer_id, fingerprint)
         if replayed is not None:
             return replayed, False, attempt
-        if attempt.lease_token is None:
+        if attempt.lease_token is None and not _lease_active(attempt):
             return None, False, attempt  # Nobody holds it: resuming is safe (T40).
         if lease_token is not None and attempt.lease_token == lease_token:
             return None, True, attempt  # Created by this request and never taken over.
+        # A live lease without a token is a creator from before migration 0005: held.
         if not _lease_active(attempt):
             attempt.lease_token = None  # Takeover (fencing): committed before any charge.
             attempt.lease_expires_at = None
+            pending = set(session.new) | (set(session.dirty) - {attempt}) | set(session.deleted)
+            if pending:  # Like the binding commit: this commit persists the attempt only.
+                raise RuntimeError("Unexpected pending changes before the takeover commit.")
             session.commit()
             continue
         if time.monotonic() >= deadline:
@@ -331,6 +335,24 @@ def _retire(session, attempt_id, lease_token):
         session.rollback()
         current_app.logger.error("Checkout attempt could not be retired.")
         return False
+
+
+def _release_unowned_token(session, buyer_id, idempotency_key, lease_token):
+    """The creator failed before it could own its attempt (for example its bounded lock
+    wait timed out). Release its token so retries need not wait for the lease to expire.
+    The token match makes this safe: an intact token proves nobody took over."""
+    try:
+        deadline = time.monotonic() + LEASE_WAIT_SECONDS
+        attempt = _lock_attempt_until(session, buyer_id, idempotency_key, deadline)
+        if attempt is not None and attempt.lease_token == lease_token:
+            attempt.lease_token = None
+            attempt.lease_expires_at = None
+            session.commit()
+        else:
+            session.rollback()
+    except Exception:
+        session.rollback()
+        current_app.logger.error("Checkout attempt lease could not be released.")
 
 
 def _end_lease(session, attempt_id, lease_token):
@@ -728,6 +750,8 @@ def checkout(user, payload, *, ports=None, now=None):
                     trace["payment_attempted"] = True
             if not retired:  # Taken over, failed retirement, or not retirable: release.
                 _end_lease(session, attempt_id, lease_token)
+        elif lease_token is not None:  # Created the row but failed before owning it.
+            _release_unowned_token(session, buyer_id, request.idempotency_key, lease_token)
         if isinstance(exc, AttemptRetired):
             exc.payment_attempted = False  # Retired: nothing was or can be charged.
             exc.checkout_retired = True

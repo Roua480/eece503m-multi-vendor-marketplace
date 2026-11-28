@@ -280,8 +280,10 @@ honest 501; nothing else changes when it lands. Signatures are exactly as in the
     start. A retired key is refused forever with 409 `checkout_retired`, before any
     gateway call. If the attempt was taken over or retirement fails, the creator answers
     `true`, gives no proof and releases the lease. Any other creator failure also
-    releases it, so an unchanged retry resumes at once. A creator that died stops
-    blocking when the lease expires.
+    releases it, so an unchanged retry resumes at once, including when the creator
+    fails before it owns the row (its token is released by key). A creator that died
+    stops blocking when the lease expires. A live lease without a token (a creator
+    from before migration 0005) is held until it expires.
   - the binding commit persists only that row: pending changes from elsewhere abort it.
   - after a verified charge whose order then rolls back, the coordinator audits
     `payment_unrecorded` (`reason=post_charge_rollback`, charge ID, status, amount) so the
