@@ -159,6 +159,22 @@ separate endpoint and no request body. Product IDs and seller IDs are server-gen
 There is no product deletion/unpublishing requirement in version 1. Seller list
 includes own Draft and Published products. Public list/search includes Published only.
 
+Seller HTML uses the existing `/seller` and `/seller/orders` GET contracts, with
+local `/assets/seller.js` protected as a public static asset by `catalog.browse`.
+Both lists filter by the authenticated owner before ID ordering and the 100-row cap.
+Forms call the existing product create/PATCH/publish and order ship JSON endpoints;
+they introduce no write endpoint, transaction or permission grant.
+Product PATCH submits only fields changed since page load, so a name/description
+edit does not overwrite stock or prices changed by a sale or another session.
+Deliberate stock edits remain absolute replacements under the existing API contract.
+Central `authorize` supplies action hints, while each mutation retains its
+authoritative backend checks.
+USD text is converted to integer cents by splitting decimal digits (at most two),
+never multiplying a floating-point dollar value. Stored and historical text stays
+Jinja-escaped; feedback uses fixed text and `textContent`. An uncertain write disables
+further submissions until reload so the Seller can inspect saved state first.
+JavaScript is required for mutation forms; read-only listings remain available without it.
+
 Orders have exactly `Paid`, `Failed`, `Shipped`, `Delivered`. There is no persisted
 Checkout or Pending order status. A CheckoutAttempt coordination row is not an order.
 
@@ -249,41 +265,56 @@ module is unavailable. Signatures are exactly as in the table.
     its stored charge for the same gateway key, so the order completes with one charge;
   - same key + any change (items, quantities, address, coupon, card): 409 `conflict` with
     `payment_attempted=true`, refused BEFORE the gateway is called;
-  - a binding is never deleted. Even when this request stops before dispatch
-    (`payment_attempted=false`), a concurrent same-key request may already have used the
-    row to charge, so deleting it would lose recovery (independent review M1). The
-    checkout page discards its key after an explicit `false` and uses a new one; an API
-    client that reuses a key must resend exactly the same request.
+  - a binding is never deleted (independent review M1).
+  - creator lease, fencing token and retirement (Nour's cross-owner finding, November
+    27, and its independent review): the inserting request writes a secret
+    `lease_token` (migration 0005) and `lease_expires_at` (60 s). While its token is on
+    the row, only the creator may act on the attempt. A same-key duplicate waits at most
+    about 5 s, row-lock wait included (PostgreSQL `lock_timeout` set for the attempt lock
+    only). It then replays, gets `checkout_retired`, or gets a retryable 409 `conflict`
+    with `payment_attempted=true`. Only after the lease has expired may a duplicate take
+    over: it clears the token in its OWN commit before any charge. If the creator stops
+    before dispatch, it retires the row (`retired_at`) only if its token is still there.
+    Only then does it answer `payment_attempted=false` with the `checkout_retired: true`
+    proof. Safety needs no clock agreement: the clock decides only when a takeover may
+    start. A retired key is refused forever with 409 `checkout_retired`, before any
+    gateway call. If the attempt was taken over or retirement fails, the creator answers
+    `true`, gives no proof and releases the lease. Any other creator failure also
+    releases it, so an unchanged retry resumes at once, including when the creator
+    fails before it owns the row (its token is released by key). A creator that died
+    stops blocking when the lease expires. A live lease without a token (a creator
+    from before migration 0005) is held until it expires.
   - the binding commit persists only that row: pending changes from elsewhere abort it.
   - after a verified charge whose order then rolls back, the coordinator audits
     `payment_unrecorded` (`reason=post_charge_rollback`, charge ID, status, amount) so the
     exact charge can be reconciled (T40). IDs and codes only.
-  This is the coordinator's only commit besides the final one; helpers still never commit.
+  Besides the final commit, the coordinator commits only the binding, a takeover of an
+  expired lease, and the retirement or lease release after a failure. Each touches only
+  the attempt row, after the main transaction has ended; helpers still never commit.
 - Rejected gateway results are audited after rollback as event `payment_rejected` with
   `reason` `verification_failed` or `gateway_key_conflict` and the server amount.
 - A missing product returns 422, matching the central guard's `checkout_context`. A
   same-key replay after a product became Draft is denied 403 by the route gate (P3
   runs before the handler); the existing order stays visible in the buyer's orders.
 - `app.extensions["checkout_ports"]` is honoured only when `app.testing` is true.
-- Checkout service validation/authorization/conflict failures add the optional boolean
-  `error.details.payment_attempted` to their existing 422/403/409 response. False means
-  this request stopped before the gateway call; true means payment may have happened.
-  The route defaults unknown phase to true. This does not prove any earlier request
-  was uncharged: browser retries must retain the original key after an uncertain
-  response, including after a later validation, permission or rate-limit error.
-  A first, newly generated browser attempt may discard its key after a service
-  409 only when this flag is explicitly false. Existing-key/reservation conflicts
-  default true, even before a gateway call in the current request. Gateway dispatch
-  and post-charge helper failures also stay true. No retry of an uncertain attempt
-  may discard its key based on a later false flag.
+- Checkout service validation/authorization/conflict failures retain the optional boolean
+  `error.details.payment_attempted`. The lease-holding creator reports false only after
+  successful permanent retirement. Guard/parser rejections may also report false because
+  this request did not reach payment; they cannot establish a peer's payment outcome.
+  Browser key release therefore requires the separate optional boolean
+  `error.details.checkout_retired: true` (or 409 `error.code: checkout_retired`). The
+  service sets this proof only after `_retire` commits or when reading an already
+  retired attempt. A failed retirement, expired lease, resumed attempt or guard/parser
+  rejection must not include this proof. The browser may clear even an earlier uncertain
+  attempt once permanent retirement is confirmed: no past or future charge is possible
+  under that key. All other errors retain the original key and payload.
   Checkout rechecks valid_session against the freshly locked Buyer row and again
   immediately before dispatch, including session version and absolute expiry. A
-  failed recheck is an audited 403, with no gateway call and no checkout commit.
-  Checkout guard validation/authorization rejections also include false: the
-  checkout handler has not run. This permits a first attempt to be corrected when
-  products become Draft or disappear after the page loads. Other actions retain
-  their existing envelopes; an earlier uncertain retry must still keep its key. No helper signature, request
-  body, transaction boundary or payment policy changes.
+  failed recheck is an audited 403 without a gateway call or checkout business commit.
+  Guard/parser errors retain existing response shapes. No helper signature, payment
+  protocol or stock/coupon transaction ownership changes. Potentially charged payments
+  whose unchanged retry cannot complete still need reconciliation; no refund or
+  cancellation is introduced.
 - Shared money helpers live in `marketplace/services/pricing.py`
   (`percentage_discount_cents` uses Decimal ROUND_HALF_UP; discounts are capped at the
   subtotal). Coupon preview and checkout should both use them so they agree to the cent.
@@ -365,7 +396,9 @@ Then repeat authorization/state/stock checks using those refreshed objects.
 3. Reserve the attempt using the unique constraint and commit that row on its own
    before any lock or charge (durable binding, see "Checkout integration details").
    Then lock it `FOR UPDATE`: concurrent identical attempts wait for the first one and
-   replay its order; an unchanged retry of an unresolved attempt resumes it.
+   replay its order; an unchanged retry of an unresolved attempt resumes it once the
+   creator's lease is no longer valid. A creator that stops before payment retires the
+   key (409 `checkout_retired` afterwards).
 4. Lock products in sorted ID order, then coupon if any. Recheck publication,
    ownership policies, a single seller, stock, coupon eligibility, usage cap and buyer use.
    Inventory editing must take compatible locks; no stale pre-check is authoritative.
@@ -530,3 +563,39 @@ the initial gate allow is followed by exactly one final authorization deny with
 its policy/reason and the response's request ID. Success events are not emitted for
 these rejected operations. No payload, permission, status, helper signature, session
 rule or transaction boundary changes. Log access/retention remains a team decision.
+
+
+### Closing an unused key after a checkout guard rejection (T12/T40)
+
+`POST /api/checkout/retire` accepts exactly `{idempotency_key}` and is protected by
+Buyer-only `checkout.retire` with CSRF and independent 10/minute IP/account limits.
+It does not load products or weaken `checkout.create` P3. The Buyer ID always comes
+from the authenticated session. The coordinator service refreshes and locks the
+actor and rechecks the signed session and central authorization before committing.
+
+A key with no attempt gets a permanent `CheckoutAttempt` tombstone: `retired_at`
+is set, `lease_expires_at` is null, `order_id` is null, and `request_hash` is a
+non-request sentinel of 64 zeroes. Checkout checks retirement before fingerprint
+matching, so delayed submissions can never charge under that key. No binding is
+deleted. An already retired key without an order is idempotently confirmed.
+Every other existing attempt returns 409, regardless of its lease age or whether
+it has an order: missing orders do not prove missing charges. This endpoint cannot
+retire live creators, unresolved/legacy attempts, or completed purchases.
+
+Missing-key insertion is serialized by the existing unique `(buyer_id, key)`
+constraint. It takes the actor SHARE lock before the foreign-key insert, avoiding
+a KEY SHARE-to-SHARE upgrade behind an Admin. If checkout wins the insert race,
+retirement rolls back (releasing the actor) before locking the winning attempt,
+then locks and rechecks the actor in checkout's attempt-before-actor order. Existing
+attempts use attempt-before-actor directly. No product locks or gateway calls occur.
+The operation owns only its metadata commit; normal checkout transaction ownership
+and the owner's creator-lease mechanism are unchanged. It reuses PR #18's
+`0004_checkout_attempt_lease`; no additional schema migration is needed.
+
+Only a committed response `{checkout_retired: true}` allows the browser to clear
+its key via Change this checkout. Failure, lost responses, malformed proof or an
+uncertain existing attempt preserves recovery; repeating a successful closure is
+safe. The button needs no shipping address and is serialized against Pay/Retry.
+Successful closure/confirmation emits `checkout_retired` after commit with the
+actor and attempt IDs, never the key or request payload. Potentially charged
+permanent failures still require reconciliation; this adds no refund/cancellation.

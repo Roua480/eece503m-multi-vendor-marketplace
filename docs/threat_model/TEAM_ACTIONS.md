@@ -99,6 +99,20 @@ real route tests. PostgreSQL tests observe actual row-lock waits and check the
 committed transition and audit event. The lifecycle starts from an order fixture.
 W1/W2 and A13/T12/T40 gateway and checkout recovery are separate work.
 
+
+## Roua Seller pages W5 evidence
+
+The `/seller` and `/seller/orders` stubs are replaced on `codex/roua-seller-ui`.
+[Seller pages and escaping evidence](../ACCEPTANCE.md#seller-pages-and-escaping-evidence-roua-w5)
+maps T01/T02/T04/T05/T06/T07/T13/T14/T16/T25 to the rendered-page and
+controller tests. Forms reuse the existing locked product/shipping handlers;
+this work adds no checkout, payment or inventory transaction behavior.
+T42 and real-gateway W4 evidence remain separate work with Abd Rahman.
+The November 27 [independent diff review](../SELLER_UI_REVIEW.md) found and fixed
+stale stock/price resubmission on unrelated product edits (T09/T19/T20) and the
+Seller-page error media-type documentation. Browser visual verification remains
+with the user; executed checks and CI evidence are recorded separately.
+
 ## Nour payment gateway and client
 
 W1 uses the gateway database's unique key to arbitrate writes and the persisted
@@ -110,3 +124,10 @@ for real HTTP/PostgreSQL verification with PR #15's durable binding and PR #16's
 Buyer lifecycle. The gateway can retain a charge without a marketplace payment
 (T40). The payment audit supports reconciliation by charge ID. Abd Rahman owns
 the final W4 checkout and Section 2 integration evidence.
+
+The [combined PRs #18–21 evidence](../ACCEPTANCE.md#w1w2-on-merged-prs-1821)
+maps T12/T40 to gateway-backed lease fencing, permanent retirement, bounded
+duplicate waits and frontend retention without retirement proof. Abd Rahman
+and Joud own the checkout and UI controls. Final independent review and CI
+remain pending for the integrated head. A charge without a marketplace payment
+remains a reconciliation case.

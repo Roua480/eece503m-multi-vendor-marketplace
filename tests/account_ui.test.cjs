@@ -10,10 +10,12 @@ function browser(storage = new Map()) {
   const node = (extra = {}) => ({textContent: "", handlers: {}, addEventListener(type, fn) {this.handlers[type] = fn;}, ...extra});
   const inputs = [{value: "1", max: "5", dataset: {product: "product-a", seller: "seller-a"}}];
   const form = node({dataset: {buyer: "buyer-a"}, elements: {shipping_address: {value: "Test address"}, coupon_code: {value: ""}, test_card_label: {value: "TEST-APPROVE"}}, querySelectorAll: () => inputs});
-  const nodes = {checkout: form, result: node(), quote: node(), preview: node(), pay: node(), "new-order": node({hidden: true}), "retry-payment": node({hidden: true}), "payment-recovery": node({hidden: true})};
+  const nodes = {checkout: form, result: node(), quote: node(), preview: node(), pay: node(), "new-order": node({hidden: true}), "change-checkout": node({hidden: true}), "retry-payment": node({hidden: true}), "payment-recovery": node({hidden: true})};
   const requests = [];
   let status = 201;
   let paymentAttempted;
+  let checkoutRetired;
+  let errorCode;
   const context = {
     document: {getElementById: id => nodes[id] || null},
     sessionStorage: {getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key)},
@@ -24,11 +26,11 @@ function browser(storage = new Map()) {
       requests.push({path, options, payload: JSON.parse(options.body)});
       if (status === 0) throw new Error("Connection lost");
       if (path === "/api/coupons/preview") return {ok: true, status: 200, json: async () => ({subtotal_cents: 2000, discount_cents: 500, total_cents: 1500, currency: "USD"})};
-      return {ok: status < 400, status, json: async () => status < 400 ? {order: {id: "order-a", status: "Paid", total_cents: 1234}, replayed: requests.length > 1} : {error: {message: "Rejected", details: {payment_attempted: paymentAttempted}}}};
+      return {ok: status < 400, status, json: async () => status < 400 ? {order: {id: "order-a", status: "Paid", total_cents: 1234}, replayed: requests.length > 1} : {error: {code: errorCode, message: "Rejected", details: {payment_attempted: paymentAttempted, checkout_retired: checkoutRetired}}}};
     },
   };
   vm.runInNewContext(source, context);
-  return {context, nodes, inputs, storage, requests, setStatus(value, attempted) {status = value; paymentAttempted = attempted;}, submit: () => form.handlers.submit({preventDefault() {}}), retry: () => nodes["retry-payment"].handlers.click()};
+  return {context, nodes, inputs, storage, requests, setStatus(value, attempted) {status = value; paymentAttempted = attempted;}, setRetired(value, code) {checkoutRetired = value; errorCode = code;}, submit: () => form.handlers.submit({preventDefault() {}}), retry: () => nodes["retry-payment"].handlers.click()};
 }
 
 test("checkout sends only contract inputs and CSRF; identical retries retain the key", async () => {
@@ -68,16 +70,18 @@ test("different sellers and fractional quantities never reach the payment API", 
   assert.equal(ui.requests.length, 0);
 });
 
-test("unavailable integration is explained and a rejected attempt can be corrected", async () => {
+test("unavailable integration preserves the dispatched attempt", async () => {
   const ui = browser();
   ui.setStatus(501);
   await ui.submit();
   assert.match(ui.nodes.result.textContent, /awaiting service integration/);
+  const original = ui.requests[0].payload;
   ui.inputs[0].value = "2";
-  ui.setStatus(201);
   await ui.submit();
-  assert.equal(ui.requests.length, 2);
-  assert.notEqual(ui.requests[0].payload.idempotency_key, ui.requests[1].payload.idempotency_key);
+  assert.equal(ui.requests.length, 1);
+  ui.setStatus(201);
+  await ui.retry();
+  assert.deepEqual(ui.requests[1].payload, original);
 });
 
 test("coupon preview displays server totals without charging or sending an address", async () => {
@@ -109,16 +113,26 @@ for (const status of [400, 401, 403, 409, 422, 429, 501]) {
   });
 }
 
-test("only a confirmed first-request pre-payment validation failure releases its key", async () => {
-  const ui = browser();
-  ui.setStatus(422, false);
-  await ui.submit();
-  assert.equal(ui.storage.size, 0);
-  ui.inputs[0].value = "2";
-  ui.setStatus(201);
-  await ui.submit();
-  assert.notEqual(ui.requests[0].payload.idempotency_key, ui.requests[1].payload.idempotency_key);
-});
+for (const status of [400, 401, 403, 409, 422, 429, 501, 502, 500]) {
+  test(`first HTTP ${status} with payment_attempted=false cannot retire a peer's charged attempt`, async () => {
+    const ui = browser();
+    // Model a peer that already charged under this key, while this request failed.
+    ui.setStatus(status, false);
+    await ui.submit();
+    const original = ui.requests[0].payload;
+    assert.equal(ui.storage.size, 1);
+    assert.equal(ui.nodes["new-order"].hidden, true);
+    ui.nodes["new-order"].handlers.click();
+    ui.inputs[0].value = "2";
+    await ui.submit();
+    assert.equal(ui.requests.length, 1);
+    const reloaded = browser(ui.storage);
+    reloaded.setStatus(201);
+    await reloaded.retry();
+    assert.deepEqual(reloaded.requests[0].payload, original);
+    assert.match(reloaded.nodes.result.textContent, /Paid/);
+  });
+}
 
 for (const [status, attempted] of [[422, true], [422, undefined], [403, true], [403, undefined], [409, true], [409, undefined]]) {
   test(`first-request HTTP ${status} with payment_attempted=${attempted} preserves recovery`, async () => {
@@ -315,46 +329,8 @@ test("phone forms send protected contract inputs and clear sensitive fields on s
 });
 
 
-test("a first confirmed pre-charge conflict permits a corrected cart with a fresh key", async () => {
-  const ui = browser();
-  ui.setStatus(409, false);
-  await ui.submit();
-  assert.equal(ui.storage.size, 0);
-  ui.inputs[0].value = "2";
-  ui.setStatus(201);
-  await ui.submit();
-  assert.equal(ui.requests.length, 2);
-  assert.notEqual(ui.requests[0].payload.idempotency_key, ui.requests[1].payload.idempotency_key);
-  assert.match(ui.nodes.result.textContent, /Paid/);
-});
-
-test("a pre-charge conflict on an uncertain retry never releases the original key", async () => {
-  const ui = browser();
-  ui.setStatus(0);
-  await ui.submit();
-  const original = ui.requests[0].payload;
-  ui.setStatus(409, false);
-  await ui.retry();
-  assert.equal(ui.storage.size, 1);
-  const reloaded = browser(ui.storage);
-  await reloaded.retry();
-  assert.deepEqual(reloaded.requests[0].payload, original);
-});
-
-
-for (const status of [403, 422]) {
-  test(`a confirmed guard rejection HTTP ${status} permits first-attempt cart correction`, async () => {
-    const ui = browser();
-    ui.setStatus(status, false);
-    await ui.submit();
-    assert.equal(ui.storage.size, 0);
-    ui.inputs[0].value = "2";
-    ui.setStatus(201);
-    await ui.submit();
-    assert.equal(ui.requests.length, 2);
-    assert.notEqual(ui.requests[0].payload.idempotency_key, ui.requests[1].payload.idempotency_key);
-  });
-  test(`a confirmed guard rejection HTTP ${status} retains an earlier uncertain attempt`, async () => {
+for (const status of [403, 409, 422]) {
+  test(`pre-charge rejection HTTP ${status} on an uncertain retry retains the original key`, async () => {
     const ui = browser();
     ui.setStatus(0);
     await ui.submit();
@@ -367,3 +343,141 @@ for (const status of [403, 422]) {
     assert.deepEqual(reloaded.requests[0].payload, original);
   });
 }
+
+test("local validation before dispatch permits correction without saving an attempt", async () => {
+  const ui = browser();
+  ui.inputs[0].value = "1.5";
+  await ui.submit();
+  assert.equal(ui.requests.length, 0);
+  assert.equal(ui.storage.size, 0);
+  ui.inputs[0].value = "1";
+  await ui.submit();
+  assert.equal(ui.requests.length, 1);
+});
+
+
+for (const status of [403, 409, 422]) {
+  test(`server-confirmed retirement HTTP ${status} permits a corrected checkout`, async () => {
+    const ui = browser();
+    ui.nodes.checkout.elements.coupon_code.value = "EXPIRED10";
+    ui.setStatus(status, false);
+    ui.setRetired(true);
+    await ui.submit();
+    const key = ui.requests[0].payload.idempotency_key;
+    assert.equal(ui.storage.size, 0);
+    ui.nodes.checkout.elements.coupon_code.value = "";
+    ui.setStatus(201);
+    await ui.submit();
+    assert.notEqual(ui.requests[1].payload.idempotency_key, key);
+    assert.match(ui.nodes.result.textContent, /Paid/);
+  });
+}
+
+test("a retired-key response resolves even an earlier uncertain attempt", async () => {
+  const ui = browser();
+  ui.setStatus(0);
+  await ui.submit();
+  ui.setStatus(409, false);
+  ui.setRetired(undefined, "checkout_retired");
+  await ui.retry();
+  assert.equal(ui.storage.size, 0);
+  assert.match(ui.nodes.result.textContent, /No payment was made/);
+});
+
+for (const value of [false, "true", undefined]) {
+  test(`unconfirmed retirement value ${value} cannot release a key`, async () => {
+    const ui = browser();
+    ui.setStatus(422, false);
+    ui.setRetired(value);
+    await ui.submit();
+    assert.equal(ui.storage.size, 1);
+  });
+}
+
+test("failure to clear recovery storage after retirement keeps the original key", async () => {
+  const ui = browser();
+  ui.context.sessionStorage.removeItem = () => {throw new Error("Storage blocked");};
+  ui.setStatus(422, false);
+  ui.setRetired(true);
+  await ui.submit();
+  assert.equal(ui.storage.size, 1);
+  assert.match(ui.nodes.result.textContent, /Unable to save/);
+});
+
+
+test("malformed coupon input is correctable before any key is dispatched", async () => {
+  const ui = browser();
+  ui.nodes.checkout.elements.coupon_code.value = "INVALID!";
+  await ui.submit();
+  assert.equal(ui.requests.length, 0);
+  assert.equal(ui.storage.size, 0);
+  ui.nodes.checkout.elements.coupon_code.value = "";
+  await ui.submit();
+  assert.equal(ui.requests.length, 1);
+  assert.match(ui.nodes.result.textContent, /Paid/);
+});
+
+test("unsupported address control characters do not dispatch or bind a checkout", async () => {
+  const ui = browser();
+  ui.nodes.checkout.elements.shipping_address.value = "Building\tStreet";
+  await ui.submit();
+  assert.equal(ui.requests.length, 0);
+  assert.equal(ui.storage.size, 0);
+  ui.nodes.checkout.elements.shipping_address.value = "Building, Street";
+  await ui.submit();
+  assert.equal(ui.requests.length, 1);
+});
+
+
+function retirementResponse(ui, status = 200, data = {checkout_retired: true}) {
+  const original = ui.context.fetch;
+  ui.context.fetch = async (path, options) => {
+    if (path === "/api/checkout/retire") {
+      ui.requests.push({path, options, payload: JSON.parse(options.body)});
+      return {ok: status < 400, status, json: async () => data};
+    }
+    return original(path, options);
+  };
+}
+
+test("a guard-rejected key can be closed before selecting another product", async () => {
+  const ui = browser();
+  ui.setStatus(403, false);
+  await ui.submit();
+  const key = ui.requests[0].payload.idempotency_key;
+  retirementResponse(ui);
+  await ui.nodes["change-checkout"].handlers.click();
+  assert.deepEqual(ui.requests[1].payload, {idempotency_key: key});
+  assert.equal(ui.requests[1].options.headers["X-CSRFToken"], "csrf");
+  assert.equal(ui.storage.size, 0);
+  assert.equal(ui.nodes["change-checkout"].hidden, true);
+  ui.inputs[0].dataset.product = "another-product";
+  ui.setStatus(201);
+  await ui.submit();
+  assert.notEqual(ui.requests[2].payload.idempotency_key, key);
+  assert.match(ui.nodes.result.textContent, /Paid/);
+});
+
+for (const [status, data] of [[409, {error: {message: "May have charged"}}], [500, {}], [200, {}], [200, {checkout_retired: "true"}]]) {
+  test(`unconfirmed key closure (${status}, ${JSON.stringify(data)}) keeps recovery`, async () => {
+    const ui = browser();
+    ui.setStatus(0);
+    await ui.submit();
+    const original = ui.requests[0].payload;
+    retirementResponse(ui, status, data);
+    await ui.nodes["change-checkout"].handlers.click();
+    assert.equal(ui.storage.size, 1);
+    const reloaded = browser(ui.storage);
+    await reloaded.retry();
+    assert.deepEqual(reloaded.requests[0].payload, original);
+  });
+}
+
+test("key closure is serialized against Pay and repeated closure clicks", async () => {
+  const ui = browser();
+  ui.setStatus(403, false);
+  await ui.submit();
+  retirementResponse(ui);
+  await Promise.all([ui.nodes["change-checkout"].handlers.click(), ui.submit(), ui.nodes["change-checkout"].handlers.click()]);
+  assert.equal(ui.requests.length, 2);
+});

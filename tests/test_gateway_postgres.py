@@ -4,7 +4,9 @@ import json
 import os
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from threading import Barrier, Thread
+from datetime import timedelta
+from threading import Barrier, Event, Thread
+from time import monotonic
 from types import SimpleNamespace
 from uuid import uuid4
 
@@ -12,21 +14,26 @@ import pytest
 import requests
 from flask import request
 from sqlalchemy import delete, event, select
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.orm import Session
 from werkzeug.serving import make_server
 
 from gateway import create_app
 from gateway.models import Charge
 from gateway.models import db as gateway_db
 from marketplace.models import CheckoutAttempt, Coupon, Order, OrderItem, Payment, Product, User, db
+from marketplace.services import checkout as checkout_service
 from marketplace.services import inventory
 from marketplace.services.checkout_input import (
     gateway_idempotency_key,
     parse_checkout_request,
     request_fingerprint,
 )
+from marketplace.services.errors import ConflictError
 from marketplace.services.gateway_client import MAX_RESPONSE_BYTES
+from shared.identifiers import utcnow
 from shared.payments import verify_result
-from tests.test_checkout_postgres import _client, _payload, _race
+from tests.test_checkout_postgres import _client, _payload, _race, _wait_for_attempt_lock_waiter
 from tests.test_checkout_postgres import world as world
 from tests.test_gateway import PAYLOAD, SIGNING_KEY, TOKEN, charge
 
@@ -147,6 +154,198 @@ def checkout_with_gateway(world, pg_gateway):
 
 def submit(client, token, payload):
     return client.post("/api/checkout", json=payload, headers={"X-CSRFToken": token})
+
+
+def retire(client, token, payload):
+    return client.post(
+        "/api/checkout/retire",
+        json={"idempotency_key": payload["idempotency_key"]},
+        headers={"X-CSRFToken": token},
+    )
+
+
+def checkout_attempt(session, payload):
+    return session.scalars(
+        select(CheckoutAttempt).where(CheckoutAttempt.idempotency_key == payload["idempotency_key"])
+    ).one()
+
+
+@pytest.mark.parametrize("creator_retires", [True, False])
+def test_real_gateway_peer_waits_on_creator_lease(
+    checkout_with_gateway, pg_gateway, monkeypatch, creator_retires
+):
+    world = checkout_with_gateway
+    app = world["app"]
+    email = world["buyers"][0]
+    product_id = world["plenty"][0]
+    payload = _payload(product_id)
+    creator = _client(app, email)
+    peer = _client(app, email)
+    entered, release = Event(), Event()
+    lock_actor = checkout_service._lock_actor
+    with app.app_context():
+        engine = db.engine
+
+    def pause_creator(session, buyer_id):
+        entered.set()
+        assert release.wait(20), "the test did not release the creator"
+        if creator_retires:
+            raise ConflictError("Injected pre-dispatch failure")
+        return lock_actor(session, buyer_id)
+
+    monkeypatch.setattr(checkout_service, "_lock_actor", pause_creator)
+    if not creator_retires:
+        monkeypatch.setattr(checkout_service, "LEASE_WAIT_SECONDS", 0.5)
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        creator_response = executor.submit(submit, *creator, payload)
+        try:
+            assert entered.wait(10), "the creator did not acquire the attempt lock"
+            start = monotonic()
+            peer_response = executor.submit(submit, *peer, payload)
+            if creator_retires:
+                assert _wait_for_attempt_lock_waiter(engine), "the peer did not wait on the row"
+            else:
+                duplicate = peer_response.result(timeout=5)
+                assert monotonic() - start < 5
+                assert duplicate.status_code == 409
+                assert duplicate.json["error"]["details"] == {"payment_attempted": True}
+                assert stored_charges(pg_gateway) == []
+        finally:
+            release.set()
+        first = creator_response.result(timeout=15)
+        duplicate = peer_response.result(timeout=15)
+
+    monkeypatch.setattr(checkout_service, "_lock_actor", lock_actor)
+    if creator_retires:
+        assert first.status_code == 409
+        assert first.json["error"]["details"] == {
+            "payment_attempted": False,
+            "checkout_retired": True,
+        }
+        assert duplicate.status_code == 409
+        assert duplicate.json["error"]["code"] == "checkout_retired"
+        assert retire(*peer, payload).json == {"checkout_retired": True}
+        assert submit(*peer, payload).json["error"]["code"] == "checkout_retired"
+        assert pg_gateway[0].extensions["test_charge_requests"] == []
+        with app.app_context():
+            attempt = checkout_attempt(db.session, payload)
+            assert attempt.retired_at is not None and attempt.lease_token is None
+            assert attempt.order_id is None
+        assert submit(*creator, _payload(product_id)).status_code == 201
+    else:
+        assert first.status_code == 201
+        replay = submit(*peer, payload)
+        assert replay.status_code == 200 and replay.json["replayed"] is True
+    assert len(stored_charges(pg_gateway)) == 1
+    assert len(pg_gateway[0].extensions["test_charge_requests"]) == 1
+
+
+def test_real_gateway_takeover_fences_retirement_after_peer_charge(
+    checkout_with_gateway, pg_gateway, monkeypatch
+):
+    world = checkout_with_gateway
+    app = world["app"]
+    email = world["buyers"][0]
+    product_id = world["plenty"][0]
+    payload = _payload(product_id)
+    creator = _client(app, email)
+    peer = _client(app, email)
+    with app.app_context():
+        engine = db.engine
+        db.session.get(Product, product_id).stock = 0
+        db.session.commit()
+    original_retire = checkout_service._retire
+    peer_responses = []
+
+    def fail_after_charge(*args):
+        raise ConflictError("Injected post-dispatch rollback")
+
+    def takeover_then_retire(session, attempt_id, lease_token):
+        # The creator has rolled back and is about to retire. Set the persisted lease
+        # to expired and restore stock so the independent peer can take over and charge.
+        with Session(engine) as other:
+            attempt = other.get(CheckoutAttempt, attempt_id)
+            assert attempt.lease_token == lease_token
+            attempt.lease_expires_at = utcnow() - timedelta(seconds=1)
+            other.get(Product, product_id).stock = 50
+            other.commit()
+        with monkeypatch.context() as patch, ThreadPoolExecutor(max_workers=1) as executor:
+            patch.setattr(inventory, "decrement_stock", fail_after_charge)
+            peer_responses.append(executor.submit(submit, *peer, payload).result(timeout=15))
+        return original_retire(session, attempt_id, lease_token)
+
+    monkeypatch.setattr(checkout_service, "_retire", takeover_then_retire)
+    original_response = submit(*creator, payload)
+    (peer_response,) = peer_responses
+    for response in (original_response, peer_response):
+        assert response.status_code == 409
+        assert response.json["error"]["code"] == "conflict"
+        assert response.json["error"]["details"] == {"payment_attempted": True}
+    # A guard can still say that this request did not dispatch, even though the peer did.
+    # The browser contract requires proof in addition to this flag to release the key.
+    guard_rejection = submit(*creator, {**payload, "items": []})
+    assert guard_rejection.status_code == 422
+    assert guard_rejection.json["error"]["details"] == {"payment_attempted": False}
+    retirement = retire(*creator, payload)
+    assert retirement.status_code == 409
+    assert retirement.json.get("checkout_retired") is None
+    assert "checkout_retired" not in retirement.json["error"].get("details", {})
+    corrected = submit(*creator, {**payload, "shipping_address": "Changed street"})
+    assert corrected.status_code == 409
+    assert corrected.json["error"]["details"] == {"payment_attempted": True}
+    (charge_row,) = stored_charges(pg_gateway)
+    (unrecorded,) = [row for row in world["audit_records"] if row["event"] == "payment_unrecorded"]
+    assert unrecorded["charge_id"] == charge_row.id
+    assert unrecorded["request_id"] == peer_response.headers["X-Request-ID"]
+    assert pg_gateway[0].extensions["test_charge_requests"] == [charge_row.idempotency_key]
+    with app.app_context():
+        attempt = checkout_attempt(db.session, payload)
+        assert attempt.retired_at is None and attempt.lease_token is None
+        assert attempt.lease_expires_at is None and attempt.order_id is None
+        assert db.session.scalar(select(Payment).where(Payment.charge_id == charge_row.id)) is None
+    recovered = submit(*creator, payload)
+    assert recovered.status_code == 201
+    with app.app_context():
+        payment = db.session.scalars(
+            select(Payment).where(Payment.charge_id == charge_row.id)
+        ).one()
+        assert payment.order_id == recovered.json["order"]["id"]
+        assert db.session.get(Product, product_id).stock == 49
+    assert len(stored_charges(pg_gateway)) == 1
+    assert pg_gateway[0].extensions["test_charge_requests"] == [charge_row.idempotency_key] * 2
+
+
+def test_failed_retirement_leaves_real_gateway_retry_recoverable(checkout_with_gateway, pg_gateway):
+    world = checkout_with_gateway
+    app = world["app"]
+    product_id = world["plenty"][0]
+    payload = _payload(product_id)
+    client = _client(app, world["buyers"][0])
+    with app.app_context():
+        engine = db.engine
+        db.session.get(Product, product_id).stock = 0
+        db.session.commit()
+
+    def fail_retirement_update(conn, cursor, sql, params, context, executemany):
+        if sql.startswith("UPDATE checkout_attempts") and "retired_at=" in sql:
+            raise OperationalError(None, None, RuntimeError("Injected retirement write failure"))
+
+    event.listen(engine, "before_cursor_execute", fail_retirement_update)
+    try:
+        rejected = submit(*client, payload)
+    finally:
+        event.remove(engine, "before_cursor_execute", fail_retirement_update)
+    assert rejected.status_code == 409
+    assert rejected.json["error"]["details"] == {"payment_attempted": True}
+    assert pg_gateway[0].extensions["test_charge_requests"] == []
+    with app.app_context():
+        attempt = checkout_attempt(db.session, payload)
+        assert attempt.retired_at is None and attempt.lease_token is None
+        assert attempt.lease_expires_at is None
+        db.session.get(Product, product_id).stock = 50
+        db.session.commit()
+    assert submit(*client, payload).status_code == 201
+    assert len(stored_charges(pg_gateway)) == 1
 
 
 @pytest.mark.parametrize("approved", [True, False])

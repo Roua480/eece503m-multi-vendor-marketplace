@@ -21,3 +21,15 @@ textarea,select{font:inherit;padding:.7rem;border:1px solid #81958f;border-radiu
 .buyer-orders .order-text {
   white-space: pre-wrap;
 }
+
+.seller-workspace article { overflow-wrap: anywhere; min-width: 0; }
+.seller-workspace fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.seller-workspace form { margin: 1rem 0; }
+.seller-workspace summary { cursor: pointer; }
+.seller-workspace dt { font-weight: 600; }
+.seller-workspace dd { margin: 0 0 .6rem; }
+.seller-workspace .order-text { white-space: pre-wrap; }
+@media (max-width: 480px) {
+  .seller-workspace { margin: 1rem auto; padding: 1rem; }
+  .seller-workspace .products { grid-template-columns: minmax(0, 1fr); }
+}

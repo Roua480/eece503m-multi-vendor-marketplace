@@ -79,8 +79,10 @@ The PDF governs requirements; contract files specify shared implementation choic
 
 Admin must replace both default credentials with `POST /api/admin/bootstrap` before
 other operations. Registration is available at `/register`; signed-in Buyers use
-`/checkout` for payment, password changes, and seller applications. Admin remains
-API-only. Buyers can check coupon eligibility and pay through the internal
+`/checkout` for payment, password changes, and seller applications. Sellers use
+`/seller` for their products and `/seller/orders` for order details and shipping.
+Unverified Sellers can create/edit drafts; publishing requires Admin verification.
+Admin remains API-only. Buyers can check coupon eligibility and pay through the internal
 gateway simulator from the checkout page.
 
 | Coupon | Meaning |

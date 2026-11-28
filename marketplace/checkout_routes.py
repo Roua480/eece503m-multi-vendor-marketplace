@@ -13,7 +13,12 @@ from sqlalchemy import select
 from marketplace.auth import credential_action_key
 from marketplace.models import OrderItem, db
 from marketplace.policy import protected
-from marketplace.services.checkout import CheckoutUnavailable, checkout
+from marketplace.services.checkout import (
+    AttemptRetired,
+    CheckoutUnavailable,
+    checkout,
+    retire_unused_checkout,
+)
 from marketplace.services.errors import AuthorizationDenied, ConflictError, ValidationError
 from shared.http import error
 from shared.payments import PaymentVerificationError
@@ -64,8 +69,33 @@ def _safe_message(exc, fallback):
     return text or fallback
 
 
+def _checkout_error_details(exc):
+    details = {"payment_attempted": getattr(exc, "payment_attempted", True)}
+    if getattr(exc, "checkout_retired", False) is True:
+        details["checkout_retired"] = True
+    return details
+
+
 def register_checkout(app, checkout_context):
     limiter = app.extensions["team_limiter"]
+
+    @app.post("/api/checkout/retire")
+    @limiter.limit(CHECKOUT_RATE_LIMIT)
+    @limiter.limit(CHECKOUT_RATE_LIMIT, key_func=credential_action_key, scope="checkout-retire")
+    @protected("checkout.retire")
+    def checkout_retire():
+        data = request.get_json()
+        if not isinstance(data, dict) or set(data) != {"idempotency_key"}:
+            return error("validation_error", "Provide only idempotency_key.", 422)
+        try:
+            retire_unused_checkout(current_user._get_current_object(), data["idempotency_key"])
+        except ValidationError as exc:
+            return error("validation_error", _safe_message(exc, "Invalid checkout key."), 422)
+        except ConflictError as exc:
+            return error("conflict", _safe_message(exc, "Checkout cannot be closed."), 409)
+        except AuthorizationDenied:
+            return error("forbidden", "This action is not permitted.", 403)
+        return jsonify(checkout_retired=True)
 
     @app.post("/api/checkout", endpoint="checkout.create")
     @limiter.limit(CHECKOUT_RATE_LIMIT)  # Outermost, exactly like the former stub wiring.
@@ -79,21 +109,28 @@ def register_checkout(app, checkout_context):
                 "validation_error",
                 _safe_message(exc, "Invalid checkout."),
                 422,
-                details={"payment_attempted": getattr(exc, "payment_attempted", True)},
+                details=_checkout_error_details(exc),
+            )
+        except AttemptRetired as exc:
+            return error(
+                "checkout_retired",
+                _safe_message(exc, "Start a new checkout."),
+                409,
+                details={"payment_attempted": False, "checkout_retired": True},
             )
         except ConflictError as exc:
             return error(
                 "conflict",
                 _safe_message(exc, "Checkout conflict."),
                 409,
-                details={"payment_attempted": getattr(exc, "payment_attempted", True)},
+                details=_checkout_error_details(exc),
             )
         except AuthorizationDenied as exc:
             return error(
                 "forbidden",
                 "This action is not permitted.",
                 403,
-                details={"payment_attempted": getattr(exc, "payment_attempted", True)},
+                details=_checkout_error_details(exc),
             )
         except PaymentVerificationError:
             return error(

@@ -17,9 +17,11 @@ Order of operations (each step is required by the PDF or CONTRACTS.md):
  2. Replay or reject a reused (buyer, idempotency key) before doing anything else.
  3. Durably bind the key to the request fingerprint (own commit, before any lock or
     charge), so a rollback after a charge cannot erase it (T12/T40). Then lock that
-    row; a concurrent twin waits on it and replays. Unchanged retries of an unresolved
-    attempt resume it. A binding is never deleted: once another request may have used
-    it to charge, deleting it would lose recovery (independent review M1).
+    row; a concurrent twin waits on it and replays. The creating request holds a short
+    lease: duplicates wait instead of resuming while it is valid. If the creator stops
+    before payment it RETIRES the attempt (the key can never be charged) and only then
+    reports payment_attempted=false. Otherwise unchanged retries resume. A binding is
+    never deleted (independent review M1).
  4. Expire the identity map, lock the buyer (FOR SHARE) and products (FOR UPDATE,
     sorted ID order), then re-run central authorization (P3) on those fresh rows.
  5. One seller, enough stock, server-side subtotal, locked coupon quote, capped discount.
@@ -33,13 +35,15 @@ Order of operations (each step is required by the PDF or CONTRACTS.md):
 
 import dataclasses
 import importlib
+import time
 import uuid
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
+from datetime import UTC, timedelta
 
 from flask import current_app
-from sqlalchemy import event, select
-from sqlalchemy.exc import IntegrityError
+from sqlalchemy import event, select, text
+from sqlalchemy.exc import IntegrityError, OperationalError
 
 from marketplace.audit import authorization_decision, emit, order_state_change, payment_event
 from marketplace.auth import valid_session
@@ -67,10 +71,21 @@ from shared.identifiers import utcnow
 from shared.payments import PAYMENT_FIELDS, PaymentVerificationError, request_hash
 
 CURRENCY = "USD"
+# Creator lease (T12/T40): until it expires no duplicate may take the attempt over. The
+# clock only decides WHEN a takeover may happen; safety rests on the fencing token.
+ATTEMPT_LEASE = timedelta(seconds=60)
+# Upper bound on how long a same-key duplicate waits (row lock included) before a 409.
+LEASE_WAIT_SECONDS = 5.0
+LEASE_POLL_SECONDS = 0.05
+IN_PROGRESS = "This checkout is still being processed. Retry shortly."
 
 
 class CheckoutUnavailable(RuntimeError):
     """A teammate's contract module is not merged yet (HTTP 501, honest stub)."""
+
+
+class AttemptRetired(ConflictError):
+    """The key's attempt was closed before any payment; it can never be charged (409)."""
 
 
 class GatewayConflict(ConflictError):
@@ -170,8 +185,21 @@ def _find_attempt(session, buyer_id, idempotency_key, *, lock=False):
     return session.scalars(query).one_or_none()
 
 
+def _aware(value):
+    return value if value is None or value.tzinfo else value.replace(tzinfo=UTC)
+
+
+def _lease_active(attempt):
+    expires = _aware(attempt.lease_expires_at)
+    return expires is not None and expires > utcnow()
+
+
 def _resolve_attempt(session, attempt, buyer_id, fingerprint):
     """Replay a finished attempt; None means it is bound to THIS request but unresolved."""
+    if attempt.retired_at is not None:
+        raise AttemptRetired(
+            "This checkout was closed without payment. Start a new checkout to pay."
+        )
     if attempt.request_hash != fingerprint:
         raise ConflictError("This idempotency key was already used for a different checkout.")
     if attempt.order_id is None:
@@ -186,11 +214,16 @@ def _reserve(session, buyer_id, idempotency_key, fingerprint):
     """Durably bind (buyer, key) to this request's fingerprint BEFORE any lock or charge.
 
     The row is committed on its own, so a later rollback (even after the gateway has
-    charged) cannot erase it (T12/T40). Returns the new attempt ID, or None when a
-    concurrent request bound the same key first; the caller then re-reads that row.
+    charged) cannot erase it (T12/T40). Returns this request's secret lease token, or
+    None when a concurrent request bound the same key first; the caller then re-reads it.
     """
+    token = uuid.uuid4().hex
     attempt = CheckoutAttempt(
-        buyer_id=buyer_id, idempotency_key=idempotency_key, request_hash=fingerprint
+        buyer_id=buyer_id,
+        idempotency_key=idempotency_key,
+        request_hash=fingerprint,
+        lease_token=token,
+        lease_expires_at=utcnow() + ATTEMPT_LEASE,
     )
     session.add(attempt)
     # This early commit must persist ONLY the binding, never pending work from elsewhere.
@@ -202,7 +235,139 @@ def _reserve(session, buyer_id, idempotency_key, fingerprint):
     except IntegrityError:
         session.rollback()  # PostgreSQL aborts the transaction after a unique violation.
         return None
-    return attempt.id
+    return token  # Proof of creation; only this request knows it.
+
+
+def _lock_timed_out(exc):
+    code = getattr(exc.orig, "sqlstate", None) or getattr(exc.orig, "pgcode", None)
+    return code == "55P03"  # PostgreSQL lock_not_available (lock_timeout).
+
+
+def _lock_attempt_until(session, buyer_id, idempotency_key, deadline):
+    """Lock the attempt row, waiting no later than the deadline (bounded, review Low 3)."""
+    remaining = deadline - time.monotonic()
+    if remaining <= 0:
+        raise ConflictError(IN_PROGRESS)
+    postgres = session.get_bind().dialect.name == "postgresql"
+    if postgres:  # SET LOCAL: this transaction only; reset right after the attempt lock.
+        session.execute(
+            text("SELECT set_config('lock_timeout', :limit, true)"),
+            {"limit": f"{max(1, int(remaining * 1000))}ms"},
+        )
+    try:
+        attempt = _find_attempt(session, buyer_id, idempotency_key, lock=True)
+    except OperationalError as exc:
+        if _lock_timed_out(exc):
+            raise ConflictError(IN_PROGRESS) from None
+        raise
+    if postgres:  # Buyer/product/coupon locks keep the normal (unbounded) behaviour.
+        session.execute(text("SET LOCAL lock_timeout = DEFAULT"))
+    return attempt
+
+
+def _lock_resolved_attempt(session, buyer_id, idempotency_key, fingerprint, lease_token):
+    """Lock the attempt row and decide this request's role.
+
+    Returns (replay, owns_lease, attempt). The creator owns the attempt while its fencing
+    token is still on the row. A same-key duplicate never charges behind it: it waits
+    (bounded), and only once the lease has expired does it take over, COMMITTING the
+    token removal before any charge. The creator then knows, without any clock, that it
+    no longer owns the attempt and must not report payment_attempted=false.
+    """
+    deadline = time.monotonic() + LEASE_WAIT_SECONDS
+    while True:
+        attempt = _lock_attempt_until(session, buyer_id, idempotency_key, deadline)
+        if attempt is None:
+            raise ConflictError(IN_PROGRESS)
+        replayed = _resolve_attempt(session, attempt, buyer_id, fingerprint)
+        if replayed is not None:
+            return replayed, False, attempt
+        if attempt.lease_token is None and not _lease_active(attempt):
+            return None, False, attempt  # Nobody holds it: resuming is safe (T40).
+        if lease_token is not None and attempt.lease_token == lease_token:
+            return None, True, attempt  # Created by this request and never taken over.
+        # A live lease without a token is a creator from before migration 0005: held.
+        if not _lease_active(attempt):
+            attempt.lease_token = None  # Takeover (fencing): committed before any charge.
+            attempt.lease_expires_at = None
+            pending = set(session.new) | (set(session.dirty) - {attempt}) | set(session.deleted)
+            if pending:  # Like the binding commit: this commit persists the attempt only.
+                raise RuntimeError("Unexpected pending changes before the takeover commit.")
+            session.commit()
+            continue
+        if time.monotonic() >= deadline:
+            raise ConflictError(IN_PROGRESS)
+        session.rollback()  # Release the row so the creator can finish, then look again.
+        time.sleep(LEASE_POLL_SECONDS)
+
+
+def _locked_attempt_by_id(session, attempt_id):
+    return session.scalars(
+        select(CheckoutAttempt)
+        .where(CheckoutAttempt.id == attempt_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    ).one_or_none()
+
+
+def _retire(session, attempt_id, lease_token):
+    """Close a creator's attempt that stopped before dispatch. True only when it is certain.
+
+    The token is still the creator's, so no request has taken the attempt over: no charge
+    exists under this key, and none can ever be made (retired keys are refused).
+    """
+    try:
+        attempt = _locked_attempt_by_id(session, attempt_id)
+        if (
+            attempt is None
+            or attempt.order_id is not None
+            or attempt.retired_at is not None
+            or attempt.lease_token != lease_token
+        ):
+            session.rollback()
+            return False
+        attempt.retired_at = utcnow()
+        attempt.lease_token = None
+        attempt.lease_expires_at = None
+        session.commit()
+        return True
+    except Exception:
+        session.rollback()
+        current_app.logger.error("Checkout attempt could not be retired.")
+        return False
+
+
+def _release_unowned_token(session, buyer_id, idempotency_key, lease_token):
+    """The creator failed before it could own its attempt (for example its bounded lock
+    wait timed out). Release its token so retries need not wait for the lease to expire.
+    The token match makes this safe: an intact token proves nobody took over."""
+    try:
+        deadline = time.monotonic() + LEASE_WAIT_SECONDS
+        attempt = _lock_attempt_until(session, buyer_id, idempotency_key, deadline)
+        if attempt is not None and attempt.lease_token == lease_token:
+            attempt.lease_token = None
+            attempt.lease_expires_at = None
+            session.commit()
+        else:
+            session.rollback()
+    except Exception:
+        session.rollback()
+        current_app.logger.error("Checkout attempt lease could not be released.")
+
+
+def _end_lease(session, attempt_id, lease_token):
+    """After any other creator outcome, let an unchanged retry resume immediately."""
+    try:
+        attempt = _locked_attempt_by_id(session, attempt_id)
+        if attempt is not None and attempt.lease_token == lease_token:
+            attempt.lease_token = None
+            attempt.lease_expires_at = None
+            session.commit()
+        else:
+            session.rollback()
+    except Exception:
+        session.rollback()
+        current_app.logger.error("Checkout attempt lease could not be ended.")
 
 
 # ---------------------------------------------------------------- locked checks
@@ -220,13 +385,13 @@ def _lock_actor(session, buyer_id):
     return actor
 
 
-def _require_valid_session(actor, buyer_id):
+def _require_valid_session(actor, buyer_id, *, action="checkout.create"):
     # The HTTP guard can precede logout/password/phone changes or a lock wait.
     # Recheck the signed session against the fresh Buyer row before charging.
     if not valid_session(actor):
         authorization_decision(
             actor_id=buyer_id,
-            action="checkout.create",
+            action=action,
             allowed=False,
             policy="account",
             reason="session_invalid",
@@ -531,7 +696,9 @@ def checkout(user, payload, *, ports=None, now=None):
     buyer_id = user.id
     fingerprint = request_fingerprint(request)
     trace = {}
-    created_id = None
+    lease_token = None
+    owns_lease = False
+    attempt_id = None
     try:
         # Phase 0: bind the key to this exact request and commit that binding alone.
         existing = _find_attempt(session, buyer_id, request.idempotency_key)
@@ -540,21 +707,21 @@ def checkout(user, payload, *, ports=None, now=None):
             if replayed is not None:
                 return replayed
             # Same key and same request, but no order: an earlier try may already have
-            # been charged. Resume it; the gateway returns that stored charge (T40).
+            # been charged. Resume it once no creator holds it (T40).
         else:
-            created_id = _reserve(session, buyer_id, request.idempotency_key, fingerprint)
+            lease_token = _reserve(session, buyer_id, request.idempotency_key, fingerprint)
         # Phase 1: one locked transaction. Lock order: attempt -> buyer -> products ->
-        # coupon. A concurrent twin with the same key waits here, then replays.
-        attempt = _find_attempt(session, buyer_id, request.idempotency_key, lock=True)
-        if attempt is None:
-            raise ConflictError("This checkout is still being processed. Retry shortly.")
-        replayed = _resolve_attempt(session, attempt, buyer_id, fingerprint)
+        # coupon. A concurrent duplicate waits here, then replays, resumes or gets 409.
+        replayed, owns_lease, attempt = _lock_resolved_attempt(
+            session, buyer_id, request.idempotency_key, fingerprint, lease_token
+        )
         if replayed is not None:
             session.rollback()  # Release the attempt lock now, not at request teardown.
             return replayed
-        # Only an attempt created by THIS request can prove nothing was charged yet.
+        attempt_id = attempt.id
+        # Only the lease-holding creator can prove nothing was charged under this key.
         # A resumed attempt stays "payment may have happened" whatever fails next.
-        trace["payment_attempted"] = created_id is None or attempt.id != created_id
+        trace["payment_attempted"] = not owns_lease
         outcome = _locked_checkout(
             session,
             ports,
@@ -565,10 +732,30 @@ def checkout(user, payload, *, ports=None, now=None):
             now if now is not None else utcnow(),
             trace,
         )
+        attempt.lease_token = None
+        attempt.lease_expires_at = None
         session.commit()
     except BaseException as exc:
         session.rollback()
-        if isinstance(exc, (ValidationError, AuthorizationDenied, ConflictError)):
+        reported = isinstance(exc, (ValidationError, AuthorizationDenied, ConflictError))
+        if owns_lease:
+            retired = False
+            if trace.get("payment_attempted") is False and reported:
+                # The handler sends payment_attempted=false only for a RETIRED attempt,
+                # with the checkout_retired proof (Nour's review, November 27).
+                retired = _retire(session, attempt_id, lease_token)
+                if retired:
+                    exc.checkout_retired = True
+                else:
+                    trace["payment_attempted"] = True
+            if not retired:  # Taken over, failed retirement, or not retirable: release.
+                _end_lease(session, attempt_id, lease_token)
+        elif lease_token is not None:  # Created the row but failed before owning it.
+            _release_unowned_token(session, buyer_id, request.idempotency_key, lease_token)
+        if isinstance(exc, AttemptRetired):
+            exc.payment_attempted = False  # Retired: nothing was or can be charged.
+            exc.checkout_retired = True
+        elif reported:
             # Helper/gateway failures after dispatch and reused-key conflicts
             # must preserve recovery. Missing phase information is uncertain.
             exc.payment_attempted = trace.get("payment_attempted", True)
@@ -581,3 +768,73 @@ def checkout(user, payload, *, ports=None, now=None):
         raise
     _audit(outcome)
     return CheckoutResult(order=outcome.order, replayed=False)
+
+
+def _authorize_retirement_actor(session, buyer_id):
+    actor = session.scalar(
+        select(User)
+        .where(User.id == buyer_id)
+        .with_for_update(read=True)
+        .execution_options(populate_existing=True)
+    )
+    _require_valid_session(actor, buyer_id, action="checkout.retire")
+    if not authorize(actor, "checkout.retire", {}).allowed:
+        raise AuthorizationDenied()
+
+
+def retire_unused_checkout(user, key):
+    """Commit a missing-key tombstone, or confirm an existing retirement.
+
+    Never infer no charge from missing orders or an expired lease. Any existing
+    non-retired attempt is uncertain and cannot be closed through this operation.
+    A unique-key conflict with checkout re-reads under lock before deciding.
+    """
+    from marketplace.services.checkout_input import IDEMPOTENCY_KEY
+
+    if not isinstance(key, str) or not IDEMPOTENCY_KEY.fullmatch(key):
+        raise ValidationError("Invalid checkout key.")
+    session = db.session()
+    buyer_id = user.id
+    try:
+        attempt = _find_attempt(session, buyer_id, key, lock=True)
+        actor_locked = False
+        if attempt is None:
+            # Acquire SHARE before the FK insert's KEY SHARE, avoiding a lock
+            # upgrade behind a concurrent Admin. No attempt row is locked yet.
+            _authorize_retirement_actor(session, buyer_id)
+            actor_locked = True
+            attempt = CheckoutAttempt(
+                buyer_id=buyer_id,
+                idempotency_key=key,
+                request_hash="0" * 64,
+                retired_at=utcnow(),
+                lease_expires_at=None,
+            )
+            session.add(attempt)
+            try:
+                session.flush()
+            except IntegrityError:
+                # Release the actor before waiting on the winner's attempt,
+                # then use checkout's attempt -> actor order with fresh reads.
+                session.rollback()
+                actor_locked = False
+                attempt = _find_attempt(session, buyer_id, key, lock=True)
+        if not actor_locked:
+            _authorize_retirement_actor(session, buyer_id)
+        if attempt is None or attempt.retired_at is None or attempt.order_id is not None:
+            raise ConflictError("This checkout may have been charged. Retry it or check My orders.")
+        attempt_id = attempt.id
+        session.commit()
+    except BaseException:
+        session.rollback()
+        raise
+    try:
+        emit(
+            "checkout_retired",
+            actor_id=buyer_id,
+            action="checkout.retire",
+            resource_type="CheckoutAttempt",
+            resource_id=attempt_id,
+        )
+    except Exception:
+        current_app.logger.error("Checkout retirement audit event could not be written.")
