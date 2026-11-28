@@ -9,6 +9,10 @@ own commit before any charge. Existing rows get NULL. A NULL token with a still-
 lease is treated as held until the lease expires, so a creator still running 0004-era
 code during the upgrade cannot be raced; otherwise NULL rows stay resumable as before.
 
+Deployment: stop every pre-0005 checkout worker before upgrading, and never run old and
+new workers together. The rule above covers an old creator, but an old DUPLICATE would
+resume an expired attempt without committing a takeover. Preserve retired_at tombstones.
+
 Downgrade warning: downgrading below 0004 drops retired_at, which makes retired keys
 resumable again. Downgrade only an empty or test database.
 """

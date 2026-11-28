@@ -909,8 +909,19 @@ or `checkout_retired` while a charge exists, no double charge, no lost recovery,
 quality, postgres and compose-smoke passed on push and pull_request. Second-review head:
 see the PR.
 
+**Final independent review (Nour's PR #17, real gateway, November 28).** It confirmed
+that the original duplicate-charge issue is resolved with the real gateway. It raised two
+items for checkout, both resolved in documentation:
+
+| Finding | Resolution |
+| --- | --- |
+| Conditional mixed-version deployment risk | Deployment rule in README "Migrations", CONTRACTS.md and migration 0005: stop all pre-0005 workers before deploying 0005; preserve retirement tombstones. No shared live deployment exists; the project runs only local Compose (stop, migrate, start) |
+| "5 s" wording conflated the attempt-row wait with the whole reservation | CONTRACTS.md and OpenAPI now state that the bound covers the attempt-row wait only; the binding INSERT may still wait briefly for a concurrent insert of the same key |
+
 **Limits.** A duplicate that arrives while a live creator is still working gets a
-retryable 409 after about 5 s. A creator process that dies holds the key for up to 60 s.
+retryable 409 after about 5 s of waiting for the attempt row. A creator process that
+dies holds the key for up to 60 s. Mixed pre-0005/0005 workers are unsupported (see the
+deployment rule).
 Rows written between migrations 0004 and 0005 have no token; they are held while their
 lease is live and resumable afterwards. Gateway W2/W4 reruns with Nour's real client are still pending.
 
