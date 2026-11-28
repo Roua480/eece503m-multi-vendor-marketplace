@@ -751,7 +751,9 @@ at the same total → old code: Y paid with X's charge.
 3. A binding is never deleted. The first version released a new attempt after a
    pre-payment failure; the PR #15 independent review (M1) showed that a concurrent
    same-key request could already have been charged through it, so release was removed.
-   `false` is now only sent for a retired key (see "Checkout attempt lease" below).
+   Once a key is bound, the service sends `false` only for a retired attempt, together
+   with the `checkout_retired` proof that the browser requires (see "Checkout attempt
+   lease" below).
 4. Defence in depth: `checkout_input.gateway_idempotency_key(buyer_id, key, fingerprint)`
    binds the gateway key to the exact request (CONTRACTS.md step 6).
 5. A verified charge whose order rolls back is audited as `payment_unrecorded` with the
@@ -859,9 +861,12 @@ asked to confirm, and may additionally treat code `checkout_retired` on a retry 
 | `::test_pre_payment_failure_retires_the_key_for_good` | SQLite HTTP | Retired row; changed cart and the same request both refused; a new key works |
 | `::test_retired_key_can_never_be_charged` | SQLite HTTP | Delayed duplicate after retirement: no charge |
 | `::test_creator_that_stopped_without_cleanup_blocks_resume_only_until_its_lease_ends` | SQLite HTTP | Live lease: retryable 409 `true`; expired lease: resume completes; success clears the lease |
-| `::test_creator_whose_lease_expired_never_claims_no_payment` | SQLite HTTP | Without a valid lease the creator answers `true` and does not retire |
+| `::test_creator_after_a_takeover_never_claims_no_payment` | SQLite, duplicate thread | Review follow-up: a duplicate takes over an expired lease before the creator locks; the creator answers `true` and does not retire |
+| `::test_takeover_between_rollback_and_retirement_keeps_the_charge_recoverable` | SQLite, duplicate thread inside `_retire` | Review sequence: the duplicate takes over, is charged and rolls back before the creator retires; the creator answers `true`; the kept key recovers the one charge |
+| `::test_failed_retirement_answers_true_and_ends_the_lease` | SQLite HTTP | Failed retirement → `true` and an immediate resume |
 | `::test_post_dispatch_failure_releases_the_lease_for_an_immediate_retry` | SQLite HTTP | Post-charge failure leaves the row resumable at once |
-| `tests/test_checkout_postgres.py::test_duplicate_waiting_on_the_creator_never_charges_a_key_reported_unpaid` | PostgreSQL threads, `pg_stat_activity` lock wait | The duplicate queues on the creator's row lock; creator stops before payment and retires; duplicate gets `checkout_retired`; zero gateway calls |
+| `tests/test_checkout_postgres.py::test_duplicate_waiting_on_the_creator_never_charges_a_key_reported_unpaid` | PostgreSQL threads; waiter detected on the `checkout_attempts` FOR UPDATE query | The duplicate queues on the creator's row lock; creator stops before payment and retires; duplicate gets `checkout_retired`; zero gateway calls |
+| `tests/test_checkout_postgres.py::test_duplicate_wait_on_a_busy_attempt_is_bounded` | PostgreSQL threads | Review follow-up: the creator holds the row beyond the wait limit; the duplicate gets 409 `true` in under 5 s; the creator then pays once and the duplicate replays |
 
 Existing tests are unchanged apart from the two replaced rows above; post-charge recovery,
 concurrent same-key replay and the session-revocation races keep their expectations.
@@ -869,9 +874,24 @@ concurrent same-key replay and the session-revocation races keep their expectati
 **Executed results.** To be filled from the PR run: `python -m pytest -m "not postgres"`
 locally and the three CI jobs (the postgres job runs the PostgreSQL race).
 
-**Limits.** A duplicate that arrives while a live creator is still working waits at most
-5 s and may get a retryable 409. A creator process that dies holds the key for up to 60 s.
-Gateway W2/W4 reruns with Nour's real client are still pending.
+**Independent review of the lease (November 27) and follow-up (November 28, migration
+`0005_checkout_lease_token`).** Verdict: merge after fixes, no code blocker. Joud's PR #19
+merged the first lease commit and added the explicit `checkout_retired` proof plus
+`POST /api/checkout/retire`; the remaining findings are resolved here:
+
+| Finding | Resolution |
+| --- | --- |
+| Medium: guard/parser `false` is not key-wide | Resolved by PR #19: the browser releases a key only on the `checkout_retired` proof, never on `false` alone |
+| Low: retirement depended on two clocks agreeing | Fixed: fencing token. A takeover clears `lease_token` in its own commit before any charge, and `_retire` requires the creator's token. The clock now affects liveness only |
+| Low: the 5 s wait excluded the row-lock wait | Fixed: PostgreSQL `lock_timeout` on the attempt lock only, reset afterwards; PostgreSQL test |
+| Low: tab stuck after a lost `false` | Resolved by PR #19 (`checkout_retired` code releases even an earlier uncertain attempt) |
+| Low: failed retirement kept the lease | Fixed: the lease is released; tested |
+| Low: "only commit" wording; downgrade note; PostgreSQL helper too broad | Fixed in CONTRACTS.md and migration 0005; precise `_wait_for_attempt_lock_waiter` added (the shared generic helper is kept for the retirement tests) |
+
+**Limits.** A duplicate that arrives while a live creator is still working gets a
+retryable 409 after about 5 s. A creator process that dies holds the key for up to 60 s.
+Rows written between migrations 0004 and 0005 have no token and are treated as unheld
+(resumable). Gateway W2/W4 reruns with Nour's real client are still pending.
 
 ## Buyer orders and delivery evidence (Nour W3/W5)
 

@@ -192,7 +192,8 @@ def test_pre_payment_failure_retires_the_key_for_good(app, client, notebook):
     assert rejected.json["error"]["details"]["payment_attempted"] is False
     attempt = _attempt(app)
     assert count(app, CheckoutAttempt) == 1 and gateway.calls == 0
-    assert attempt.retired_at is not None and attempt.lease_expires_at is None
+    assert attempt.retired_at is not None
+    assert attempt.lease_token is None and attempt.lease_expires_at is None
     corrected = dict(payload, items=[{"product_id": notebook, "quantity": 1}])
     reused = post(client, corrected)  # Same key, different cart.
     assert reused.status_code == 409
@@ -247,7 +248,7 @@ def test_duplicate_cannot_charge_while_the_creator_holds_the_attempt(
     seen = []
 
     def reserve_then_duplicate(session, buyer_id, key, fingerprint):
-        attempt_id = original(session, buyer_id, key, fingerprint)
+        token = original(session, buyer_id, key, fingerprint)
         # Between the creator's binding and its lock. A thread gets its own app context,
         # so the duplicate uses its own database session, as a second worker would.
         thread = threading.Thread(target=lambda: seen.append(post(peer, payload)))
@@ -256,7 +257,7 @@ def test_duplicate_cannot_charge_while_the_creator_holds_the_attempt(
         with Session(db.engine) as other:  # Then the creator fails before dispatch.
             other.get(Product, notebook).stock = 0
             other.commit()
-        return attempt_id
+        return token
 
     monkeypatch.setattr(service, "_reserve", reserve_then_duplicate)
     creator = post(client, payload)
@@ -294,6 +295,7 @@ def test_creator_that_stopped_without_cleanup_blocks_resume_only_until_its_lease
                 buyer_id=buyer_id,
                 idempotency_key=parsed.idempotency_key,
                 request_hash=request_fingerprint(parsed),
+                lease_token="crashed-creator-token",
                 lease_expires_at=utcnow() + timedelta(seconds=30),
             )
         )
@@ -307,29 +309,125 @@ def test_creator_that_stopped_without_cleanup_blocks_resume_only_until_its_lease
             seconds=1
         )
         db.session.commit()
-    resumed = post(client, payload)
+    resumed = post(client, payload)  # Takes over (token cleared first), then resumes.
     assert resumed.status_code == 201 and gateway.calls == 1
-    assert _attempt(app).lease_expires_at is None  # Success releases the lease too.
+    attempt = _attempt(app)
+    assert attempt.lease_token is None and attempt.lease_expires_at is None
 
 
-def test_creator_whose_lease_expired_never_claims_no_payment(app, client, notebook, monkeypatch):
-    """Without a valid lease another request could have resumed, so the creator cannot
-    prove the key is unused: it reports payment_attempted=true and does not retire."""
+def _run_in_thread(function):
+    """A thread has its own app context, hence its own database session (second worker)."""
+    seen = []
+    thread = threading.Thread(target=lambda: seen.append(function()))
+    thread.start()
+    thread.join(timeout=10)
+    return seen[0]
+
+
+def test_creator_after_a_takeover_never_claims_no_payment(app, client, notebook, monkeypatch):
+    """Review (clock, Low): safety does not depend on time. Here the creator's lease has
+    expired and a duplicate takes the attempt over before the creator locks it. The
+    creator then no longer owns it and must answer true, whatever its clock says."""
     gateway = FakeGateway()
     app.extensions["checkout_ports"] = checkout_fakes.ports(gateway)
     monkeypatch.setattr(service, "ATTEMPT_LEASE", timedelta(seconds=-1))
     login(client)
-    response = post(client, body(notebook, 11))
+    peer = app.test_client()
+    login(peer)
+    payload = body(notebook, 11)  # More than the 10 in stock: both stop before payment.
+    original = service._reserve
+    seen = []
+
+    def reserve_then_takeover(session, buyer_id, key, fingerprint):
+        token = original(session, buyer_id, key, fingerprint)
+        seen.append(_run_in_thread(lambda: post(peer, payload)))
+        return token
+
+    monkeypatch.setattr(service, "_reserve", reserve_then_takeover)
+    creator = post(client, payload)
+    [duplicate] = seen
+    assert duplicate.json["error"]["details"]["payment_attempted"] is True
+    assert creator.status_code == 409
+    assert creator.json["error"]["details"]["payment_attempted"] is True
+    attempt = _attempt(app)
+    assert attempt.retired_at is None and attempt.lease_token is None
+    assert gateway.calls == 0
+
+
+def test_takeover_between_rollback_and_retirement_keeps_the_charge_recoverable(
+    app, client, notebook, monkeypatch
+):
+    """Review (clock, Low), exact sequence: the creator fails before dispatch and rolls
+    back; a duplicate takes over, is CHARGED and fails after the charge; only then does
+    the creator try to retire. The token is gone, so it refuses and answers true, and the
+    charge stays recoverable under the same key."""
+    gateway = FakeGateway()
+    app.extensions["checkout_ports"] = checkout_fakes.ports(gateway)
+    login(client)
+    peer = app.test_client()
+    login(peer)
+    payload = body(notebook)
+    with app.app_context():
+        db.session.get(Product, notebook).stock = 0
+        db.session.commit()
+    original = service._retire
+    seen = []
+
+    def takeover_then_retire(session, attempt_id, lease_token):
+        with Session(db.engine) as other:  # The lease runs out; the cart becomes payable.
+            other.get(CheckoutAttempt, attempt_id).lease_expires_at = utcnow() - timedelta(
+                seconds=1
+            )
+            other.get(Product, notebook).stock = 10
+            other.commit()
+        app.extensions["checkout_ports"] = checkout_fakes.ports(
+            gateway, decrement_stock=_fail_after_charge
+        )
+        seen.append(_run_in_thread(lambda: post(peer, payload)))
+        app.extensions["checkout_ports"] = checkout_fakes.ports(gateway)
+        return original(session, attempt_id, lease_token)
+
+    monkeypatch.setattr(service, "_retire", takeover_then_retire)
+    creator = post(client, payload)
+    [duplicate] = seen
+    assert duplicate.status_code == 409
+    assert duplicate.json["error"]["details"]["payment_attempted"] is True
+    assert len(gateway.charges) == 1  # The duplicate was charged...
+    assert creator.status_code == 409
+    assert creator.json["error"]["details"]["payment_attempted"] is True  # ...so not false.
+    assert _attempt(app).retired_at is None
+    recovered = post(client, payload)  # The kept key recovers the one stored charge.
+    assert recovered.status_code == 201 and len(gateway.charges) == 1
+
+
+def test_failed_retirement_answers_true_and_ends_the_lease(app, client, notebook, monkeypatch):
+    """Review (Low): if retirement fails the answer is true AND the lease is released, so
+    an unchanged retry resumes at once instead of waiting for the lease to expire."""
+    gateway = FakeGateway()
+    app.extensions["checkout_ports"] = checkout_fakes.ports(gateway)
+    monkeypatch.setattr(service, "_retire", lambda *args: False)
+    login(client)
+    payload = body(notebook)
+    with app.app_context():
+        db.session.get(Product, notebook).stock = 0
+        db.session.commit()
+    response = post(client, payload)
     assert response.status_code == 409
     assert response.json["error"]["details"]["payment_attempted"] is True
-    assert _attempt(app).retired_at is None and gateway.calls == 0
+    attempt = _attempt(app)
+    assert attempt.retired_at is None and attempt.lease_token is None
+    with app.app_context():
+        db.session.get(Product, notebook).stock = 10
+        db.session.commit()
+    assert post(client, payload).status_code == 201 and gateway.calls == 1
 
 
 def test_post_dispatch_failure_releases_the_lease_for_an_immediate_retry(
     app, charged_then_rolled_back
 ):
     attempt = _attempt(app)
-    assert attempt.retired_at is None and attempt.lease_expires_at is None
+    assert attempt.retired_at is None
+    assert attempt.lease_token is None and attempt.lease_expires_at is None
 
 
 def test_lost_binding_still_cannot_reuse_the_original_charge(
