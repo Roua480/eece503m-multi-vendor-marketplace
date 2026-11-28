@@ -1396,3 +1396,18 @@ integration self-review; a separate review of the merged diff and latest-head CI
 remain before self-merge. Exact commands, imported commits and limits are in the
 local integration section of SOUQ_REDESIGN.md. Lecture slides and ignored local QA
 files remain excluded; no push or merge of the redesign into main occurred.
+
+
+## Storefront polish evidence (November 28, 2026)
+
+Scope: pure-white light background, customer-facing navigation/copy, and auth
+tagline spacing. No endpoint implementation or x-status change. T05/T13/T14 and
+T12/T40 controls are preserved; this is presentation evidence, not new security
+closure or real-gateway/concurrency evidence. Form/CSRF attributes, escaped search,
+staff documentation access, API availability and durable payment recovery remain.
+
+- `.venv/Scripts/python.exe -m pytest tests/test_souq_presentation.py tests/test_souq_review_corrections.py tests/test_account_page.py -q`: 48 passed on the isolated UI work.
+- Four-file Node controller/theme suite: 102 passed.
+- Ruff lint/format and CSS bundle verification: passed.
+- Separate Codex reviewer `review_ui_merge` inspected the actual scoped diff and contracts: no blockers. Independently ran 11 presentation tests, 91 account/theme JavaScript tests and the bundle check. Optional staff empty-footer-column polish was deferred; the staff header documentation link remains.
+- Full Python suite before the final copy/spacing edits: 1294 passed, 103 PostgreSQL skips (included preexisting T42 work). This is historical local evidence, not the final isolated-head result. Final-head quality/PostgreSQL/Compose evidence is supplied by PR CI before merge. Browser rendering was not independently inspected.

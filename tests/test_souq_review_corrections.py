@@ -37,6 +37,19 @@ class Controls(HTMLParser):
             self.current_form = None
 
 
+@pytest.mark.parametrize("account", [None, "buyer", "seller"])
+def test_storefront_navigation_keeps_api_links_out_of_customer_pages(client, account):
+    if account:
+        login(client, account)
+    response = client.get("/")
+    assert response.status_code == 200
+    links = Controls(response.text).links
+    assert not any(link.get("href", "").startswith("/api/") for link in links)
+    assert any(link.get("href") == "/#collection" for link in links)
+    # The public product API still exists; removing a link does not change access.
+    assert client.get("/api/products").status_code == 200
+
+
 @pytest.mark.parametrize(
     "account,label,destination",
     [

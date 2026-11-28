@@ -2,9 +2,9 @@
 {% block title %}Create account{% endblock %}
 {% block head %}<script src="/assets/accounts.js" defer></script>{% endblock %}
 {% block main_class %}auth-layout{% endblock %}
-{% block content %}<section class="auth-story"><p class="eyebrow">A NEW CHAPTER STARTS HERE</p><h2>Your people.<br>Your next discovery.</h2><p>Join as a Buyer. Apply to become a Seller whenever you are ready.</p>{% include 'visuals/still-life.svg' ignore missing %}<p class="auth-tagline">Your everyday discoveries</p></section><section class="auth-panel"><p class="eyebrow">JOIN THE COMMUNITY</p><h1>Create a Buyer account</h1>
+{% block content %}<section class="auth-story"><p class="eyebrow">A NEW CHAPTER STARTS HERE</p><h2>Your people.<br>Your next discovery.</h2><p>Create an account to shop. Apply to sell whenever you are ready.</p>{% include 'visuals/still-life.svg' ignore missing %}<p class="auth-tagline">Your everyday discoveries</p></section><section class="auth-panel"><p class="eyebrow">JOIN THE COMMUNITY</p><h1>Create an account</h1>
 <form id="registration"><label class="form-label" for="full_name">Full name</label><input class="form-control" id="full_name" name="full_name" maxlength="120" autocomplete="name" required>
 <label class="form-label" for="email">Email</label><input class="form-control" id="email" name="email" type="email" maxlength="254" autocomplete="email" required>
 <label class="form-label" for="phone">Phone</label><input class="form-control" id="phone" name="phone" type="tel" maxlength="32" autocomplete="tel" required>
 <label class="form-label" for="password">Password (12–128 characters)</label><input class="form-control" id="password" name="password" type="password" minlength="12" maxlength="128" autocomplete="new-password" required>
-<button class="btn btn-primary">Create account</button></form><p id="result" role="status" aria-live="polite"></p><noscript>Enable JavaScript to create an account, or use the documented registration API.</noscript><p class="quiet-note">Already part of Souq? <a href="/login">Sign in</a>.</p></section>{% endblock %}
+<button class="btn btn-primary">Create account</button></form><p id="result" role="status" aria-live="polite"></p><noscript>Enable JavaScript to create an account.</noscript><p class="quiet-note">Already part of Souq? <a href="/login">Sign in</a>.</p></section>{% endblock %}
