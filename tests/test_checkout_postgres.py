@@ -408,12 +408,25 @@ def test_session_changes_while_checkout_waits_on_postgres_locks_block_payment(
 
 
 def _wait_for_lock_waiter(engine, timeout=10):
+    """True once any other backend in this database waits on a lock."""
+    return _wait_for_waiter(engine, "", timeout)
+
+
+def _wait_for_attempt_lock_waiter(engine, timeout=10):
+    """True once a backend waits on the checkout attempt row itself (review, Low)."""
+    return _wait_for_waiter(
+        engine, " AND query ILIKE '%FROM checkout_attempts%FOR UPDATE%'", timeout
+    )
+
+
+def _wait_for_waiter(engine, extra, timeout):
     deadline = time.monotonic() + timeout
     with engine.connect() as observer:
         while time.monotonic() < deadline:
             waiting = observer.scalar(
                 text(
-                    "SELECT count(*) FROM pg_stat_activity WHERE datname=current_database() AND pid <> pg_backend_pid() AND wait_event_type='Lock'"
+                    "SELECT count(*) FROM pg_stat_activity WHERE datname=current_database()"
+                    " AND pid <> pg_backend_pid() AND wait_event_type='Lock'" + extra
                 )
             )
             observer.rollback()
@@ -466,7 +479,7 @@ def test_duplicate_waiting_on_the_creator_never_charges_a_key_reported_unpaid(wo
     try:
         assert entered.wait(10), "the creator did not reach its locked phase"
         peer.start()
-        assert _wait_for_lock_waiter(engine), "the duplicate did not queue on the attempt"
+        assert _wait_for_attempt_lock_waiter(engine), "the duplicate did not queue on the attempt"
     finally:
         release.set()
         creator.join(timeout=30)
@@ -485,3 +498,99 @@ def test_duplicate_waiting_on_the_creator_never_charges_a_key_reported_unpaid(wo
         )
         assert attempt.retired_at is not None and attempt.order_id is None
         assert db.session.get(Product, product).stock == 50
+
+
+def test_duplicate_wait_on_a_busy_attempt_is_bounded(world, monkeypatch):
+    """Review (Low): the duplicate's wait includes the row lock. While the creator holds
+    the attempt for longer than LEASE_WAIT_SECONDS, the duplicate gets a retryable 409
+    (payment_attempted=true) instead of tying up a server thread; it never charges."""
+    from marketplace.services import checkout as service
+
+    app, gateway = world["app"], world["gateway"]
+    email, product = world["buyers"][0], world["plenty"][0]
+    payload = _payload(product, key=f"bounded-{uuid.uuid4()}")
+    creator_client, creator_token = _client(app, email)
+    peer_client, peer_token = _client(app, email)
+    monkeypatch.setattr(service, "LEASE_WAIT_SECONDS", 0.5)
+    entered, release = threading.Event(), threading.Event()
+    original = service._lock_actor
+    results, failures = {}, []
+
+    def lock_actor(session, actor_id):
+        if threading.current_thread().name == "creator":
+            entered.set()
+            assert release.wait(20)
+        return original(session, actor_id)
+
+    monkeypatch.setattr(service, "_lock_actor", lock_actor)
+
+    def run(name, client, token):
+        try:
+            response = client.post("/api/checkout", json=payload, headers={"X-CSRFToken": token})
+            results[name] = (response.status_code, response.json)
+        except BaseException as exc:
+            failures.append(exc)
+
+    creator = threading.Thread(
+        target=run, args=("creator", creator_client, creator_token), name="creator"
+    )
+    peer = threading.Thread(target=run, args=("peer", peer_client, peer_token), name="peer")
+    creator.start()
+    try:
+        assert entered.wait(10), "the creator did not reach its locked phase"
+        started = time.monotonic()
+        peer.start()
+        peer.join(timeout=10)
+        assert not peer.is_alive(), "the duplicate's wait was not bounded"
+        assert time.monotonic() - started < 5
+    finally:
+        release.set()
+        creator.join(timeout=30)
+    assert not failures, failures
+    assert results["peer"][0] == 409, results
+    assert results["peer"][1]["error"]["code"] == "conflict"
+    assert results["peer"][1]["error"]["details"]["payment_attempted"] is True
+    assert results["creator"][0] == 201, results
+    assert gateway.calls == 1
+    replay = peer_client.post("/api/checkout", json=payload, headers={"X-CSRFToken": peer_token})
+    assert replay.status_code == 200 and replay.json["replayed"] is True
+    with app.app_context():
+        assert db.session.get(Product, product).stock == 49
+
+
+def test_attempt_lock_timeout_does_not_leak_to_product_locks(world, monkeypatch):
+    """Second review, Low 3: lock_timeout bounds only the attempt lock. A checkout that
+    then waits on a product lock for longer than LEASE_WAIT_SECONDS must still succeed."""
+    from marketplace.services import checkout as service
+
+    app, gateway = world["app"], world["gateway"]
+    product = world["plenty"][0]
+    client, token = _client(app, world["buyers"][0])
+    with app.app_context():
+        engine = db.engine
+    monkeypatch.setattr(service, "LEASE_WAIT_SECONDS", 0.3)
+    results, failures = [], []
+
+    def run():
+        try:
+            response = client.post(
+                "/api/checkout", json=_payload(product), headers={"X-CSRFToken": token}
+            )
+            results.append((response.status_code, response.json))
+        except BaseException as exc:
+            failures.append(exc)
+
+    with engine.connect() as locker:
+        transaction = locker.begin()
+        locker.execute(select(Product.id).where(Product.id == product).with_for_update())
+        thread = threading.Thread(target=run)
+        thread.start()
+        try:
+            assert _wait_for_lock_waiter(engine), "checkout did not wait on the product lock"
+            time.sleep(1.0)  # Well past the 0.3 s attempt-lock limit.
+        finally:
+            transaction.commit()
+            thread.join(timeout=30)
+    assert not failures, failures
+    assert results and results[0][0] == 201, results
+    assert gateway.calls == 1

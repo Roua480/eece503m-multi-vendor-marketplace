@@ -13,7 +13,7 @@ and are deliberately not represented by skipped or fake passing tests.
 | A06 | Foundation | Signature tampering, wrong amount/currency/key/hash/status rejected | Nour/Zakaria |
 | A07 | Feature | Register only Buyer, seller application keeps Buyer, staff separation | Joud |
 | A08 | Feature | Admin must replace BOTH defaults; suspension kills existing sessions immediately | Joud |
-| A09 | Feature | Seller draft/edit/publish and own-order access; cross-owner calls denied | Roua; product JSON APIs implemented/tested in `tests/test_product_api.py` and `tests/test_product_api_postgres.py`; Seller pages remain pending; Seller order JSON handlers are implemented in PR 3 (evidence below) |
+| A09 | Feature | Seller draft/edit/publish and own-order access; cross-owner calls denied | Roua; product JSON APIs implemented/tested in `tests/test_product_api.py` and `tests/test_product_api_postgres.py`; Seller pages implemented on `codex/roua-seller-ui` with [W5 evidence](#seller-pages-and-escaping-evidence-roua-w5); Seller order JSON handlers are implemented in PR 3 (evidence below) |
 | A10 | Feature | Server totals, strict quantities, single seller, unknown fields rejected | Abd Rahman; tests/test_checkout.py, tests/test_checkout_money_and_input.py |
 | A11 | Feature | Approval Paid; decline Failed with unchanged stock/coupon; invalid signature never Paid | Abd Rahman/Nour; coordinator side in tests/test_checkout.py (real gateway Pending) |
 | A12 | Feature | Percentage half-up rounding, fixed cap, UTC boundaries, expiry, global cap, once per buyer | Mhamad; tests/test_coupons.py (`test_validity_window_is_inclusive_start_exclusive_end_in_utc` with fixed clocks, `test_percentage_discount_rounds_half_up_to_the_cent`, `test_fixed_discount_is_capped_at_the_subtotal`, `test_global_cap_and_once_per_buyer_are_checked_in_the_quote`, `test_preview_matches_checkout_to_the_cent`) |
@@ -751,7 +751,9 @@ at the same total → old code: Y paid with X's charge.
 3. A binding is never deleted. The first version released a new attempt after a
    pre-payment failure; the PR #15 independent review (M1) showed that a concurrent
    same-key request could already have been charged through it, so release was removed.
-   `false` is now only sent for a retired key (see "Checkout attempt lease" below).
+   Once a key is bound, the service sends `false` only for a retired attempt, together
+   with the `checkout_retired` proof that the browser requires (see "Checkout attempt
+   lease" below).
 4. Defence in depth: `checkout_input.gateway_idempotency_key(buyer_id, key, fingerprint)`
    binds the gateway key to the exact request (CONTRACTS.md step 6).
 5. A verified charge whose order rolls back is audited as `payment_unrecorded` with the
@@ -859,9 +861,15 @@ asked to confirm, and may additionally treat code `checkout_retired` on a retry 
 | `::test_pre_payment_failure_retires_the_key_for_good` | SQLite HTTP | Retired row; changed cart and the same request both refused; a new key works |
 | `::test_retired_key_can_never_be_charged` | SQLite HTTP | Delayed duplicate after retirement: no charge |
 | `::test_creator_that_stopped_without_cleanup_blocks_resume_only_until_its_lease_ends` | SQLite HTTP | Live lease: retryable 409 `true`; expired lease: resume completes; success clears the lease |
-| `::test_creator_whose_lease_expired_never_claims_no_payment` | SQLite HTTP | Without a valid lease the creator answers `true` and does not retire |
+| `::test_creator_after_a_takeover_never_claims_no_payment` | SQLite, duplicate thread | Review follow-up: a duplicate takes over an expired lease before the creator locks; the creator answers `true` and does not retire |
+| `::test_takeover_between_rollback_and_retirement_keeps_the_charge_recoverable` | SQLite, duplicate thread inside `_retire` | Review sequence: the duplicate takes over, is charged and rolls back before the creator retires; the creator answers `true`; the kept key recovers the one charge |
+| `::test_failed_retirement_answers_true_and_ends_the_lease` | SQLite HTTP | Failed retirement → `true` and an immediate resume |
+| `::test_creator_failing_before_it_owns_the_attempt_releases_its_token` | SQLite HTTP | Second review Low 1: a creator that fails before owning releases its token; the retry resumes at once |
+| `::test_live_lease_without_token_is_treated_as_held` | SQLite HTTP | Second review Low 2: a 0004-era row (live lease, no token) is held, then resumes after expiry |
 | `::test_post_dispatch_failure_releases_the_lease_for_an_immediate_retry` | SQLite HTTP | Post-charge failure leaves the row resumable at once |
-| `tests/test_checkout_postgres.py::test_duplicate_waiting_on_the_creator_never_charges_a_key_reported_unpaid` | PostgreSQL threads, `pg_stat_activity` lock wait | The duplicate queues on the creator's row lock; creator stops before payment and retires; duplicate gets `checkout_retired`; zero gateway calls |
+| `tests/test_checkout_postgres.py::test_duplicate_waiting_on_the_creator_never_charges_a_key_reported_unpaid` | PostgreSQL threads; waiter detected on the `checkout_attempts` FOR UPDATE query | The duplicate queues on the creator's row lock; creator stops before payment and retires; duplicate gets `checkout_retired`; zero gateway calls |
+| `tests/test_checkout_postgres.py::test_attempt_lock_timeout_does_not_leak_to_product_locks` | PostgreSQL threads | Second review Low 3: after the bounded attempt lock, a product-lock wait longer than the limit still completes with 201 |
+| `tests/test_checkout_postgres.py::test_duplicate_wait_on_a_busy_attempt_is_bounded` | PostgreSQL threads | Review follow-up: the creator holds the row beyond the wait limit; the duplicate gets 409 `true` in under 5 s; the creator then pays once and the duplicate replays |
 
 Existing tests are unchanged apart from the two replaced rows above; post-charge recovery,
 concurrent same-key replay and the session-revocation races keep their expectations.
@@ -869,9 +877,42 @@ concurrent same-key replay and the session-revocation races keep their expectati
 **Executed results.** To be filled from the PR run: `python -m pytest -m "not postgres"`
 locally and the three CI jobs (the postgres job runs the PostgreSQL race).
 
-**Limits.** A duplicate that arrives while a live creator is still working waits at most
-5 s and may get a retryable 409. A creator process that dies holds the key for up to 60 s.
-Gateway W2/W4 reruns with Nour's real client are still pending.
+**Independent review of the lease (November 27) and follow-up (November 28, migration
+`0005_checkout_lease_token`).** Verdict: merge after fixes, no code blocker. Joud's PR #19
+merged the first lease commit and added the explicit `checkout_retired` proof plus
+`POST /api/checkout/retire`; the remaining findings are resolved here:
+
+| Finding | Resolution |
+| --- | --- |
+| Medium: guard/parser `false` is not key-wide | Resolved by PR #19: the browser releases a key only on the `checkout_retired` proof, never on `false` alone |
+| Low: retirement depended on two clocks agreeing | Fixed: fencing token. A takeover clears `lease_token` in its own commit before any charge, and `_retire` requires the creator's token. The clock now affects liveness only |
+| Low: the 5 s wait excluded the row-lock wait | Fixed: PostgreSQL `lock_timeout` on the attempt lock only, reset afterwards; PostgreSQL test |
+| Low: tab stuck after a lost `false` | Resolved by PR #19 (`checkout_retired` code releases even an earlier uncertain attempt) |
+| Low: failed retirement kept the lease | Fixed: the lease is released; tested |
+| Low: "only commit" wording; downgrade note; PostgreSQL helper too broad | Fixed in CONTRACTS.md and migration 0005; precise `_wait_for_attempt_lock_waiter` added (the shared generic helper is kept for the retirement tests) |
+
+**Second independent review (November 28, follow-up PR).** Verdict: nothing blocking.
+It confirmed that the fencing token removes the clock from the safety argument: no false
+or `checkout_retired` while a charge exists, no double charge, no lost recovery, and no
+`lock_timeout` leak. It also confirmed that `accounts.js` releases a key only on the
+`checkout_retired` proof. The four Low items are fixed in the same PR:
+
+| Finding | Resolution |
+| --- | --- |
+| Low 1: a creator failing before it owns the row kept its token for 60 s | Fixed: `_release_unowned_token` releases it by key under a bounded lock; tested |
+| Low 2: a live lease without a token counted as unheld during a 0004→0005 overlap | Fixed: held until the lease expires; tested; documented in migration 0005 |
+| Low 3: the `lock_timeout` reset was untested | PostgreSQL test with a product-lock wait longer than the limit |
+| Low 4: the takeover commit had no pending-change guard | Fixed: same guard as the binding commit |
+
+**Executed results.** First follow-up head: `python -m pytest` → 1221 passed, 100 skipped
+(Windows, Python 3.12.6); `alembic heads` → `0005_checkout_lease_token`; ruff clean. CI
+quality, postgres and compose-smoke passed on push and pull_request. Second-review head:
+see the PR.
+
+**Limits.** A duplicate that arrives while a live creator is still working gets a
+retryable 409 after about 5 s. A creator process that dies holds the key for up to 60 s.
+Rows written between migrations 0004 and 0005 have no token; they are held while their
+lease is live and resumable afterwards. Gateway W2/W4 reruns with Nour's real client are still pending.
 
 ## Buyer orders and delivery evidence (Nour W3/W5)
 
@@ -1167,3 +1208,97 @@ Self-reviewed against the response schema and recovery controls. A separate
 independent review has not been performed for this follow-up. This is Joud's UI
 follow-up only; the mixed-version worker rollout and reservation-wait wording
 remain with the checkout owner. No new real-gateway/concurrency claim is made.
+
+## Seller pages and escaping evidence (Roua W5)
+
+Implemented on `codex/roua-seller-ui`, November 27, 2026; not yet merged.
+`marketplace/seller_pages.py` replaces GET `/seller` and `/seller/orders`,
+with Jinja templates and a local `marketplace/assets/seller.js` controller.
+The pages support draft creation, product editing, publishing, order details,
+and Paid-to-Shipped confirmation with tracking. Existing product/shipping JSON
+handlers retain all writes, actor/session/resource locks, policy checks and commits.
+No model, migration, policy grant, checkout helper or payment protocol changes.
+OpenAPI marks both pages and the new public static asset implemented.
+
+| Threat / abuse | Control and named evidence | Layer and expected outcome |
+| --- | --- | --- |
+| T01/T06/T25: forge seller_id/limit or read another Seller's rows | `test_seller_pages_filter_owners_before_limit_and_materialization`; `test_seller_orders_escape_historical_items_addresses_and_tracking` | Real Flask/SQLite: SQL filters by session owner before ID sorting/100 cap; observes ORM materialization and excludes foreign rows. Historical item names, totals, addresses and tracking are displayed, without extra Buyer contact/payment data. |
+| T02/T04/T05: unverified publish, ship wrong state, change grants | `test_unverified_drafts_and_action_hints_use_central_configuration`; `test_seller_orders_escape_historical_items_addresses_and_tracking`; `test_rendered_form_targets_and_tokens_drive_real_product_and_shipping_handlers` | Action hints come from central authorize, not a copied permission matrix. Unverified Seller gets draft create/edit, no publish; shipping form only when central P1/P4 permit. A second actual ship is 403. Existing backend verification/state tests remain in place. |
+| T05/T07: wrong role, revoked session or suspended actor opens Seller pages | `test_seller_pages_require_seller_role`; `test_seller_pages_recheck_existing_sessions` | Real session/policy stack: visitor 401; Buyer/staff 403; revoked/suspended session 401; removed Seller role 403. |
+| T13: missing CSRF or use rendered token | `test_empty_states_navigation_asset_and_csrf_stay_available`; `test_rendered_form_targets_and_tokens_drive_real_product_and_shipping_handlers`; JS exact-request test | Missing token remains 400. Rendered token authorizes actual JSON handlers. Browser sends same-origin cookies and X-CSRFToken; publishing has no body. No form writes before JS initializes. |
+| T14/W5: stored script, attribute and textarea breakout | `test_seller_product_page_escapes_stored_text_in_display_and_form_attributes`; `test_seller_orders_escape_historical_items_addresses_and_tracking` | One named test per new page. Stored product name/description and historical item/address/tracking payloads appear as text. Parsed HTML has no injected script/img/event attributes. CSP remains unchanged, with no unsafe-inline. |
+| T14/T16: SQL/error details and hostile API error text | `test_page_load_failure_has_safe_reload_and_no_mutation_controls`; JS expired-session/conflict test | Safe reload message on list failure; no DB exception details. Browser uses fixed feedback text and textContent, never error HTML. Central authorization/audit and existing post-commit operation events remain in the reused handlers. |
+| T19: decimal conversion/limits; duplicate or uncertain writes | JS exact-cents, invalid-field, serialization and uncertain-write tests | USD decimal digits become integer cents, including $0.01, $1.15 and the maximum. Fractional stock, exponent notation and overflow are rejected before fetch. One in-flight mutation per page; uncertain results require reload/inspection, with no automatic creation retry. |
+
+Executed checks on Windows, using the repository `.venv` (Python 3.13.9,
+Node 22.20.0; CI separately targets Python 3.12):
+
+- `.venv/Scripts/python.exe -m pytest tests/test_seller_pages.py -q`: **23 passed** (final focused run).
+- `.venv/Scripts/python.exe -m pytest tests/test_product_api.py tests/test_seller_orders.py tests/test_contract.py -q`: **233 passed**.
+- `node --test tests/account_ui.test.cjs tests/buyer_orders_ui.test.cjs tests/seller_ui.test.cjs`: **67 passed**, including seven Seller controller tests.
+- `.venv/Scripts/python.exe -m ruff check .`: **passed**.
+- `.venv/Scripts/python.exe -m ruff format --check .`: **passed**.
+- `git diff --check`: **passed**.
+- Full `.venv/Scripts/python.exe -m pytest`: **1218 passed, 99 skipped** in 514.30 seconds. All skips require dedicated PostgreSQL databases. This run collected before the additional rendered-form integration test was added; the final 23-test Seller-page run above includes that new test. No application code changed after the full run started.
+
+Limits: order tests start from historical fixtures and do not demonstrate a gateway
+charge or end-to-end checkout. This change does not alter transactions/migrations;
+no new PostgreSQL concurrency claim is made. Browser visual verification was
+attempted against a temporary, isolated in-memory preview: the browser host was
+unavailable and native fallback stopped because the tool could not determine the
+browser URL confidently. No visual/manual walkthrough is claimed. Forms require
+JavaScript; both lists retain the agreed 100-row limit. Absolute stock edits retain
+the existing backend contract and can replace stock changed by sales; the UI warns
+the Seller to refresh before editing. T42 and real-module W4 attacks remain with
+Roua/Abd Rahman as separate work. Self-review checked the actual diff and new files
+against contracts: exact mutation fields, existing endpoint actions, escaped output,
+SQL owner filtering, cents bounds, session/CSRF behavior and untouched backend
+transaction boundaries. This was the author's initial evidence; the independent
+review follow-up below supersedes its review/check status. No direct teammate
+message or risk acceptance is claimed.
+
+## Seller UI independent review follow-up
+
+November 27, 2026: Codex reviewed the pre-existing complete patch and actual tracked
+and new files against the assignment/contracts/security baseline in a separate
+user-requested review session. [Review record](SELLER_UI_REVIEW.md) includes scope,
+severity, original file/line references, reproduction, suggested/applied corrections
+and remaining limits. No second reviewer of the corrections is claimed.
+
+- **Medium, fixed (T09/T19/T20):** name-only product edits sent stale stock/price
+  fields. The controller now PATCHes only deliberately changed fields and avoids
+  no-op writes; existing backend partial-update and absolute-stock contracts remain.
+  Two new controller regressions fail with the original patch's controller
+  (**7 passed, 2 failed**) and pass with the correction. The rendered-form HTTP test
+  also commits a stock change after page load and proves a name-only edit preserves it.
+- **Low, fixed:** the two Seller-page 500 responses now document their actual HTML
+  fallback alongside JSON. The safe-load-failure test checks both MIME contracts.
+- `node --test tests/account_ui.test.cjs tests/buyer_orders_ui.test.cjs tests/seller_ui.test.cjs`:
+  **69 passed, 0 skipped**, including nine Seller tests, after corrections.
+- `.venv/Scripts/python.exe -m ruff check .` and
+  `.venv/Scripts/python.exe -m ruff format --check .`: **passed** after corrections.
+- `git diff --check`: **passed** after corrections.
+
+- `.venv/Scripts/python.exe -m pytest tests/test_seller_pages.py tests/test_product_api.py tests/test_seller_orders.py tests/test_contract.py -q`:
+  **256 passed** after corrections, including the final rendered-form stock and
+  HTML error media-type assertions.
+
+- Full `.venv/Scripts/python.exe -m pytest`: **1219 passed, 99 skipped** in
+  592.18 seconds. Skips require dedicated PostgreSQL databases. This run collected
+  before the review added assertions to the existing rendered-form/error tests;
+  the final 256-pass focused run above executes those assertions. Application
+  Python code is unchanged by the review fixes.
+- GitHub PR #20 [CI run 46040697219](https://github.com/Roua480/eece503m-multi-vendor-marketplace/actions/runs/46040697219)
+  on implementation head `1c55e98da5d0bd1479ce61ce69bed95e9344d1d9`:
+  **quality, postgres and compose-smoke passed**. Job logs show **1219 passed,
+  99 deselected** for quality and **99 passed, 1219 deselected** for PostgreSQL;
+  both migration drift checks and downgrade/upgrade passed. These are separate
+  from local PostgreSQL skips.
+
+The latest evidence-only commit's CI results are linked from
+[PR #20](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/20);
+the preceding run is evidence only for its named implementation head.
+User visual checking remains pending. T42 and
+real-gateway W4/T40 work remain outside this UI review. The PR handoff identifies
+the shared CI/catalog wiring for Zakaria and account-settings link for Joud; no
+direct message to either owner is claimed. No transaction or migration changes.

@@ -564,7 +564,7 @@ def test_product_edits_do_not_rewrite_order_item_snapshots(app, client, ids):
         assert (item.name, item.unit_price_cents) == ("Demo Notebook", 2000)
 
 
-def test_seller_html_pages_remain_stubs(client):
+def test_seller_html_pages_are_available(client):
     login(client, "seller")
-    assert client.get("/seller").status_code == 501
-    assert client.get("/seller/orders").status_code == 501
+    assert client.get("/seller").status_code == 200
+    assert client.get("/seller/orders").status_code == 200
