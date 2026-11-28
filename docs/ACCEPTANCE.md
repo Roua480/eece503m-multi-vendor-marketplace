@@ -1369,3 +1369,30 @@ and bootstrap Admin, including ignored untrusted `next` parameters. The targeted
 and contract run passed 42 tests. After documented Compose rebuild, a real form POST
 with the seeded Buyer and hidden CSRF returned 302 Location `/`, followed by 200 HTML
 for the signed-in Souq homepage. Full-suite results are recorded in SOUQ_REDESIGN.md.
+
+
+## Souq integration with main PRs #21-#23 (November 28, 2026)
+
+The user authorized a local commit/backup and merge of latest main into the Souq
+branch, with no push. Redesign `c887651` is backed up on
+`backup/souq-redesign-before-main-20261128`; merge `32d85b4` incorporates main
+`a08612e`. The only conflict was STATUS.md append content; both sections were
+retained. The functional account-controller prefix equals main and the Souq theme
+suffix equals the reviewed redesign. Templates/CSS/assets are unchanged from the
+reviewed redesign; checkout services/models/migrations/tests equal main.
+
+Current validation: `.venv/Scripts/python.exe -m pytest`: **1279 passed, 101 skipped**,
+no failures/errors, 814.41s. All 101 dedicated-PostgreSQL cases passed separately
+with 1279 deselected in disposable Linux Python 3.12/PostgreSQL databases, including
+both Alembic upgrade/drift and downgrade/upgrade cycles. The four-file Node suite
+passed **102 tests**. Ruff lint/format, CSS freshness, whitespace, Compose rebuild
+and complete smoke passed. The old marketplace worker was stopped before migration
+0005/startup; existing volumes and retired-key tombstones were preserved.
+
+T05/T06/T07/T13/T14 presentation/account preservation and main's T12/T40 fencing,
+response-validation and recovery controls are retained. No real-gateway, T40 closure,
+T42 decision, rendered-browser acceptance or remote-CI claim is made. This is
+integration self-review; a separate review of the merged diff and latest-head CI
+remain before self-merge. Exact commands, imported commits and limits are in the
+local integration section of SOUQ_REDESIGN.md. Lecture slides and ignored local QA
+files remain excluded; no push or merge of the redesign into main occurred.

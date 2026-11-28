@@ -216,3 +216,14 @@ key/request and keep New order unavailable, allowing same-key recovery after rel
 Saved order summaries receive the same checks; damaged storage blocks new payments.
 OpenAPI remains implemented; no backend interface or deployment behavior changes.
 See ACCEPTANCE.md for T12/T40 browser regression evidence and execution limits.
+
+
+## Souq local integration after review (November 28, 2026)
+
+Supersedes the earlier uncommitted-state notes: the 47-file redesign was committed
+as `c887651`, backed up on `backup/souq-redesign-before-main-20261128`, and main at
+`a08612e` was merged into `ui/souq-redesign` as `32d85b4`. Both Souq pages/themes and
+PR #21/#22 checkout fencing/response-validation controls are retained. Migration 0005
+is applied in the rebuilt local Compose stack. Exact current checks and limitations
+are recorded in SOUQ_REDESIGN.md. Nothing has been pushed; branding, visual acceptance,
+real-gateway integration, T40/T42 and latest-head CI remain separate requirements.

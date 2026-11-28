@@ -446,3 +446,94 @@ Self-review examined the diff against the recorded base, preservation of form/co
 contracts, bounded template-only image selection, CSS/theme storage scope and unchanged
 backend/security files. Ready for independent review **with the visual, favicon, photography,
 remote-CI and team-decision limitations above**.
+
+
+## Local integration of main after final review (November 28, 2026)
+
+This section supersedes earlier statements that the redesign is uncommitted or that
+its original account-controller prefix is still the current prefix. Earlier validation
+sections describe their named historical snapshots, not this integration.
+
+The user authorized committing exactly the 47 reviewed redesign files, creating a local
+backup, fast-forwarding local main, merging main into the feature branch and validating
+the result. No push, PR, force-push, reset, rebase or merge of the redesign into main was
+performed. The unrelated untracked `lecture slides/` directory remains excluded.
+
+- Reviewed redesign commit: `c887651a010ef9b1acd34b8f876df59a7c0294dc`.
+- Local backup: `backup/souq-redesign-before-main-20261128`, pointing to that commit.
+- Fetched main: `a08612e4967a14e640d4b23653a0b54e24e92fd4`.
+- Local main was updated from `d659595` using `git pull --ff-only origin main`.
+- Merge into `ui/souq-redesign`: `32d85b4fc373588acac630724c1318893c8e55d8`.
+
+### Imported main changes
+
+The redesign already included PR #20. Newly imported history contains PR #21
+(`771cabc`: checkout lease follow-up), PR #22 (`0703205`: browser order-summary
+validation), and PR #23 (`a08612e`: deployment/attempt-wait documentation).
+Non-merge commits since the redesign base are:
+
+- `5695180`: fencing token, bounded attempt-row wait and lease release on failed retirement.
+- `9bdfe03`: second-review checkout lease corrections.
+- `774b31e`: validate returned and saved order summaries before completing payment.
+- `c85463f`: preserve recovery for malformed order responses.
+- `81d4147`: document checkout response validation in OpenAPI.
+- `6dd0099`: record checkout order validation status.
+- `bc27f88`: record checkout validation acceptance evidence.
+- `e153593`: encode the checkout status update as UTF-8.
+- `b0b71d2`: deployment rule and precise attempt-row wait bound.
+
+The history also contains merge `345d1f7`, which preserved checkout and Seller
+validation evidence when main was incorporated into Joud's feature branch.
+
+### Conflict resolution and preservation
+
+The only Git conflict was an append conflict in `docs/STATUS.md`. Both the Souq
+status/account/login sections and Joud's checkout-response validation section were
+retained, with conflict markers removed. No current/incoming side was selected wholesale.
+
+The auto-merged `accounts.js` was inspected against both parents: its functional
+controller prefix equals main, and its appended Souq theme code equals `c887651`.
+The malformed-response checks retain recovery and cannot mark an invalid response as a
+completed order. Souq templates, custom/generated/vendor CSS, illustrations, Buyer badge
+update, authorization configuration and route changes equal the reviewed redesign commit.
+Checkout services, models, migrations and upstream checkout tests equal main.
+
+This preserves central RBAC/ABAC, DB/session attributes, CSRF, integer-cent validation,
+server totals, payment bindings, permanent attempt retirement and T12/T40 recovery.
+Migration `0005_checkout_lease_token` follows `0004_checkout_attempt_lease`; no existing
+revision was edited. No new endpoint or business decision was introduced by conflict
+resolution. T40 real-gateway integration and T42 remain outside this integration.
+
+### Verification of the merged implementation
+
+- `.venv/Scripts/python.exe -m pytest`: **1279 passed, 101 skipped**, no failures/errors, 814.41s; 1380 collected. All skips require dedicated PostgreSQL URLs and passed separately below.
+- `node --test tests/account_ui.test.cjs tests/buyer_orders_ui.test.cjs tests/seller_ui.test.cjs tests/souq_theme.test.cjs`: **102 passed**, no failures/skips.
+- `.venv/Scripts/python.exe .local/run_souq_pg_review.py`: **101 PostgreSQL passed, 1279 deselected**, no failures/errors/skips, 63.11s; disposable Linux Python 3.12/PostgreSQL 17 databases. Both histories passed upgrade, drift and downgrade/upgrade; dependencies passed `pip check`. Owned QA containers/network were removed; demo volumes were not used for destructive tests.
+- `.venv/Scripts/python.exe -m ruff check .`: passed.
+- `.venv/Scripts/python.exe -m ruff format --check .`: passed, 109 files formatted.
+- `.venv/Scripts/python.exe scripts/build_styles.py --check`: bundle current.
+- `git diff --check` and staged/merge whitespace checks: passed.
+- `docker compose stop marketplace`, then `docker compose up --build --wait --wait-timeout 180`: passed; the old worker was stopped before migration/startup to avoid mixed pre-0005/0005 checkout workers. Database volumes and retirement tombstones were preserved.
+- `.venv/Scripts/python.exe scripts/smoke.py`: complete smoke passed, including readiness, catalog, CSRF, login, account, policy denial, checkout and logout.
+- `docker compose exec -T marketplace python -m alembic current`: `0005_checkout_lease_token (head)`.
+- `docker compose exec -T gateway python -m alembic -n gateway current`: `0001_gateway (head)`.
+- `docker compose ps --format '{{.Service}} {{.State}} {{.Health}}'`: all four services running and healthy.
+
+The isolated QA helper runs the exact Alembic/test commands documented in the earlier
+correction section. PostgreSQL uses dedicated disposable databases, never shared/demo
+ones. No tests were removed, weakened or bypassed.
+
+This is an integration self-review, not a new separate independent AI review of the merge.
+The earlier independent approval covers the pre-integration redesign. Remote latest-head
+CI and a separate integration diff review remain required before self-merge. No remote CI
+result or push is claimed. F06 favicon serving, F07 rendered desktop/mobile acceptance,
+branding/imagery decisions and real-gateway limitations remain as previously documented.
+
+
+Compared with the final pre-integration review (1275 Python passes, 99 PostgreSQL
+cases, 74 JavaScript passes), main adds four Python recovery cases, two PostgreSQL
+concurrency cases and 28 JavaScript malformed/saved-order validation cases. No
+unexpected test loss or new unexplained skip occurred. No integration regression was
+identified by the combined diff review and these checks. Only evidence documents
+were edited after the implementation test run; implementation and tests remain at
+merge `32d85b4`. The feature branch remains local pending the user's push approval.
