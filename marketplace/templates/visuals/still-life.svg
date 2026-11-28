@@ -1,0 +1,35 @@
+<svg class="hero-art" viewBox="0 0 680 490" fill="none" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Decorative still life of a plant, ceramic mug, headphones and a warm lamp">
+<defs>
+ <linearGradient id="hero-floor" x1="200" y1="320" x2="200" y2="490" gradientUnits="userSpaceOnUse"><stop stop-color="#FAECE8"/><stop offset="1" stop-color="#DFD2EC"/></linearGradient>
+ <linearGradient id="hero-pot" x1="150" y1="180" x2="255" y2="290" gradientUnits="userSpaceOnUse"><stop stop-color="#F9F0E7"/><stop offset=".5" stop-color="#EAD4C8"/><stop offset="1" stop-color="#C5B7B1"/></linearGradient>
+ <linearGradient id="hero-mug" x1="125" y1="290" x2="235" y2="400" gradientUnits="userSpaceOnUse"><stop stop-color="#D6C4EB"/><stop offset=".5" stop-color="#AE93CC"/><stop offset="1" stop-color="#8F77AD"/></linearGradient>
+ <linearGradient id="hero-headphones" x1="360" y1="170" x2="510" y2="350" gradientUnits="userSpaceOnUse"><stop stop-color="#FFFBF4"/><stop offset=".5" stop-color="#E8D2C3"/><stop offset="1" stop-color="#B99D96"/></linearGradient>
+ <radialGradient id="hero-lamp"><stop stop-color="#FFF8DA"/><stop offset=".65" stop-color="#FADBBC"/><stop offset="1" stop-color="#E2B5A3"/></radialGradient>
+</defs>
+<circle cx="430" cy="202" r="192" fill="#D6E8FA" opacity=".7"/>
+<path d="M0 367c166-54 353-10 680-35v158H0V367Z" fill="url(#hero-floor)"/>
+<ellipse cx="423" cy="422" rx="205" ry="25" fill="#7D668D" opacity=".14"/>
+<ellipse cx="422" cy="396" rx="139" ry="23" fill="#AD95C5"/><path d="M283 396h278v26c0 32-278 32-278 0v-26Z" fill="#BDA9CF"/><ellipse cx="422" cy="396" rx="139" ry="23" fill="#D5C4E6"/>
+<!-- Plant: original local illustration, no remote image or product claim. -->
+<path d="M150 207h110l-14 96c-3 23-79 23-82 0l-14-96Z" fill="url(#hero-pot)"/><ellipse cx="205" cy="207" rx="55" ry="14" fill="#D6C5BB"/>
+<path d="M205 210c-4-72-9-105-29-149m29 149c10-60 21-104 63-134m-64 128c-21-30-46-36-76-35m76 13c15-43 55-44 86-43m-86 20c-46-9-73-38-83-61m82 38c3-46 34-53 53-66" stroke="#657A3D" stroke-width="4"/>
+<g fill="#738D45"><ellipse cx="175" cy="71" rx="17" ry="29" transform="rotate(-35 175 71)"/><ellipse cx="247" cy="92" rx="26" ry="16" transform="rotate(-26 247 92)"/><ellipse cx="144" cy="119" rx="30" ry="17" transform="rotate(31 144 119)"/><ellipse cx="284" cy="142" rx="32" ry="17" transform="rotate(-8 284 142)"/><ellipse cx="125" cy="171" rx="31" ry="16" transform="rotate(13 125 171)"/></g>
+<g fill="#8FA45B"><ellipse cx="207" cy="107" rx="18" ry="27" transform="rotate(22 207 107)"/><ellipse cx="177" cy="159" rx="22" ry="14" transform="rotate(35 177 159)"/><ellipse cx="241" cy="155" rx="23" ry="15" transform="rotate(-30 241 155)"/><ellipse cx="267" cy="73" rx="21" ry="12" transform="rotate(-20 267 73)"/></g>
+<g fill="#AB926F" opacity=".25"><circle cx="178" cy="239" r="2"/><circle cx="227" cy="259" r="2"/><circle cx="213" cy="222" r="1.5"/><circle cx="190" cy="281" r="2"/><circle cx="235" cy="291" r="1.5"/></g>
+<!-- Books and glazed ceramic mug. -->
+<path d="m87 336 170-9 37 27-171 13-36-31Z" fill="#EAD8C4"/><path d="m123 367 171-13v16l-171 14v-17Z" fill="#F9F2E9"/><path d="m87 336 36 31v17l-36-32v-16Z" fill="#C9AF95"/>
+<ellipse cx="174" cy="410" rx="77" ry="10" fill="#746078" opacity=".14"/>
+<path d="M212 315c67-18 62 81 6 63" stroke="#A38ABB" stroke-width="13"/>
+<path d="M120 302h108v78c0 39-108 39-108 0v-78Z" fill="url(#hero-mug)"/><ellipse cx="174" cy="302" rx="54" ry="13" fill="#DFD2EF"/><ellipse cx="174" cy="302" rx="45" ry="9" fill="#9277AC"/>
+<path d="M130 324v47" stroke="#F1E4FA" stroke-width="5" stroke-linecap="round" opacity=".5"/>
+<g fill="#755D91" opacity=".35"><circle cx="153" cy="347" r="1.4"/><circle cx="197" cy="328" r="1.5"/><circle cx="177" cy="378" r="1.5"/><circle cx="206" cy="362" r="1.4"/><circle cx="145" cy="385" r="1.4"/></g>
+<!-- Soft over-ear headphones on a lavender plinth. -->
+<path d="M334 319c-54-159 153-224 173-55" stroke="#B79C96" stroke-width="25" stroke-linecap="round"/><path d="M334 312c-46-144 139-201 162-51" stroke="url(#hero-headphones)" stroke-width="23" stroke-linecap="round"/>
+<g transform="rotate(-20 346 322)"><rect x="317" y="271" width="50" height="111" rx="24" fill="#B89C95"/><rect x="325" y="274" width="48" height="105" rx="24" fill="url(#hero-headphones)"/><rect x="336" y="286" width="27" height="80" rx="13" fill="#E7D3C6"/></g>
+<g transform="rotate(24 487 310)"><rect x="462" y="261" width="57" height="113" rx="27" fill="#BA9D94"/><rect x="452" y="264" width="55" height="108" rx="26" fill="url(#hero-headphones)"/><rect x="460" y="275" width="35" height="85" rx="17" fill="#E7D3C6"/></g>
+<!-- Ribbed warm lamp, decorative only. -->
+<rect x="562" y="283" width="49" height="67" rx="14" fill="#A48475"/><ellipse cx="586" cy="349" rx="32" ry="8" fill="#BB9E88"/>
+<path d="M525 227c0-46 23-66 61-66s61 20 61 66v68c0 30-122 30-122 0v-68Z" fill="url(#hero-lamp)"/>
+<g stroke="#E6BCA6" stroke-width="2" opacity=".6"><path d="M538 195v103m12-118v123m12-130v133m12-135v136m12-136v137m12-136v136m12-133v132m12-125v122m12-108v103"/></g>
+<path d="m364 87 4 12 12 4-12 4-4 12-4-12-12-4 12-4 4-12Z" fill="#A98AE5"/><circle cx="605" cy="115" r="5" fill="#C5ADEA"/>
+</svg>

@@ -1,16 +1,16 @@
 {% extends 'seller_base.html' %}
 {% block title %}Seller orders{% endblock %}
-{% block content %}
-  <h1>Seller orders</h1>
+{% block workspace_content %}
+  <div class="page-heading"><p class="eyebrow">PACKED WITH POSSIBILITY</p><h1>Seller orders</h1></div>
   {% if unavailable %}
   <p role="alert">Your orders could not be loaded. <a href="{{ url_for('order.list_seller.page') }}">Try again</a>.</p>
   {% else %}
   <p>Showing up to 100 orders for your products.</p>
   <section class="products" aria-label="Seller orders">
     {% for card in cards %}{% set order = card.order %}
-    <article>
+    <article class="seller-card">
       <h2>Order <code>{{ order.id }}</code></h2>
-      <p><strong>{{ order.status }}</strong> &middot; {{ money(order.total_cents) }} {{ order.currency }}</p>
+      <p><strong class="status-badge badge" data-status="{{ order.status }}">{{ order.status }}</strong> &middot; {{ money(order.total_cents) }} {{ order.currency }}</p>
       <details><summary>Order details</summary>
         <dl>
           <dt>Placed</dt><dd><time datetime="{{ order.created_at }}">{{ order.created_at[:10] }}</time></dd>
@@ -26,12 +26,12 @@
       </details>
       {% if card.can_ship %}
       <form data-seller-form="ship" method="post" action="{{ url_for('order.ship', order_id=order.id) }}">
-        <fieldset disabled><label>Tracking number<input name="tracking_number" required maxlength="120"></label><button>Mark shipped</button></fieldset>
+        <fieldset disabled><label class="form-label">Tracking number<input class="form-control" name="tracking_number" required maxlength="120"></label><button class="btn btn-primary">Mark shipped</button></fieldset>
         <p role="status" data-feedback></p>
       </form>
       {% endif %}
     </article>
-    {% else %}<p>You have no orders yet.</p>{% endfor %}
+    {% else %}<div class="empty-state">{{ icon('box') }}<h3>Your orders will find a home here.</h3><p>You have no orders yet.</p></div>{% endfor %}
   </section>
   {% endif %}
 {% endblock %}

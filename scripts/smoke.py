@@ -31,7 +31,16 @@ def main():
     status, body = request("/healthz")
     assert status == 200 and json.loads(body)["status"] == "ok"
     status, body = request("/")
-    assert status == 200 and b"Multi-vendor marketplace" in body
+    assert status == 200
+    assert all(
+        marker in body
+        for marker in (
+            b"Souq",
+            b"Your everyday discoveries",
+            b'id="collection"',
+            b'name="q"',
+        )
+    ), "Expected the Souq marketplace homepage, catalog collection and search."
     status, body = request("/api/products")
     products = json.loads(body)["items"]
     assert status == 200 and products and all(p["status"] == "Published" for p in products)
@@ -42,6 +51,9 @@ def main():
     )
     assert status == 200 and json.loads(body)["user"]["roles"] == ["Buyer"]
     assert request("/api/auth/me")[0] == 200
+    status, body = request("/account")
+    assert status == 200 and b'id="password-change"' in body and b'id="phone-start"' in body
+    assert b'id="checkout"' not in body
     assert request("/api/openapi.yaml")[0] == 200
     token = json.loads(request("/api/auth/csrf")[1])["csrf_token"]
     assert request("/api/finance/coupons", {}, token)[0] == 403
@@ -65,7 +77,9 @@ def main():
         assert status == 501 and result["error"]["code"] == "not_implemented", status
     assert request("/api/auth/logout", {}, token)[0] == 204
     assert request("/api/auth/me")[0] == 401
-    print("Compose smoke passed: readiness, catalog, CSRF, login, policy denial, checkout, logout.")
+    print(
+        "Compose smoke passed: readiness, catalog, CSRF, login, account, policy denial, checkout, logout."
+    )
 
 
 if __name__ == "__main__":

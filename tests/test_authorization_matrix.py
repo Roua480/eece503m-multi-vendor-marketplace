@@ -28,6 +28,7 @@ EXPECTED = {
     "product.publish": {"Seller"},
     "checkout.create": {"Buyer"},
     "checkout.page": {"Buyer"},
+    "account.page": {"Buyer"},
     "checkout.retire": {"Buyer"},
     "coupon.preview": {"Buyer"},
     "order.list_buyer": {"Buyer"},

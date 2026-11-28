@@ -1,22 +1,5 @@
-<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>{% block title %}Seller workspace{% endblock %}</title>
-  <link rel="stylesheet" href="{{ url_for('stylesheet') }}">
-  {% if not unavailable %}
-  <meta name="csrf-token" content="{{ csrf_token() }}">
-  <script src="{{ url_for('seller_script') }}" defer></script>
-  {% endif %}
-</head>
-<body><main class="seller-workspace">
-  <nav aria-label="Marketplace"><a href="{{ url_for('home') }}">Catalog</a> &middot;
-    <a href="{{ url_for('product.list_own.page') }}">My products</a> &middot;
-    <a href="{{ url_for('order.list_seller.page') }}">Seller orders</a> &middot;
-    <a href="{{ url_for('checkout_page') }}">Account settings</a></nav>
-  {% macro money(cents) %}${{ '%d.%02d'|format(cents // 100, cents % 100) }}{% endmacro %}
-  {% block content %}{% endblock %}
-  {% if not unavailable %}<noscript>Enable JavaScript to create, edit or publish products and confirm shipping.</noscript>{% endif %}
-</main></body>
-</html>
+{% extends 'souq_base.html' %}
+{% block title %}Seller workspace{% endblock %}
+{% block head %}{% if not unavailable %}<meta name="csrf-token" content="{{ csrf_token() }}"><script src="{{ url_for('seller_script') }}" defer></script>{% endif %}{% endblock %}
+{% block main_class %}seller-workspace{% endblock %}
+{% block content %}<div class="seller-layout"><aside class="workspace-sidebar"><p class="eyebrow">YOUR SELLER SPACE</p><h2>Make it yours.</h2><nav aria-label="Seller workspace"><a href="{{ url_for('product.list_own.page') }}" {% if request.path == '/seller' %}aria-current="page"{% endif %}>{{ icon('bag') }} My products</a><a href="{{ url_for('order.list_seller.page') }}" {% if request.path == '/seller/orders' %}aria-current="page"{% endif %}>{{ icon('truck') }} Seller orders</a><a href="{{ url_for('account_page') }}">{{ icon('user') }} Account settings</a><a href="{{ url_for('home') }}">{{ icon('spark') }} Catalog</a></nav><div class="sidebar-note">Your ideas.<br>Your little corner of Souq.</div></aside><div class="workspace-main">{% block workspace_content %}{% endblock %}{% if not unavailable %}<noscript>Enable JavaScript to create, edit or publish products and confirm shipping.</noscript>{% endif %}</div></div>{% endblock %}

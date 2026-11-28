@@ -8,7 +8,7 @@ const targets = ["/api/buyer/orders/first/deliver", "/api/buyer/orders/second/de
 
 function browser(fetch) {
   const cards = targets.map((deliveryUrl) => {
-    const status = { textContent: "Shipped" };
+    const status = { textContent: "Shipped", dataset: { status: "Shipped" } };
     const feedback = { textContent: "" };
     const article = {
       querySelector(selector) {
@@ -74,9 +74,11 @@ test("confirmation posts with CSRF, prevents duplicate submissions and updates o
   await submitted;
   assert.equal(card.button.hidden, true);
   assert.equal(card.status.textContent, "Delivered");
+  assert.equal(card.status.dataset.status, "Delivered");
   assert.equal(card.feedback.textContent, "Delivery confirmed.");
   assert.equal(other.button.hidden, false);
   assert.equal(other.status.textContent, "Shipped");
+  assert.equal(other.status.dataset.status, "Shipped");
 });
 
 test("HTTP, unexpected response and network failures leave the order unchanged and allow retry", async () => {
@@ -91,6 +93,7 @@ test("HTTP, unexpected response and network failures leave the order unchanged a
     assert.equal(card.button.hidden, false);
     assert.equal(card.button.disabled, false);
     assert.equal(card.status.textContent, "Shipped");
+    assert.equal(card.status.dataset.status, "Shipped");
     assert.match(card.feedback.textContent, /Refresh your orders and try again/);
   }
 });

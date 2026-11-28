@@ -191,3 +191,36 @@
   });
   retryButton.addEventListener("click", () => pay(true));
 })();
+
+// Souq presentation-only theme. No auth, payment, API, cookie or form changes.
+(() => {
+  const root = document.documentElement;
+  if (!root || root.dataset.souqThemeReady) return;
+  root.dataset.souqThemeReady = "true";
+  const preferenceKey = "souq-theme";
+  const system = window.matchMedia("(prefers-color-scheme: dark)");
+  let preference = null;
+  try {
+    const saved = localStorage.getItem(preferenceKey);
+    if (saved === "light" || saved === "dark") preference = saved;
+  } catch { /* Visual preferences may be unavailable without affecting the app. */ }
+  function apply(theme) {
+    root.dataset.theme = theme;
+    for (const button of document.querySelectorAll("[data-theme-toggle]")) {
+      button.hidden = false;
+      button.setAttribute("aria-label", theme === "dark" ? "Switch to light mode" : "Switch to dark mode");
+      button.setAttribute("aria-pressed", String(theme === "dark"));
+    }
+  }
+  apply(preference || (system.matches ? "dark" : "light"));
+  document.addEventListener("DOMContentLoaded", () => apply(root.dataset.theme), { once: true });
+  document.addEventListener("click", (event) => {
+    if (!event.target.closest("[data-theme-toggle]")) return;
+    preference = root.dataset.theme === "dark" ? "light" : "dark";
+    try { localStorage.setItem(preferenceKey, preference); } catch { /* Keep this page usable. */ }
+    apply(preference);
+  });
+  system.addEventListener?.("change", () => {
+    if (!preference) apply(system.matches ? "dark" : "light");
+  });
+})();

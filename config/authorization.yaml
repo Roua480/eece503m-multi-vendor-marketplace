@@ -18,6 +18,7 @@ actions:
   product.publish: {roles: [Seller], policies: [P1, P2]}
   checkout.create: {roles: [Buyer], policies: [P3]}
   checkout.page: {roles: [Buyer], policies: []}
+  account.page: {roles: [Buyer], policies: []}
   checkout.retire: {roles: [Buyer], policies: []}
   coupon.preview: {roles: [Buyer], policies: [P3]}
   order.list_buyer: {roles: [Buyer], policies: []}

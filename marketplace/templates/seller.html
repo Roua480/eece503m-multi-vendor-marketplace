@@ -1,22 +1,22 @@
 {% extends 'seller_base.html' %}
 {% block title %}My products{% endblock %}
-{% macro product_fields(product=none) %}
-  <label>Product name<input name="name" required maxlength="160" value="{{ product.name if product else '' }}"></label>
-  <label>Description<textarea name="description" maxlength="5000" rows="3">{{ product.description if product else '' }}</textarea></label>
-  <label>Price (USD)<input name="price_usd" inputmode="decimal" required pattern="[0-9]+(\.[0-9]{1,2})?" value="{{ '%d.%02d'|format(product.price_cents // 100, product.price_cents % 100) if product else '0.00' }}"></label>
-  <label>Stock quantity<input name="stock" type="number" required min="0" max="1000000" step="1" value="{{ product.stock if product else 0 }}"></label>
+{% macro product_fields(product=none, grid=false) %}
+  <label class="form-label {{ 'col-12' if grid else '' }}">Product name<input class="form-control" name="name" required maxlength="160" value="{{ product.name if product else '' }}"></label>
+  <label class="form-label {{ 'col-12' if grid else '' }}">Description<textarea class="form-control" name="description" maxlength="5000" rows="3">{{ product.description if product else '' }}</textarea></label>
+  <label class="form-label {{ 'col-12 col-sm-6' if grid else '' }}">Price (USD)<input class="form-control" name="price_usd" inputmode="decimal" required pattern="[0-9]+(\.[0-9]{1,2})?" value="{{ '%d.%02d'|format(product.price_cents // 100, product.price_cents % 100) if product else '0.00' }}"></label>
+  <label class="form-label {{ 'col-12 col-sm-6' if grid else '' }}">Stock quantity<input class="form-control" name="stock" type="number" required min="0" max="1000000" step="1" value="{{ product.stock if product else 0 }}"></label>
 {% endmacro %}
-{% block content %}
-  <h1>My products</h1>
+{% block workspace_content %}
+  <div class="page-heading"><p class="eyebrow">GROW YOUR COLLECTION</p><h1>My products</h1></div>
   {% if unavailable %}
   <p role="alert">Your products could not be loaded. <a href="{{ url_for('product.list_own.page') }}">Try again</a>.</p>
   {% else %}
   <p>{{ 'Verified seller' if current_user.seller_verified else 'Unverified seller: you can create and edit drafts. Admin verification is required to publish.' }}</p>
   {% if can_create %}
-  <section aria-labelledby="create-title">
+  <section class="create-product-panel" aria-labelledby="create-title">
     <h2 id="create-title">Create a draft</h2>
     <form data-seller-form="create" method="post" action="{{ url_for('product.create') }}">
-      <fieldset disabled>{{ product_fields() }}<button>Create draft</button></fieldset>
+      <fieldset class="row g-3" disabled>{{ product_fields(grid=true) }}<button class="btn btn-primary">Create draft</button></fieldset>
       <p role="status" data-feedback></p>
     </form>
   </section>
@@ -25,24 +25,24 @@
   <p>Showing up to 100 products. Stock edits replace the current quantity; refresh before editing if sales may have changed it.</p>
   <section class="products" aria-label="Your listings">
   {% for card in cards %}{% set product = card.product %}
-    <article>
-      <h3>{{ product.name }}</h3><p class="order-text">{{ product.description }}</p>
-      <p><strong>{{ product.status }}</strong> &middot; {{ money(product.price_cents) }} USD &middot; {{ product.stock }} in stock</p>
+    <article class="seller-card">
+      {{ product_art(product.name) }}<h3>{{ product.name }}</h3><p class="order-text">{{ product.description }}</p>
+      <p><strong class="status-badge badge" data-status="{{ product.status }}">{{ product.status }}</strong> &middot; {{ money(product.price_cents) }} USD &middot; {{ product.stock }} in stock</p>
       {% if card.can_edit %}
       <details><summary>Edit product</summary>
         <form data-seller-form="edit" data-method="PATCH" method="post" action="{{ url_for('product.update', product_id=product.id) }}">
-          <fieldset disabled>{{ product_fields(product) }}<button>Save changes</button></fieldset>
+          <fieldset disabled>{{ product_fields(product) }}<button class="btn btn-primary">Save changes</button></fieldset>
           <p role="status" data-feedback></p>
         </form>
       </details>
       {% endif %}
       {% if card.can_publish and product.status == 'Draft' %}
       <form data-seller-form="publish" method="post" action="{{ url_for('product.publish', product_id=product.id) }}">
-        <fieldset disabled><button>Publish draft</button></fieldset><p role="status" data-feedback></p>
+        <fieldset disabled><button class="btn btn-primary">Publish draft</button></fieldset><p role="status" data-feedback></p>
       </form>
       {% endif %}
     </article>
-  {% else %}<p>You have no products yet.</p>{% endfor %}
+  {% else %}<div class="empty-state">{{ icon('box') }}<h3>Make room for your first discovery.</h3><p>You have no products yet.</p></div>{% endfor %}
   </section>
   {% endif %}
 {% endblock %}
