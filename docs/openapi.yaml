@@ -170,7 +170,10 @@ paths:
     get:
       operationId: checkout_page_GET__checkout
       summary: checkout.page
-      description: See shared business rules in CONTRACTS.md.
+      description: >-
+        Buyer checkout UI validates the returned order ID, status and integer-cent
+        total before saving completion or enabling a new purchase. Malformed success
+        responses retain the original key and request for recovery.
       tags:
       - Joud
       x-owner: Joud
