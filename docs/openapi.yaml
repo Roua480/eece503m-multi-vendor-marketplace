@@ -827,8 +827,8 @@ paths:
       description: 'New Paid or Failed order: 201. Same buyer/key and identical payload: 200 with
         replayed=true. Different payload under same key: 409. Gateway verification failure: 502.
         Never trust client price/status. Duplicate product IDs are rejected. Implemented by Abd
-        Rahman in marketplace/services/checkout.py; returns 501 only while the gateway client
-        module from CONTRACTS.md is not merged. Rate limit: 10 per minute per IP and per Buyer.
+        Rahman in marketplace/services/checkout.py with the verified gateway client.
+        Rate limit: 10 per minute per IP and per Buyer.
         Checkout service 422/403/409 errors and guard 422/403 rejections may include
         error.details.payment_attempted. False alone does not establish a peer charge
         outcome. The UI releases its key only after error.details.checkout_retired=true
@@ -844,7 +844,7 @@ paths:
       x-owner: Abd Rahman
       x-action: checkout.create
       x-service: marketplace
-      x-status: integration-pending
+      x-status: implemented
       responses:
         '201':
           description: Successful operation
@@ -877,8 +877,7 @@ paths:
         '409':
           $ref: '#/components/responses/Error'
         '501':
-          description: Checkout is implemented, but a required teammate module (inventory,
-            gateway client, or coupons when coupon_code is sent) is not merged yet.
+          description: A required checkout module is unavailable in this deployment.
           content:
             application/json:
               schema:
@@ -2191,15 +2190,15 @@ paths:
     post:
       operationId: gateway_charge
       summary: Charge a simulated card
-      description: 'Nour implements persisted idempotency. Approve TEST-APPROVE; decline
-        TEST-DECLINE. Same key/hash returns same charge. Changed request under same
+      description: 'Persist approvals for TEST-APPROVE and declines for TEST-DECLINE.
+        Same key/hash returns the same signed charge. Changed request under the same
         key: 409. HMAC-SHA256 canonical response signing; see CONTRACTS.md. Gateway
         is internal to Compose.'
       tags:
       - Nour
       x-owner: Nour
       x-service: gateway
-      x-status: stub
+      x-status: implemented
       servers:
       - url: http://gateway:5001
       security:
@@ -2228,9 +2227,11 @@ paths:
           $ref: '#/components/responses/Error'
         '409':
           $ref: '#/components/responses/Error'
-        '422':
+        '413':
           $ref: '#/components/responses/Error'
-        '501':
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
           $ref: '#/components/responses/Error'
         '500':
           $ref: '#/components/responses/Error'

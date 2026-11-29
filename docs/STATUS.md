@@ -20,7 +20,8 @@ real-module evidence remains required. This replacement changes documentation on
 - Central configurable RBAC and P1–P4, deny-overrides, unknown-route denial, audit decisions.
 - Published catalog API/search, product detail visibility, small Jinja catalog and login page.
 - Audit JSON helper, security headers, CSRF, rate-limit wiring, password hashing.
-- Canonical signed gateway protocol and strict verification utility; NOT charge persistence.
+- Internal charge endpoint with persisted approvals, declines and payload-bound replay.
+- Verified marketplace gateway client using the canonical signed gateway protocol.
 - Complete planned endpoint specification, owner assignments and internal contracts.
 - CI lint/tests/contract checks, PostgreSQL migrations, Compose smoke checks.
 
@@ -50,17 +51,17 @@ follow-ups. Mhamad's Finance-create actor recheck remains an integration task.
 | Owner | Not implemented in starter |
 | --- | --- |
 | Joud | Account/Admin APIs, Buyer checkout UI and retry/reload/quote fixes implemented. Word-model hardening adds logout revocation, absolute session age, account-aware throttling, Admin self-suspension protection and injection/tampering tests. Latest-head CI and real payment/coupon integration evidence remain required; see ACCOUNT_SECURITY_REVIEW.md |
-| Roua | **Product backend implemented**: own-product list/create/PATCH/publish JSON APIs in `marketplace/product_routes.py`, with strict fields, Draft creation, refreshed user/product locks, central policy rechecks, structured locked-session denial audit and post-commit operation audit (tests: `tests/test_product_api.py`, `tests/test_product_api_postgres.py`). **Seller order backend implemented** in `marketplace/seller_order_routes.py`: own-order list/detail and atomic Paid-to-Shipped with refreshed central rechecks, conditional write and post-commit state audit. Tests: `tests/test_seller_orders.py`, `tests/test_seller_orders_postgres.py`. **Seller HTML/UI implemented** on `codex/roua-seller-ui`: `/seller` lists own drafts/published products and supports create/edit/publish; `/seller/orders` shows historical details and tracking with shipping forms. Both reuse the existing JSON mutation handlers and central policy for action hints. Escaping/owner/session tests: `tests/test_seller_pages.py`; browser-controller tests: `tests/seller_ui.test.cjs`. See Seller pages W5 evidence in ACCEPTANCE.md for executed checks and limits. **Inventory implemented** in `marketplace/services/inventory.py`; caller-owned Session/transaction, sorted row locks, refreshed reads and conditional stock decrement. Direct SQLite/PostgreSQL tests in `tests/test_inventory.py`; checkout tests now use real inventory and coupons, with a fake gateway. PostgreSQL execution status is recorded in ACCEPTANCE.md |
-| Abd Rahman | Checkout coordinator written and tested with real inventory/coupons and a fake gateway (`marketplace/services/checkout.py`, `checkout_input.py`, `pricing.py`, `marketplace/checkout_routes.py`): strict input, server totals, idempotency, locked P3 recheck, payment binding checks, Paid/Failed creation, single commit, audit, durable request binding for charge-without-order recovery (T12/T40, see ACCEPTANCE.md), creator lease and key retirement so `payment_attempted=false` holds for the whole key (Nour's November 27 finding). **Integration pending**: the endpoint returns 501 until Nour's gateway client module merges; concurrency evidence must then be re-run with the real modules. Not complete until then |
-| Mhamad | **Implemented** (`marketplace/services/coupons.py`, `marketplace/coupon_routes.py`): Finance coupon creation and payment list, Buyer coupon preview, and the `quote_coupon`/`redeem_coupon` checkout interfaces with UTC validity, global cap, once-per-Buyer, half-up percentage and capped discounts. Tests: `tests/test_coupons.py`; PostgreSQL races with the real module: `tests/test_coupons_postgres.py` and the coupon cases in `tests/test_checkout_postgres.py`. Checkout with a coupon still answers 501 until Nour's gateway client merges; those races then need a final rerun with all real modules. Open: T27 residual decision with Joud |
-| Nour | **Buyer orders W3/W5 implemented** on `nour/buyer-orders`. The Buyer page and JSON APIs show owned order history with historical items, totals and tracking. The page also shows the payment outcome implied by the stored order status. Delivery uses fresh actor/order locks, central session/P1/P4 checks, a conditional Shipped-to-Delivered write and a post-commit audit event. PostgreSQL and fixture lifecycle evidence is in [ACCEPTANCE.md](ACCEPTANCE.md#buyer-orders-and-delivery-evidence-nour-w3w5). W1/W2 gateway work and A13/T12/T40 checkout recovery are tracked separately. |
+| Roua | **Product backend implemented**: own-product list/create/PATCH/publish JSON APIs in `marketplace/product_routes.py`, with strict fields, Draft creation, refreshed user/product locks, central policy rechecks, structured locked-session denial audit and post-commit operation audit (tests: `tests/test_product_api.py`, `tests/test_product_api_postgres.py`). **Seller order backend implemented** in `marketplace/seller_order_routes.py`: own-order list/detail and atomic Paid-to-Shipped with refreshed central rechecks, conditional write and post-commit state audit. Tests: `tests/test_seller_orders.py`, `tests/test_seller_orders_postgres.py`. **Seller HTML/UI implemented** in PR #20: `/seller` lists own drafts/published products and supports create/edit/publish; `/seller/orders` shows historical details and tracking with shipping forms. Both reuse the existing JSON mutation handlers and central policy for action hints. Escaping/owner/session tests: `tests/test_seller_pages.py`; browser-controller tests: `tests/seller_ui.test.cjs`. See Seller pages W5 evidence in ACCEPTANCE.md for executed checks and limits. **Inventory implemented** in `marketplace/services/inventory.py`; caller-owned Session/transaction, sorted row locks, refreshed reads and conditional stock decrement. Direct SQLite/PostgreSQL tests in `tests/test_inventory.py`; checkout integration uses real inventory and coupons. PostgreSQL execution status is recorded in ACCEPTANCE.md |
+| Abd Rahman | Checkout uses real inventory, coupons and the verified gateway client. PR #15 adds durable request binding and unrecorded-charge audit. PRs #18 and #21 add creator leases, fencing and permanent retirement. PR #19 requires retirement proof for browser key release. Abd Rahman owns the checkout transaction and final W4 integration. |
+| Mhamad | **Implemented** (`marketplace/services/coupons.py`, `marketplace/coupon_routes.py`): Finance coupon creation and payment list, Buyer coupon preview, and the `quote_coupon`/`redeem_coupon` checkout interfaces with UTC validity, global cap, once-per-Buyer, half-up percentage and capped discounts. Tests: `tests/test_coupons.py`; PostgreSQL races with the real module: `tests/test_coupons_postgres.py` and the coupon cases in `tests/test_checkout_postgres.py`. Real-gateway coupon checkout evidence is in ACCEPTANCE.md. Open: T27 residual decision with Joud |
+| Nour | **Buyer orders W3/W5 implemented** on `nour/buyer-orders`. The Buyer page and JSON APIs show owned order history with historical items, totals and tracking. The page also shows the payment outcome implied by the stored order status. Delivery uses fresh actor/order locks, central session/P1/P4 checks, a conditional Shipped-to-Delivered write and a post-commit audit event. PostgreSQL and fixture lifecycle evidence is in [ACCEPTANCE.md](ACCEPTANCE.md#buyer-orders-and-delivery-evidence-nour-w3w5). **W1/W2 implemented** in the separate gateway and verified marketplace client. Real-gateway recovery evidence and residual T40 reconciliation are tracked in ACCEPTANCE.md. |
 | Everyone | Feature tests/docs/threat evidence, concurrency/attack suite, final Swagger UI or Postman demo |
 
-`POST /api/checkout` is implemented but returns 501 until the gateway
-client module named in CONTRACTS.md is merged. The coupon module is merged, so a
-coupon code no longer adds a missing dependency.
-Its tests use real inventory/coupon services and a test-only gateway
-(`tests/checkout_fakes.py`); they do not establish real gateway integration. Admin first-login restrictions remain enforced; implemented bootstrap replaces both
+`POST /api/checkout` resolves the gateway client through its normal production
+path. The gateway commits independently, so a marketplace failure after a charge
+can still leave a charge without an order (T40). See [acceptance evidence](ACCEPTANCE.md)
+for the real-HTTP cases alongside the existing fake-based regression suite.
+Admin first-login restrictions remain enforced; implemented bootstrap replaces both
 credentials and revokes older sessions before unlocking operations.
 API docs are downloadable and importable into Swagger/Postman; the starter docs page
 does not embed Swagger UI. Human approval-free merging is documented; enforcement
@@ -95,15 +96,24 @@ Current evidence and remaining limits are recorded in ACCEPTANCE.md.
 Checkout now verifies signed session version and absolute expiry against the fresh
 locked Buyer row, and rechecks immediately before gateway dispatch after resource
 waits. Invalid sessions deny and audit without payment or checkout persistence.
-A service 409 includes payment_attempted; the Buyer UI releases only a first,
-confirmed uncharged attempt. Reused keys, post-charge failures and uncertain retries
-retain recovery. Original checkout/coupon interfaces and commit ownership remain.
+A service 409 includes `payment_attempted`. The November 23 UI change allowed
+a fresh key after a first response reported `false` and kept the key for known
+uncertain outcomes. That flag describes the current request. The separate final
+review reproduced a concurrent same-key scenario in which a peer dispatched
+payment and the UI could start again with a fresh key. Abd Rahman and Joud were
+notified. The [review record](ACCEPTANCE.md#separate-final-w1w2-review) describes
+the finding at the reviewed head. The [combined verification](ACCEPTANCE.md#w1w2-on-merged-prs-1821)
+covers the subsequent lease, fencing and retirement-proof changes.
 
 The threat-model PDF preserves its original 31 pages and adds three dated SMS/
 checkout pages with data flows, provider trust boundary, phone privacy and SMS-cost
 abuse, evidence references and deployment limits. SMS remains unconfigured/inactive
-and T27 only partly mitigated; T40 real-gateway recovery remains open. Risk acceptance
-and independent reviewer approval have not been claimed.
+and T27 remains partly mitigated. Subsequent [real-gateway validation](ACCEPTANCE.md#w1w2-on-merged-prs-15-and-16)
+verified same-key recovery on PostgreSQL and the Paid, Shipped and Delivered
+lifecycle. T40 remains open for cross-database reconciliation. Abd Rahman retains
+final W4 validation. The separate W1/W2 review found no implementation blocker
+for PR submission. The reported verdict does not constitute risk acceptance
+or latest-head CI evidence.
 
 
 Checkout guard 403/422 rejections now identify the current request as uncharged,
@@ -237,3 +247,20 @@ omits developer instructions. Staff documentation access and payment-simulator
 notices remain. The auth illustration tagline has 1rem of top spacing. No API,
 policy, model, migration or transaction behavior changes. Validation and separate
 AI review are recorded in ACCEPTANCE.md; remote CI must pass before merge.
+
+## Combined gateway and retirement verification
+
+PRs #18, #19 and #21 preserve the original key when a peer may have charged.
+The combined PostgreSQL and real-gateway tests verify safe retirement, bounded
+duplicates, failed retirement recovery and the creator being fenced after a
+peer charge. Browser regressions verify that the UI releases a dispatched key
+only on valid retirement proof. See [combined evidence](ACCEPTANCE.md#w1w2-on-merged-prs-1821).
+The [independent review](ACCEPTANCE.md#independent-review-of-the-combined-gateway-and-retirement-flow)
+at `a4f84df` confirmed resolution of the original duplicate-charge blocker.
+Drain and stop every pre-0005 checkout worker before serving traffic with the
+fencing-token implementation, and preserve retirement tombstones. Latest-head
+CI, explicit merge approval, final W4 and broader real-client Section 2
+verification remain pending. T40 reconciliation remains manual. Joud's merged
+PR #22 validates successful and stored checkout orders before enabling a new
+purchase. Abd Rahman's merged PR #23 records the required deployment sequence
+and clarifies that the five-second wait budget covers attempt resolution.

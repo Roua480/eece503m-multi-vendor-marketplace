@@ -112,3 +112,22 @@ The November 27 [independent diff review](../SELLER_UI_REVIEW.md) found and fixe
 stale stock/price resubmission on unrelated product edits (T09/T19/T20) and the
 Seller-page error media-type documentation. Browser visual verification remains
 with the user; executed checks and CI evidence are recorded separately.
+
+## Nour payment gateway and client
+
+W1 uses the gateway database's unique key to arbitrate writes and the persisted
+request hash to decide replay or conflict. W2 verifies the signed envelope and
+all bindings before returning a payment to checkout. Checkout keeps ownership of
+the marketplace commit and its payment audit (T11, T12, T16, T18, T25, T40).
+See [gateway acceptance evidence](../ACCEPTANCE.md#nour-payment-gateway-and-client)
+for real HTTP/PostgreSQL verification with PR #15's durable binding and PR #16's
+Buyer lifecycle. The gateway can retain a charge without a marketplace payment
+(T40). The payment audit supports reconciliation by charge ID. Abd Rahman owns
+the final W4 checkout and Section 2 integration evidence.
+
+The [combined PRs #18–21 evidence](../ACCEPTANCE.md#w1w2-on-merged-prs-1821)
+maps T12/T40 to gateway-backed lease fencing, permanent retirement, bounded
+duplicate waits and frontend retention without retirement proof. Abd Rahman
+and Joud own the checkout and UI controls. Final independent review and CI
+remain pending for the integrated head. A charge without a marketplace payment
+remains a reconciliation case.

@@ -227,8 +227,8 @@ required fields, value bounds, examples and owner integration responsibilities.
 ### Checkout integration details (Abd Rahman, compatible clarification)
 
 The coordinator is implemented in `marketplace/services/checkout.py` and imports the
-owners' functions from these module paths. Until a module exists, checkout returns an
-honest 501; nothing else changes when it lands. Signatures are exactly as in the table.
+owners' functions from these module paths. Checkout returns 501 if a required
+module is unavailable. Signatures are exactly as in the table.
 
 | Function(s) | Module path | Owner |
 | --- | --- | --- |
@@ -263,10 +263,11 @@ honest 501; nothing else changes when it lands. Signatures are exactly as in the
   product/coupon edits must lock the same rows directly (no reverse multi-row order) so
   they never deadlock with checkout. No other code locks `checkout_attempts`.
 - Deployment (final independent review, November 28): never run pre-0005 and 0005
-  checkout workers at the same time. Stop all marketplace workers, migrate, then start
-  the new version (the Compose flow does this). Retirement tombstones
-  (`checkout_attempts.retired_at`) must be preserved: never delete attempt rows or clear
-  `retired_at`. See README "Migrations".
+  checkout workers at the same time. Drain in-flight checkout requests, stop every
+  pre-0005 marketplace worker, migrate, then start the new version before serving
+  checkout traffic. Retirement tombstones (`checkout_attempts.retired_at`) must be
+  preserved: never delete attempt rows or clear `retired_at`. Downgrading a populated
+  database below 0004 can make retired keys usable again. See README "Migrations".
 - Step 6 binding: the gateway persists `(gateway key, request hash)` before answering, so
   a same-key retry with a recomputed different amount is refused by the gateway (409)
   and never charged. The coordinator maps that to 409 `conflict` without creating an
@@ -289,7 +290,7 @@ honest 501; nothing else changes when it lands. Signatures are exactly as in the
     the row, only the creator may act on the attempt. A same-key duplicate's wait FOR
     THE ATTEMPT ROW (polling plus row-lock waits) is bounded to about 5 s (PostgreSQL
     `lock_timeout` set for the attempt lock only). This bound does not cover the whole
-    reservation: the earlier binding INSERT can still wait briefly for a concurrent
+    reservation: the earlier binding INSERT can still wait for a concurrent
     insert of the same key to commit or abort. It then replays, gets
     `checkout_retired`, or gets a retryable 409 `conflict` with
     `payment_attempted=true`. Only after the lease has expired may a duplicate take
@@ -465,8 +466,9 @@ currency, idempotency key and request hash. Verify with constant-time comparison
 Gateway accepts only the two exact test labels. Persist both approvals and declines
 by globally unique gateway idempotency key. Same key/same request hash returns the
 same charge ID and signed result; different hash returns 409. Concurrent identical
-calls create only one Charge. No charge or idempotency database implementation is
-included in the starter: Nour must implement and concurrency-test it.
+calls create only one Charge. The charge handler commits in the gateway database
+before returning a signed result. The marketplace client verifies the result and
+leaves the marketplace transaction and payment audit to the checkout coordinator.
 
 ## Audit, rate limits, and other controls
 

@@ -742,16 +742,14 @@ def test_unmerged_teammate_services_return_honest_501(app, client, ids):
     assert count(app, CheckoutAttempt) == 0
 
 
-def test_default_ports_resolve_real_inventory_but_gateway_is_still_missing(app, client, ids):
+def test_default_ports_resolve_real_inventory_and_verified_gateway(app):
+    from marketplace.services.gateway_client import charge_gateway
     from marketplace.services.inventory import decrement_stock, load_checkout_products
 
     resolved = resolve_ports(app)
     assert resolved.load_checkout_products is load_checkout_products
     assert resolved.decrement_stock is decrement_stock
-    assert resolved.charge_gateway is None
-    login(client)
-    assert post(client, body(ids["Demo Notebook"])).status_code == 501
-    assert count(app, CheckoutAttempt) == 0
+    assert resolved.charge_gateway is charge_gateway
 
 
 def test_failure_after_real_inventory_decrement_rolls_back_checkout(

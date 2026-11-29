@@ -15,12 +15,12 @@ and are deliberately not represented by skipped or fake passing tests.
 | A08 | Feature | Admin must replace BOTH defaults; suspension kills existing sessions immediately | Joud |
 | A09 | Feature | Seller draft/edit/publish and own-order access; cross-owner calls denied | Roua; product JSON APIs implemented/tested in `tests/test_product_api.py` and `tests/test_product_api_postgres.py`; Seller pages implemented on `codex/roua-seller-ui` with [W5 evidence](#seller-pages-and-escaping-evidence-roua-w5); Seller order JSON handlers are implemented in PR 3 (evidence below) |
 | A10 | Feature | Server totals, strict quantities, single seller, unknown fields rejected | Abd Rahman; tests/test_checkout.py, tests/test_checkout_money_and_input.py |
-| A11 | Feature | Approval Paid; decline Failed with unchanged stock/coupon; invalid signature never Paid | Abd Rahman/Nour; coordinator side in tests/test_checkout.py (real gateway Pending) |
+| A11 | Feature | Approval Paid; decline Failed with unchanged stock/coupon; invalid signature never Paid | Abd Rahman/Nour. Coordinator regressions in `tests/test_checkout.py` and [real gateway HTTP evidence](#nour-payment-gateway-and-client). |
 | A12 | Feature | Percentage half-up rounding, fixed cap, UTC boundaries, expiry, global cap, once per buyer | Mhamad; tests/test_coupons.py (`test_validity_window_is_inclusive_start_exclusive_end_in_utc` with fixed clocks, `test_percentage_discount_rounds_half_up_to_the_cent`, `test_fixed_discount_is_capped_at_the_subtotal`, `test_global_cap_and_once_per_buyer_are_checked_in_the_quote`, `test_preview_matches_checkout_to_the_cent`) |
-| A13 | Feature | Same checkout retry yields same order/charge; different payload same key gives 409 | Abd Rahman/Nour; tests/test_checkout.py, tests/test_checkout_postgres.py (real gateway Pending) |
-| A14 | Feature | Concurrent PostgreSQL last-unit checkouts: at most one Paid, stock never negative | Roua/Abd Rahman; tests/test_checkout_postgres.py with real inventory/coupons and fake gateway; direct service races in tests/test_inventory.py; execution evidence below |
-| A15 | Feature | Concurrent PostgreSQL last coupon use and same-buyer use: no over-redemption | Mhamad/Abd Rahman; REAL coupon/inventory modules (gateway still fake): two-buyer last-use and one-buyer two-key races in tests/test_checkout_postgres.py; eight-way cap and same-code races, preview-never-reserves and Finance duplicate-code races in tests/test_coupons_postgres.py. Final rerun with Nour's gateway pending |
-| A16 | Feature | Concurrent gateway identical key creates one charge; altered payload gives 409 | Nour |
+| A13 | Feature | Same checkout retry yields same order/charge; different payload same key gives 409 | Abd Rahman/Nour. Checkout regressions in `tests/test_checkout.py` and [real gateway replay and recovery evidence](#nour-payment-gateway-and-client). |
+| A14 | Feature | Concurrent PostgreSQL last-unit checkouts: at most one Paid, stock never negative | Roua/Abd Rahman. Direct inventory races in `tests/test_inventory.py` and [last-unit checkout with the real gateway](#nour-payment-gateway-and-client). |
+| A15 | Feature | Concurrent PostgreSQL last coupon use and same-buyer use: no over-redemption | Mhamad/Abd Rahman. Coupon service races in `tests/test_coupons_postgres.py` and [last-coupon and same-Buyer checkout races with the real gateway](#nour-payment-gateway-and-client). |
+| A16 | Feature | Concurrent gateway identical key creates one charge; altered payload gives 409 | Nour. [PostgreSQL concurrent charge evidence](#nour-payment-gateway-and-client). |
 | A17 | Feature | Paid to Shipped to Delivered only, with wrong-owner, skipped and repeated actions denied | Roua/Nour. Real Seller and Buyer handlers tested over fixture orders, including PostgreSQL delivery contention. [Evidence below](#buyer-orders-and-delivery-evidence-nour-w3w5). |
 | A18 | Feature | Buyer/Seller web flows work; Admin/Finance API-only demo works | All. Buyer orders page, escaping and delivery interaction are covered below. Overall web flow acceptance still includes Seller pages and real checkout/payment integration. |
 | A19 | Feature | Login/preview/checkout rate limits and audit events demonstrated | All |
@@ -1411,3 +1411,344 @@ staff documentation access, API availability and durable payment recovery remain
 - Ruff lint/format and CSS bundle verification: passed.
 - Separate Codex reviewer `review_ui_merge` inspected the actual scoped diff and contracts: no blockers. Independently ran 11 presentation tests, 91 account/theme JavaScript tests and the bundle check. Optional staff empty-footer-column polish was deferred; the staff header documentation link remains.
 - Full Python suite before the final copy/spacing edits: 1294 passed, 103 PostgreSQL skips (included preexisting T42 work). This is historical local evidence, not the final isolated-head result. Final-head quality/PostgreSQL/Compose evidence is supplied by PR CI before merge. Browser rendering was not independently inspected.
+
+## Nour payment gateway and client
+
+W1 replaces the gateway stub using the existing Charge model and Alembic head.
+W2 installs the marketplace adapter at the coordinator's existing import path.
+The gateway commits its own row before returning the signed envelope. Checkout
+uses the verified fields and retains its marketplace commit and audit ownership.
+
+| Threat and acceptance | Condition and expected outcome | Control and evidence |
+| --- | --- | --- |
+| T11, T14 · A06/A11 | Missing or incorrect bearer token, malformed JSON, duplicate fields, or a request outside the charge schema cannot create a charge. | `gateway/__init__.py` authenticates before reading the body and uses strict payment parsing and validation. `tests/test_gateway.py` runs the real route on SQLite. |
+| T12 · A13/A16 | Same key and canonical request replays either stored outcome. A different amount or card under that key gives 409. Two simultaneous database inserts leave one charge. | `gateway/__init__.py` uses the unique Charge key with `ON CONFLICT DO NOTHING`, then reads the winner in a new statement under PostgreSQL READ COMMITTED. This avoids duplicate-key details in database error logs during normal replay. `test_charge_persists_and_replays_across_app_instances` uses separate app instances. `test_simultaneous_charge_inserts_have_one_committed_winner` synchronizes two independent PostgreSQL connections at the insert. |
+| T11, T18, T25 · A06/A11 | An altered envelope, valid signature with wrong bindings, malformed body, or transport failure must fail verification. An altered response over HTTP yields 502 with no order, payment, stock change or coupon use in marketplace. | `marketplace/services/gateway_client.py` uses the shared verifier and returns only verified fields. `tests/test_gateway_client.py` isolates the transport. `test_checkout_rejects_a_modified_response_from_real_gateway` uses the production client, gateway route, and both PostgreSQL databases with test-only response mutation. |
+| T16, T25 · A11/A19 | A committed approval or decline emits one marketplace payment event. Replies and logs exclude credentials and raw payment protocol data. Persistence and verification failures use safe errors. | `test_checkout_persists_signed_outcome_over_http` asserts payment-event correlation and no second event on replay. The modified-response case checks the correlated rejection event. `test_failed_commit_rolls_back_and_returns_safe_error` checks that the underlying SQL error stays out of the response and logs. |
+| T09, T10, T12, T20, T21 · A13–A15 | Same-key checkout, last stock unit, last coupon use, and concurrent same-Buyer coupon use produce one committed payment and one gateway charge. | `test_checkout_races_using_real_gateway` uses the existing checkout, inventory and coupon modules, real gateway HTTP, two migrated databases and concurrent checkout requests. |
+| T40 · A13 | A gateway commit can survive marketplace rollback. An unchanged same-key retry can attach the original charge. A changed charge amount yields 409 and leaves the original charge for manual reconciliation. | `test_checkout_retry_after_marketplace_rollback` injects a marketplace-side failure after a real charge and checks both databases, both retry outcomes, and stock. The two databases have independent commits. |
+
+Both of the contract's card outcomes use HTTP 200 at the gateway. The marketplace
+client maps a gateway 409 to `ConflictError` and transport or verification
+failures to `PaymentVerificationError`. The coordinator continues to own the
+browser response, stock and coupon writes, and payment audit. Its existing test
+fakes remain available for focused fault injection.
+
+The release handoff to Abd Rahman originally called for using the existing
+`charge_gateway` port with the private Compose gateway URL and distinct service
+credentials. The [merged PR validation](#w1w2-on-merged-prs-15-and-16) now covers
+the real client, PostgreSQL same-key recovery, and Seller shipping through Buyer
+delivery. See also [merged Buyer W3/W5 evidence](#buyer-orders-and-delivery-evidence-nour-w3w5).
+Abd Rahman retains the broader real-client Section 2 scenario and final W4 live
+checks. T40 reconciliation and the team’s Section 12B decisions remain open.
+
+### Local validation
+
+The Windows host dependency install was blocked by a package-download TLS error.
+Validation used the repository's Python 3.12 Docker image, the pinned development
+requirements, and two new PostgreSQL 17 test databases.
+
+| Command | Result |
+| --- | --- |
+| `python -m pytest tests/test_gateway.py tests/test_payments.py tests/test_checkout.py tests/test_contract.py -q` on the archived, unchanged baseline | 122 passed |
+| `python -m pip check` | No broken requirements |
+| `python -m ruff check .` and `python -m ruff format --check .` | Passed, 95 files formatted |
+| `python -m alembic upgrade head` and `python -m alembic check` | Fresh marketplace database migrated, no drift |
+| `python -m alembic -n gateway upgrade head` and `python -m alembic -n gateway check` | Fresh gateway database migrated, no drift |
+| `python -m alembic downgrade base` and `python -m alembic -n gateway downgrade base`, followed by each upgrade and check above | Both disposable databases downgraded and upgraded, no drift |
+| `python -m pytest -q tests/test_gateway.py tests/test_gateway_client.py tests/test_gateway_postgres.py` | 58 passed, including 11 PostgreSQL cases |
+| `python -m pytest` with both dedicated databases configured | 1,267 passed |
+| `python scripts/dev.py` and `python scripts/smoke.py` | Compose ready and smoke passed with the real gateway |
+| `python -u -c "import scripts.attack_checkout as probe; probe.BASE='http://127.0.0.1:15000'; probe.main()"` on fresh Compose fixtures | 16/17 checks passed, including the last-unit race. The limiter case uses an empty items list and gets 422 before the limiter. |
+
+A separate live limiter check used an actual published product and a correctly
+shaped item list while omitting the other checkout fields. It returned ten 422s
+and then 429, matching `test_checkout_and_coupon_rate_limits_are_independent`.
+The existing probe script remains available for the cross-owner handoff.
+
+```powershell
+python -c "from scripts.attack_checkout import Session, product; buyer=Session('buyer@demo.local'); item=product(buyer,'Demo Notebook'); body={'items':[{'product_id':item['id'],'quantity':1}]}; statuses=[buyer.call('/api/checkout',body)[0] for _ in range(11)]; print(statuses); assert statuses[0]==422 and statuses[-1]==429"
+```
+
+Self-review inspected the tracked diff and all three new code/test files against
+the contracts. This was the pre-integration self-review. The integrated commit
+has a [separate final review record](#separate-final-w1w2-review).
+
+The redirect regression `test_checkout_rejects_redirect_over_http_without_reading_its_body`
+uses the real HTTP adapter and a gateway response with a redirect location and a
+body larger than the client's limit. Checkout returns 502 without consuming the
+redirect body or contacting the redirect target.
+The follow-up passed Ruff lint and formatting checks and 190 focused tests
+across the gateway, payment protocol, checkout, OpenAPI, and Section 2 suites,
+with both dedicated PostgreSQL databases migrated.
+
+### W1/W2 on merged PRs #15 and #16
+
+The local integration uses fresh PostgreSQL databases and fresh Compose
+volumes. It does not reuse charges created under the old gateway-key derivation.
+The coordinator now passes `sha256(buyer_id:key:fingerprint)` as the same
+opaque key accepted by W1/W2. The merged coordinator owns durable binding,
+the marketplace transaction, and the payment audit.
+
+- **A13, T12/T40** — `test_checkout_retry_after_marketplace_rollback` verifies
+  the committed fingerprint and exact derived key, original charge recovery,
+  and one order and payment with one stock decrement and coupon redemption.
+  Changed addresses and equal-price item substitutions return 409 without
+  gateway dispatch. Concurrent unchanged recovery returns one 201 and one 200.
+  A changed server price keeps the gateway key, receives 409 and leaves the
+  original charge and unresolved binding available for reconciliation.
+- **T16/T25/T40** — The rollback test matches `payment_unrecorded` to the actual
+  charge ID, status, amount, currency and Buyer. An independent marketplace
+  read confirms the charge has no payment after rollback. A matching retry
+  attaches that charge once. The event excludes the shipping address.
+- **A11/A14–A17** — Real HTTP and PostgreSQL checks cover approval, decline,
+  replay, last-unit and coupon contention. In
+  `test_real_payment_shipping_and_buyer_delivery`, a verified real charge leads
+  to Paid, then the owning Seller ships and the Buyer confirms delivery. The
+  Buyer detail endpoint and orders page are reachable, and the stored payment
+  still references the original gateway charge.
+
+Reconciliation compares the charge ID from `payment_unrecorded` with the
+gateway charge and marketplace payment. A charge with no matching marketplace
+payment can remain unresolved if checkout cannot resume. An audit entry also
+requires the marketplace to have verified the response and emitted the event.
+The systems commit independently. Any deployment retaining pre-change charge
+data must reconcile unresolved charges under the old key derivation before
+allowing retries. Automated reconciliation remains outside W1/W2.
+
+PR #15 removed the attempt deletion path. Its existing
+`payment_attempted=false` describes the current request only. A same-key peer
+may have dispatched, while the checkout UI can start with a different key.
+Abd Rahman and Joud own that cross-request/UI follow-up. The conflict text
+`Use a new checkout.` is also an Abd Rahman follow-up because an earlier charge
+may need reconciliation. This integration leaves those behaviors intact.
+Abd Rahman retains final W4 coverage, including the broader Section 2 scenario
+and final live attack checklist with the real client.
+
+| Integrated validation command | Result |
+| --- | --- |
+| `python -m pytest -q tests/test_gateway_postgres.py` | 15 passed |
+| `python -m pytest` | 1,321 passed with PostgreSQL configured |
+| `python -m pytest -m postgres -q` | 106 passed, 1,215 deselected |
+| `python -m pip check`, `python -m ruff check .`, `python -m ruff format --check .` | Passed, 99 files formatted |
+| `python -m alembic upgrade head`, `python -m alembic check`, `python -m alembic downgrade base`, then upgrade and check again, including the same sequence with `-n gateway` | Passed for both histories, no drift |
+| `node --test tests/account_ui.test.cjs tests/buyer_orders_ui.test.cjs` | 38 passed |
+| `python scripts/smoke.py` inside the isolated Compose service | Passed |
+| Live Compose checkout, same-key replay, Seller ship, Buyer deliver, Buyer detail | 201 Paid, then 200 for each subsequent step |
+
+Self-review checked the integrated diff against the contracts and confirmed that
+checkout, Buyer and Seller runtime code, central authorization and migrations
+match the merged baseline. The separate final review is recorded below.
+Latest-head GitHub CI remains pending.
+
+### Separate final W1/W2 review
+
+Nour reported on November 27, 2026 that the separate independent review
+conversation completed its review of
+`c0028413a9cac2dc21e271d3ffaf346da2b59dcc` on `nour/gateway` and gave a
+**Ready for PR** verdict with no W1/W2 implementation blockers. The reviewer is
+identified here by the separate review conversation. The reviewer name or model,
+exact review execution date, and reviewer-run test totals were not supplied.
+The validation table above records the author-run evidence for the reviewed
+commit, including 1,321 pytest, 106 PostgreSQL, 15 focused gateway and 38
+frontend passes, both migration histories, and live Compose checkout and delivery.
+
+- **Medium, reproduced at the reviewed head (T12/T40, A13).** A same-key peer can dispatch
+  payment while another checkout reports `payment_attempted=false` for its own
+  pre-dispatch failure. The UI can then discard the original key and submit a
+  purchase under a fresh key, leaving a risk of a second charge. PR #15 keeps the
+  original binding, and that protection is scoped to the original key. Nour
+  confirmed that Abd Rahman (checkout) and Joud (Buyer checkout UI) were notified.
+  This was open at the reviewed head. See the
+  [combined lease and browser verification](#w1w2-on-merged-prs-1821) below.
+- **Low, open.** The gateway client applies a two-second connect timeout and a
+  five-second read-inactivity timeout, with a size limit on the streamed
+  success body. Those limits do not enforce an end-to-end deadline. A peer
+  that keeps the response active can extend the call while checkout holds
+  locks. Recorded as a W1/W2 limitation without a transport change.
+
+The review verdict is for PR submission. Final W4 and the broader real-client
+Section 2 rerun remain with Abd Rahman. T40 manual reconciliation remains
+necessary for unresolved charges across the two independent commits, and the
+checkout conflict wording about starting a new checkout remains an open
+Abd Rahman follow-up.
+
+For the documentation follow-up, Ruff lint and format checks passed
+(99 Python files already formatted), and
+`python -m pytest -q -p no:cacheprovider tests/test_contract.py tests/test_payments.py tests/test_gateway_client.py`
+passed all 53 tests. The new documentation anchors and `git diff --check`
+also passed. These checks were run for the follow-up, separate from the
+independent review and the integrated validation above.
+
+### W1/W2 on merged PRs #18–21
+
+November 28, 2026. The local integration is based on
+`771cabc570d199b377992f946cc473500833a5bf`. The gateway implementation and
+fingerprint-derived key contract are unchanged. Checkout owns the creator
+lease and fencing token (marketplace migrations 0004 and 0005). The browser
+requires durable retirement proof before releasing a dispatched key.
+
+| Finding or contract | Combined evidence |
+| --- | --- |
+| T12/T40 and A13, peer takeover after a creator's pre-dispatch failure | `test_real_gateway_takeover_fences_retirement_after_peer_charge` pauses the creator between rollback and retirement, expires the persisted lease, and runs a peer on a separate connection through the real HTTP gateway. The peer charge survives marketplace rollback, the cleared token prevents the creator from retiring the key, and both checkout errors omit retirement proof. A subsequent guard 422 reports `payment_attempted=false` without proof even though the charge exists. Explicit retirement and changed checkout are refused. Unchanged retry attaches the original charge, with one stock decrement. The peer audit event correlates to the actual unrecorded charge. |
+| Safe retirement and bounded duplicates | `test_real_gateway_peer_waits_on_creator_lease` observes the duplicate waiting on the attempt row or returning a bounded retryable 409. Where the creator retires, the committed row and response carry retirement proof, the duplicate and later retry of the retired key cannot dispatch, and a new key can charge once. Where the creator pays, the duplicate gets no retirement proof and replays the one paid order. |
+| Failed retirement | `test_failed_retirement_leaves_real_gateway_retry_recoverable` injects a database error at the retirement update. The response carries no proof, the binding persists with its lease released, and an unchanged retry charges once through the real gateway. |
+| Browser key release | The account UI suite runs the merged browser controller against DOM and HTTP doubles. It retains the original key on `payment_attempted=false` without proof, blocks a modified request, and permits a fresh key only after recognized committed retirement proof. Malformed or failed explicit closure retains the original key. These controller tests and the real HTTP/PostgreSQL tests validate complementary layers. |
+| Recovery and reconciliation controls | The real-gateway suite also verifies approval, decline, contention, unchanged and concurrent recovery, same-total changed requests, changed-price conflicts, signed-response validation, and `payment_unrecorded` correlation across databases. The paid-to-delivered test uses real checkout, Seller shipping and Buyer delivery handlers. |
+
+The reproduced automatic key replacement path is corrected in these combined
+local cases and was confirmed by the [separate independent review](#independent-review-of-the-combined-gateway-and-retirement-flow).
+CI on the eventual PR head, pre-merge verification, and Nour's explicit merge
+approval are still required.
+PR #17 remains draft on its existing remote head. Abd Rahman retains final W4
+live checks and the broader real-client Section 2 rerun.
+
+T40 remains a manual reconciliation limitation when a charge cannot be attached
+to an order. The gateway still has connect and read-inactivity timeouts without
+an end-to-end deadline. The checkout conflict wording about starting another
+checkout remains an Abd Rahman follow-up. Preserve retirement tombstones and
+do not downgrade a populated database below 0004, which would drop the
+retirement marker.
+
+| Local validation on the combined implementation | Result |
+| --- | --- |
+| `python -m pytest -q tests/test_gateway_postgres.py` | 19 passed |
+| `python -m pytest` with fresh dedicated PostgreSQL databases | 1,388 passed |
+| `python -m pytest -m postgres -q` | 120 passed, 1,268 deselected |
+| `node --test tests/account_ui.test.cjs tests/buyer_orders_ui.test.cjs tests/seller_ui.test.cjs` | 69 passed |
+| `python -m pip check`, `python -m ruff check .`, `python -m ruff format --check .` | Passed, 106 Python files already formatted |
+| `python -m alembic upgrade head`, `current`, `check`, downgrade to `0004_checkout_attempt_lease` and re-upgrade, then downgrade to base and re-upgrade. Gateway clean upgrade and base round trip with `-n gateway`. | Marketplace head `0005_checkout_lease_token`, gateway head `0001_gateway`. All drift checks and round trips passed on disposable databases. |
+| `python scripts/smoke.py` inside the isolated Compose marketplace service | Passed |
+| Live Compose API flow | 200 retirement proof, 409 old-key rejection, 201 Paid with a fresh key, then 200 for replay, Seller ship, Buyer deliver and Buyer detail |
+
+Self-review checked the resulting diff and verified that the merged checkout,
+account UI, Seller and Buyer runtime, authorization configuration, and
+migrations match `origin/main`. The gateway runtime matches the prior W1/W2
+head. `git diff --check` and the new documentation anchors passed.
+
+### Independent review of the combined gateway and retirement flow
+
+Nour reported on November 28, 2026 that the separate independent reviewer
+reviewed `a4f84dfe3037e226d16916cb16807286e720bc7f` on `nour/gateway`.
+The reviewer confirmed that the original T12/T40 (A13) duplicate-charge
+merge blocker is resolved on the combined implementation and that PR #17 may
+proceed to final CI and pre-merge verification.
+
+| Independently executed validation | Result |
+| --- | --- |
+| Full Python suite with PostgreSQL configured | 1,388 passed, including 120 PostgreSQL tests |
+| Focused gateway integration suite | 19 passed, a subset of the PostgreSQL coverage above |
+| Account, Buyer Orders and Seller frontend suites | 69 passed |
+| Marketplace and gateway Alembic histories | Both passed |
+| Ruff lint and format checks | Passed |
+
+The isolated Compose smoke and live retirement and Paid-to-Delivered results
+in the preceding table are author-run evidence. Independent Compose execution
+was not reported.
+
+- **Conditional Medium, mixed-version deployment (T12/T40).** Pre-0005
+  checkout workers do not enforce the fencing-token invariant. Drain in-flight
+  checkout requests and stop all pre-0005 checkout workers before serving
+  traffic with the new fencing-token implementation. Preserve the retirement
+  tombstones during migration, deployment, and any recovery. Mixed-version
+  checkout traffic is unsafe. See [the deployment contract](CONTRACTS.md#checkout-integration-details-abd-rahman-compatible-clarification).
+- **Duplicate-wait documentation.** The approximate five-second budget covers
+  attempt resolution and its row-lock wait. Initial reservation and unique-key
+  insert contention can wait outside that budget. This is not an end-to-end
+  checkout deadline.
+- **Low, malformed success response.** The Buyer checkout controller reads
+  fields from a successful order envelope and can save an incomplete order
+  as a completed attempt. Joud owns validating the success envelope before
+  treating it as completion and preserving recovery for malformed success.
+  This follow-up makes no runtime change.
+
+T40 manual reconciliation, the lack of a gateway end-to-end deadline, and
+the checkout conflict wording follow-up remain open. Abd Rahman retains final
+W4 live validation and the broader real-client Section 2 rerun. Latest-head
+CI, pre-merge verification, and Nour's explicit merge approval remain required.
+
+Documentation follow-up validation used a read-only workspace mount.
+`python -m pytest -q -p no:cacheprovider tests/test_contract.py tests/test_checkout_retirement_ui_contract.py`
+passed 22 tests. Ruff lint and format, documentation anchor checks, and
+`git diff --check` also passed.
+
+### W1/W2 integration with merged PRs #22–24
+
+The final integration uses `b1edb1919b3821838450521589064e71cc82965d` as
+its main baseline. The gateway endpoint, shared payment helpers and verified
+client match independent review head `a4f84df`. Checkout, browser controllers,
+Seller and Buyer runtime, policy, and migrations match the merged baseline.
+
+- Joud's PR #22 addresses the Low malformed-success finding. The checkout UI
+  validates the order ID, status, and integer-cent total before saving or
+  displaying a completed checkout, including when it restores saved state.
+  Malformed responses preserve recovery. The existing controller regressions
+  verify this behavior.
+- Abd Rahman's PR #23 addresses the deployment and duplicate-wait documentation
+  findings. Its README and migration notes require stopping older workers and
+  preserving retirement tombstones. The five-second budget covers polling and
+  attempt-row locking. The initial reservation insert and later locks or
+  gateway I/O remain outside that budget.
+- PR #24 adds the Souq presentation and theme tests. The complete frontend
+  check includes those tests alongside the account, Buyer and Seller suites.
+
+Abd Rahman confirmed the required rollout procedure and authorized integration.
+Drain in-flight checkout requests and stop all pre-0005 workers before serving
+traffic with the fencing-token implementation. Preserve retirement tombstones
+and avoid downgrading a populated database below 0004. The rollout procedure
+is confirmed. Disposable Compose validation provides no evidence of compliance
+on any separate deployed environment.
+
+The independently reviewed duplicate-charge resolution remains in effect.
+T40 manual reconciliation, the gateway end-to-end deadline limitation and
+Abd Rahman's checkout conflict wording follow-up remain. Abd Rahman also
+retains final W4 and the broader real-client Section 2 verification. Final CI
+must run on the eventual PR head, and merge requires Nour's explicit approval.
+
+| Author-run validation on the final integration | Result |
+| --- | --- |
+| `python -m pytest -p no:cacheprovider` with dedicated PostgreSQL databases | 1,444 passed |
+| `python -m pytest -m postgres -q -p no:cacheprovider` | 120 passed, 1,324 deselected |
+| `python -m pytest -q -p no:cacheprovider tests/test_gateway_postgres.py tests/test_checkout_retirement_postgres.py` | 26 passed, including 19 real-gateway cases |
+| `node --test tests/account_ui.test.cjs tests/buyer_orders_ui.test.cjs tests/seller_ui.test.cjs tests/souq_theme.test.cjs` | 102 passed |
+| `python -m pip check`, `python -m ruff check --no-cache .`, `python -m ruff format --check --no-cache .` | Passed, 112 Python files already formatted |
+| Alembic `upgrade head`, `current` and `check` in both histories, then marketplace `downgrade 0004_checkout_attempt_lease` and re-upgrade, plus `downgrade base` and re-upgrade in both histories | Passed with no schema drift. Marketplace head `0005_checkout_lease_token`, gateway head `0001_gateway`. Disposable databases only. |
+| `python scripts/smoke.py` in the fresh Compose project | Passed |
+| Live API flow on the isolated Compose stack | 200 retirement proof, 409 old-key rejection, 201 Paid, then 200 for same-key replay, Seller ship, Buyer deliver and Buyer detail |
+
+The integration self-review found no change to W1/W2 runtime or gateway tests
+since `a4f84df`. The resolved conflicts and follow-up edits are documentation.
+The upstream implementation and regressions from PRs #22–24 remain intact.
+Documentation anchors and `git diff --check` passed.
+
+### W1/W2 integration with storefront polish PR #25
+
+The local integration uses `7555a39f4ab34a79330587a045f41e0d4beea8a8`
+as its main baseline. The delta from `b1edb19` changes light-mode CSS,
+customer copy and navigation, and related assertions. The account controller
+changes only two display messages. Checkout form identifiers, request fields,
+CSRF, retirement proof, and recovery behavior are preserved. The API and
+authorization configuration are unchanged. The storefront and gateway
+acceptance records are both retained.
+
+Gateway runtime and tests match the reviewed W1/W2 implementation. Teammate
+runtime, migrations and smoke scripts match the updated main baseline. The
+earlier complete combined validation remains recorded above. The presentation
+delta calls for targeted regression checks and introduces no substantive
+W1/W2 implementation change requiring another independent code review.
+Nour reported that main CI #107 passed. That baseline result does not replace
+latest-head CI for the eventual PR update.
+
+| Author-run validation for the PR #25 integration | Result |
+| --- | --- |
+| `node --test tests/account_ui.test.cjs tests/buyer_orders_ui.test.cjs tests/seller_ui.test.cjs tests/souq_theme.test.cjs` | 102 passed |
+| Focused pytest run covering Souq presentation and review corrections, account pages and API, checkout, recovery, retirement UI contract, checkout review regressions, HTTP and OpenAPI contracts | 257 passed |
+| `python -m pytest -q -p no:cacheprovider tests/test_gateway_postgres.py tests/test_checkout_retirement_postgres.py` | 26 passed on two fresh disposable PostgreSQL databases, including 19 real-gateway and 7 retirement cases |
+| `python scripts/build_styles.py --check` | Generated CSS bundle matches sources |
+| `python -m pip check`, `python -m ruff check --no-cache .`, `python -m ruff format --check --no-cache .` | Passed, 112 Python files already formatted |
+| Acceptance anchors, conflict-marker scan and `git diff --check` | Passed |
+
+The single-version deployment requirement and tombstone preservation still
+apply. T40 manual reconciliation, the gateway deadline limitation, checkout
+conflict wording, and Abd Rahman's final W4 and real-client Section 2 work
+remain open.

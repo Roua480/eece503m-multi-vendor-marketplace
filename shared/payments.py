@@ -28,6 +28,23 @@ def canonical_json(value):
     )
 
 
+def parse_payment_json(raw):
+    """Decode UTF-8 JSON without ambiguous fields or non-JSON constants."""
+
+    def unique_fields(pairs):
+        fields = dict(pairs)
+        if len(fields) != len(pairs):
+            raise ValueError("Duplicate payment JSON field")
+        return fields
+
+    def invalid_constant(_):
+        raise ValueError("Invalid payment JSON constant")
+
+    return json.loads(
+        raw.decode("utf-8"), object_pairs_hook=unique_fields, parse_constant=invalid_constant
+    )
+
+
 def validate_charge_request(payload):
     if not isinstance(payload, dict) or set(payload) != REQUEST_FIELDS:
         raise ValueError("Invalid charge fields")
