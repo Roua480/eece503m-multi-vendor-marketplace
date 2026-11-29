@@ -419,6 +419,11 @@ def _wait_for_attempt_lock_waiter(engine, timeout=10):
     )
 
 
+def _wait_for_user_row_waiter(engine, timeout=10):
+    """True once a backend waits on a users-row lock (FOR SHARE or FOR UPDATE)."""
+    return _wait_for_waiter(engine, " AND query ILIKE '%FROM users%FOR %'", timeout)
+
+
 def _wait_for_waiter(engine, extra, timeout):
     deadline = time.monotonic() + timeout
     with engine.connect() as observer:
@@ -594,3 +599,153 @@ def test_attempt_lock_timeout_does_not_leak_to_product_locks(world, monkeypatch)
     assert not failures, failures
     assert results and results[0][0] == 201, results
     assert gateway.calls == 1
+
+
+def _buyer_id(app, world):
+    return db.session.scalar(select(User.id).where(User.email == world["buyers"][0]))
+
+
+def _seller_of(app, product_id):
+    with app.app_context():
+        return db.session.get(Product, product_id).seller_id
+
+
+def test_t42_suspension_committed_while_checkout_waits_rejects_the_checkout(world):
+    """T42 race, suspension first. A transaction holding the Seller row FOR UPDATE with
+    suspended=true, as the Admin handler does, makes checkout wait on its FOR SHARE
+    Seller lock. After the suspension commits, checkout reads it fresh and refuses:
+    no charge, no stock change, no coupon use."""
+    app, gateway = world["app"], world["gateway"]
+    product = world["plenty"][0]
+    seller_id = _seller_of(app, product)
+    client, token = _client(app, world["buyers"][0])
+    with app.app_context():
+        engine = db.engine
+    results, failures = [], []
+
+    def run():
+        try:
+            response = client.post(
+                "/api/checkout",
+                json=_payload(product, coupon_code=world["coupon"]),
+                headers={"X-CSRFToken": token},
+            )
+            results.append((response.status_code, response.json))
+        except BaseException as exc:
+            failures.append(exc)
+
+    with engine.connect() as admin:
+        transaction = admin.begin()
+        admin.execute(select(User.id).where(User.id == seller_id).with_for_update())
+        admin.execute(User.__table__.update().where(User.id == seller_id).values(suspended=True))
+        thread = threading.Thread(target=run)
+        thread.start()
+        try:
+            assert _wait_for_user_row_waiter(engine), "checkout did not wait on the Seller row"
+        finally:
+            transaction.commit()
+            thread.join(timeout=30)
+    assert not failures, failures
+    assert results and results[0][0] == 403, results
+    assert results[0][1]["error"]["details"]["payment_attempted"] is False
+    assert results[0][1]["error"]["details"]["checkout_retired"] is True
+    assert gateway.calls == 0
+    with app.app_context():
+        attempt = db.session.scalar(
+            select(CheckoutAttempt).where(CheckoutAttempt.buyer_id == _buyer_id(app, world))
+        )
+        assert attempt.retired_at is not None and attempt.order_id is None
+        assert db.session.get(Product, product).stock == 50
+        coupon = db.session.scalar(select(Coupon).where(Coupon.code == world["coupon"]))
+        assert coupon.uses_count == 0
+
+
+def test_t42_checkout_holding_the_seller_lock_completes_before_admin_suspension(world):
+    """T42 race, checkout first, with the REAL Admin suspend endpoint. Checkout holds the
+    Seller row FOR SHARE until it commits, so the Admin's FOR UPDATE waits: the sale is
+    linearized before the suspension. Every later checkout is refused."""
+    app, gateway = world["app"], world["gateway"]
+    product = world["plenty"][0]
+    seller_id = _seller_of(app, product)
+    admin_email = f"{uuid.uuid4()}@example.test"
+    with app.app_context():
+        admin_user = User(
+            full_name="T42 Admin",
+            email=admin_email,
+            phone="123",
+            password_hash=generate_password_hash(PASSWORD),
+            is_buyer=False,
+            is_admin=True,
+        )
+        db.session.add(admin_user)
+        db.session.commit()
+        admin_id, engine = admin_user.id, db.engine
+    original_ports = app.extensions["checkout_ports"]
+    entered, release = threading.Event(), threading.Event()
+
+    def blocking_charge(payload):
+        entered.set()  # Checkout now holds the Buyer, Seller and product locks.
+        assert release.wait(20)
+        return gateway.charge_gateway(payload)
+
+    app.extensions["checkout_ports"] = dataclasses.replace(
+        original_ports, charge_gateway=blocking_charge
+    )
+    buyer_client, buyer_token = _client(app, world["buyers"][0])
+    admin_client, admin_token = _client(app, admin_email)
+    results, failures = {}, []
+
+    def run(name, call):
+        try:
+            response = call()
+            results[name] = (response.status_code, response.json)
+        except BaseException as exc:
+            failures.append(exc)
+
+    checkout = threading.Thread(
+        target=run,
+        args=(
+            "checkout",
+            lambda: buyer_client.post(
+                "/api/checkout", json=_payload(product), headers={"X-CSRFToken": buyer_token}
+            ),
+        ),
+    )
+    suspend = threading.Thread(
+        target=run,
+        args=(
+            "suspend",
+            lambda: admin_client.post(
+                f"/api/admin/accounts/{seller_id}/suspend",
+                json={},
+                headers={"X-CSRFToken": admin_token},
+            ),
+        ),
+    )
+    try:
+        checkout.start()
+        assert entered.wait(10), "checkout did not reach the gateway"
+        suspend.start()
+        assert _wait_for_user_row_waiter(engine), "the suspension did not wait for checkout"
+        assert suspend.is_alive()
+    finally:
+        release.set()
+        checkout.join(timeout=30)
+        if suspend.ident is not None:
+            suspend.join(timeout=30)
+        app.extensions["checkout_ports"] = original_ports
+    try:
+        assert not failures, failures
+        assert results["checkout"][0] == 201, results
+        assert results["suspend"][0] == 200, results
+        assert gateway.calls == 1
+        with app.app_context():
+            assert db.session.get(User, seller_id).suspended is True
+        later = buyer_client.post(
+            "/api/checkout", json=_payload(product), headers={"X-CSRFToken": buyer_token}
+        )
+        assert later.status_code == 403 and gateway.calls == 1
+    finally:
+        with app.app_context():
+            db.session.execute(delete(User).where(User.id == admin_id))
+            db.session.commit()

@@ -258,10 +258,38 @@ module is unavailable. Signatures are exactly as in the table.
   requires exactly one decrement per product and exactly one coupon use.
 - `charge_gateway` returns `VerifiedPayment`, which is a `TypedDict`: return the plain
   dict produced by `verify_result`. (A dataclass with the same fields is also accepted.)
-- Lock order inside checkout: checkout attempt row `FOR UPDATE` → buyer row `FOR SHARE`
-  → products `FOR UPDATE` in sorted ID order → coupon `FOR UPDATE`. Admin suspension and
-  product/coupon edits must lock the same rows directly (no reverse multi-row order) so
-  they never deadlock with checkout. No other code locks `checkout_attempts`.
+- Lock order inside checkout: checkout attempt row `FOR UPDATE` → Buyer and Seller user
+  rows `FOR SHARE` in ascending user ID order (T42) → products `FOR UPDATE` in sorted ID
+  order → coupon `FOR UPDATE`. Admin suspension and product/coupon edits must lock the
+  same rows directly (no reverse multi-row order) so they never deadlock with checkout.
+  Admin operations lock their user rows `FOR UPDATE` in ascending ID order and never lock
+  products; `staff_separation` also means an Admin row is never a Buyer or Seller row.
+  No other code locks `checkout_attempts`.
+- Suspended Seller (T42, agreed with Roua, November 28): checkout reads the Seller's
+  CURRENT `suspended` flag from its locked user row (`FOR SHARE`, fresh read) after P3
+  and the one-seller check, before stock, coupon quote/redemption, gateway call or
+  order creation. A suspended Seller's products are refused whatever the cart or page
+  showed. Precise concurrency:
+  - suspension committed before checkout locks the Seller row: checkout waits if the
+    Admin transaction is still open, then reads `suspended=true` and refuses;
+  - checkout locked the Seller row first: the Admin's `FOR UPDATE` waits until checkout
+    commits or rolls back, so that one sale is ordered before the suspension; every
+    later checkout is refused.
+  Response: the existing checkout 403 `forbidden` ("This action is not permitted."). A
+  creator that has not dispatched retires its key: `payment_attempted=false` with the
+  `checkout_retired: true` proof, so the UI can start a corrected checkout. A resumed,
+  possibly charged attempt answers `payment_attempted=true` without proof and keeps its
+  key; the stored charge completes after reactivation or needs reconciliation (T40). It is a
+  business-state check on locked rows, like stock and the one-seller rule, not an
+  authorization policy: it adds no policy and writes no authorization-policy audit
+  event (the central guard and P3 still log their decisions). A configured "active
+  Seller" policy shared with Roua's guard-level hiding is a possible later refinement
+  with Zakaria. Replays of an order paid before the suspension still return it without a new
+  charge. Reactivation restores eligibility at once for products that are otherwise
+  published and eligible: no state is stored, but a key retired by the rejection stays
+  retired. No new endpoint, field, error code or permission. Roua owns the catalog,
+  search and direct product access hiding; a guard-level rejection there keeps the
+  guard's existing response.
 - Deployment (final independent review, November 28): never run pre-0005 and 0005
   checkout workers at the same time. Drain in-flight checkout requests, stop every
   pre-0005 marketplace worker, migrate, then start the new version before serving
@@ -420,8 +448,10 @@ Then repeat authorization/state/stock checks using those refreshed objects.
    replay its order; an unchanged retry of an unresolved attempt resumes it once the
    creator's lease is no longer valid. A creator that stops before payment retires the
    key (409 `checkout_retired` afterwards).
-4. Lock products in sorted ID order, then coupon if any. Recheck publication,
-   ownership policies, a single seller, stock, coupon eligibility, usage cap and buyer use.
+4. Lock the Buyer and Seller user rows (ascending ID, `FOR SHARE`), then products in
+   sorted ID order, then coupon if any. Recheck publication, ownership policies, a single
+   seller, an active (not suspended) Seller (T42), stock, coupon eligibility, usage cap
+   and buyer use.
    Inventory editing must take compatible locks; no stale pre-check is authoritative.
 5. Compute subtotal from stored cents. Percentage discount uses Decimal ROUND_HALF_UP
    to the cent; cap any discount at subtotal. Total must be nonnegative and within range.

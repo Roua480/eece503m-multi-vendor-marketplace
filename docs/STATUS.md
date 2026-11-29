@@ -151,6 +151,9 @@ T41 is mitigated by the existing Admin self-suspension control; named verificati
 is recorded in ACCEPTANCE.md. Joud's account/Admin/logout handlers take no product
 locks, so the L2 user-then-product lock pattern does not occur in those handlers.
 T42 remains with Roua/Abd Rahman; no decision is made on their behalf.
+Update (November 28): T42 is mitigated, not accepted. Abd Rahman's checkout rejects
+suspended Sellers' products on a locked, fresh Seller row (see ACCEPTANCE.md "T42
+checkout protection"); Roua hides them from the catalog, search and product pages.
 
 
 ## PR #19 review correction: invalid checkout input (November 27, 2026)
