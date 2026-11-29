@@ -167,7 +167,7 @@ the threat register. Use this checklist to find current implementation evidence.
 | T01–T07, T16, T17 | Central authorization and audit in PR #13. Joud completed locked session-denial logging in #14 and consolidated account/session and checkout recovery evidence in #28. |
 | T26 | [PR #27](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/27) added early IP budgets for the five POST routes described above. |
 | Real gateway and W4 | PRs #17 and #26 delivered real gateway integration and verification. See [W4 evidence](ACCEPTANCE.md#w4-final-verification-with-all-real-modules-abd-rahman-november-29-2026) for the real-gateway Section 2 PostgreSQL scenario. |
-| T42 | [PR #29](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/29) merged the checkout suspension check with PostgreSQL race tests. Catalog, search and direct-product visibility and combined verification remain pending. |
+| T42 | [PR #29](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/29) merged the checkout suspension check with PostgreSQL race tests. Roua has prepared catalog/search/direct-product visibility locally on `codex/roua-t42-catalog` (not yet pushed/merged); see [catalog evidence](ACCEPTANCE.md#t42-catalog-visibility-roua-november-29-2026). Final combined browser/CI verification remains pending. |
 
 ### Rehearsal already performed
 

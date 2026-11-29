@@ -1942,3 +1942,84 @@ Local validation of this documentation handoff: `python -m ruff check .`,
 environment lacks `flask_login`; no new backend or PostgreSQL pass is claimed.
 The documentation diff was self-reviewed; a separate AI diff review and remote
 CI on this branch have not been performed.
+
+
+## T42 catalog visibility (Roua, November 29, 2026)
+
+Base: main `b6e5606`, after Abd Rahman's merged T42 checkout PR #29 and Zakaria's
+submission runbook #30. Roua's branch is `codex/roua-t42-catalog`; local only.
+This supersedes historical notes that T42 has no recorded decision: mitigation,
+not acceptance. It does not supersede PR #29's checkout implementation or W4 results.
+
+`marketplace/routes.py::public_products_query` joins Product to User and excludes
+suspended Sellers before ID ordering/limiting for HTML/JSON catalog/search and
+checkout selection. `product_context` uses a current DB suspension scalar to hide
+direct public/Buyer access with 404. Central P1 keeps Draft/owner rules; Admin's
+existing Published access remains. Suspension never rewrites publication status.
+The checkout/P3 context is unchanged, preserving paid replay and T12/T40 recovery.
+No checkout/gateway/coupon/inventory/model/migration/configuration change is included.
+
+| Threat / sequence | Expected safe result | Named test (SQLite HTTP unless noted) |
+| --- | --- | --- |
+| T42 browse/search/direct reads after suspension | Excluded for Visitor/Buyer/other Seller/Finance; direct 404 except Admin Published access; reactivation restores Published visibility | `test_suspension_hides_catalog_and_search_then_reactivation_restores` (five cases) |
+| T01/T42 checkout selection and Draft reactivation | Suspended product absent from selection; Draft stays hidden after reactivation | `test_checkout_selection_hides_suspended_seller_and_drafts_stay_hidden` |
+| T01/T07 own-product access | Seller reads own Draft/Published; suspended Seller's session is denied | `test_seller_own_draft_and_published_access_preserved` |
+| T42 real Admin suspend/reactivate | Hidden with unchanged publication; rejected purchase has retirement proof/no charge/order/stock effects, then one purchase succeeds after reactivation | `test_admin_suspend_reactivate_changes_visibility_without_publication_mutation` (real handlers/inventory/coupons, test gateway double) |
+| T06/T42 stale Seller identity-map object | Independent writer commits suspension; direct context still reads current DB scalar | `test_direct_visibility_reads_database_even_with_stale_seller_in_identity_map` (independent SQLAlchemy Session) |
+| T26/T42 more than 100 earlier hidden listings | Eligible later product remains in HTML/JSON catalog/search and checkout selection; filter precedes cap | `test_suspended_listings_are_filtered_before_the_cap` |
+
+All ten cases are in `tests/test_catalog_seller_suspension.py`. Focused command:
+`.venv/Scripts/python.exe -B -m pytest -p no:cacheprovider tests/test_catalog_seller_suspension.py tests/test_checkout_seller_suspension.py tests/test_contract.py -q`:
+22 passed, zero failed/skipped (8.38 s). This checks compatibility with the actual
+merged #29 tests without editing them. Other validation results are recorded below
+when complete; earlier branch counts are historical, not results for this split.
+
+The unchanged visibility implementation had a separate Codex review on November 28
+with no actionable findings, on the older integration base. This newer-base split,
+new cap regression and revised documentation have self-review only so far; no new
+independent review or remote CI is claimed. The original integration commits
+`7934c71`, `cb6ee14`, `c532fa5`, retained stash and byte-hashed backup are preserved;
+none of those checkout commits will be pushed from this branch. `lecture slides/`
+is untouched. Real-gateway evidence in #17/#26 and the earlier rehearsal are not a
+new combined browser test of this branch. T40 reconciliation remains manual.
+
+
+### Catalog branch final local validation
+
+Executed November 29 after the source/test changes above, on the `b6e5606` base:
+
+- `PYTHONDONTWRITEBYTECODE=1 .venv/Scripts/python.exe -B -m pytest -p no:cacheprovider -q`
+  (environment variable set separately in PowerShell): **1347 passed, 123 skipped**,
+  zero failures/errors, 499.20 s; all 1470 tests collected. Windows Python 3.13.9;
+  neither PostgreSQL test URL is set on the host. Every skip requires PostgreSQL.
+- `.venv/Scripts/python.exe .local/run_t42_catalog_pg_20261129.py`: **123 PostgreSQL
+  passed, 1347 deselected, zero failed/skipped**, 66.15 s, in a disposable Linux
+  Python 3.12 / PostgreSQL 17 runner. The inner command was `python -m pytest -m
+  postgres --tb=short -q -o cache_dir=/tmp/souq-pytest-cache`. This includes the
+  existing merged real-gateway/W4, checkout/suspension and retirement regressions;
+  the ten new visibility cases themselves use SQLite, not PostgreSQL or a browser.
+- That runner passed `python -m pip check`, marketplace and gateway Alembic
+  upgrade/head and drift checks, then downgrade/base and upgrade/head for both
+  histories. No schema drift. Only disposable databases were used; demo data and
+  volumes were untouched and owned QA containers/network were removed.
+- `.venv/Scripts/python.exe -m ruff check .` and `python -m ruff format --check .`
+  (using the same venv): passed, 117 files already formatted.
+- `node --test tests/account_ui.test.cjs tests/buyer_orders_ui.test.cjs tests/seller_ui.test.cjs tests/souq_theme.test.cjs`:
+  **102 passed**, zero failed/skipped.
+- `git diff --check`: passed. `marketplace/routes.py` is byte-identical to the
+  previously reviewed visibility implementation. Checkout code and its existing
+  SQLite/PostgreSQL tests have no diff against `b6e5606`.
+
+Logs: `.local/t42-catalog-full-20261129.log`,
+`.local/t42-catalog-postgres-running-20261129.log`,
+`.local/t42-catalog-postgres-20261129.json`. The first database attempt could not
+connect because Docker Desktop was stopped; it created no database or containers.
+Docker Desktop was then started and the complete isolated run above passed.
+Application/test files did not change during the final full run; only this
+validation record was added afterwards. No test was removed or weakened.
+
+The local review bundle `.local/t42-catalog-review-20261129.diff` includes the full
+base diff and both new files, excluding lecture slides. The local PR description
+is `.local/t42-catalog-pr-body-20261129.md`. No push, PR or merge occurred. Remote
+CI, a new independent review of this split and the combined browser/submission
+rehearsal remain outstanding; older reviews/rehearsals are not reused as new ones.

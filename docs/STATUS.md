@@ -279,7 +279,8 @@ ACCEPTANCE.md "W4 final verification with all real modules":
 - the extended live attack checklist (run output in the PR).
 
 The gateway-key conflict message now sends the Buyer to My orders instead of
-"Use a new checkout." T40 reconciliation remains manual; T42 is in Roua's PR.
+"Use a new checkout." T40 reconciliation remains manual. T42 checkout merged in PR #29; Roua owns
+the separate catalog visibility change documented below.
 
 ## Section 2 startup and rate-limit follow-up
 
@@ -300,3 +301,18 @@ T40 unmatched-charge reconciliation remains manual; shared log access/retention
 decisions remain with the team. Use http://127.0.0.1:5000 for the demo and
 Postman or Swagger for Admin/Finance. Recheck affected demo steps and CI on the
 exact submission commit after any further merge.
+
+
+## T42 catalog visibility (Roua, November 29, 2026)
+
+Abd Rahman's checkout protection is merged in PR #29. The separate local branch
+`codex/roua-t42-catalog`, based on main `b6e5606`, implements current-DB visibility
+for HTML/JSON catalog/search, direct product access and checkout selection. The
+filter runs before the 100-item cap. P1, Draft rules, own-Seller/Admin exceptions,
+account/session checks and publication state are preserved. Reactivation restores
+otherwise eligible listings. The merged checkout implementation and its tests are
+unchanged. T42 is mitigated, not risk-accepted; this catalog half is not yet pushed
+or merged. See ACCEPTANCE.md and T42_CATALOG_REVIEW.md for checks and limits.
+Real gateway/W4 evidence already exists in PRs #17/#26; a fresh combined browser
+rehearsal and CI on the final submission commit remain to be run. T40 unmatched
+charges still require same-key recovery or manual reconciliation.

@@ -173,7 +173,8 @@ paths:
       description: >-
         Buyer checkout UI validates the returned order ID, status and integer-cent
         total before saving completion or enabling a new purchase. Malformed success
-        responses retain the original key and request for recovery.
+        responses retain the original key and request for recovery. Product selection
+        excludes currently suspended Sellers (T42).
       tags:
       - Joud
       x-owner: Joud
@@ -1586,7 +1587,7 @@ paths:
     get:
       operationId: catalog_browse_GET__
       summary: catalog.browse
-      description: See shared business rules in CONTRACTS.md.
+      description: Public catalog/search excludes currently suspended Sellers using database state (T42); filter before the list cap.
       tags:
       - Roua
       x-owner: Roua
@@ -1632,7 +1633,7 @@ paths:
           minLength: 0
           maxLength: 160
         description: Case-insensitive literal substring of product name; only Published
-          products, at most 100.
+          products from active Sellers (T42), at most 100.
   /login:
     get:
       operationId: auth_login_GET__login
@@ -1752,7 +1753,7 @@ paths:
     get:
       operationId: catalog_browse_GET__api_products
       summary: catalog.browse
-      description: See shared business rules in CONTRACTS.md.
+      description: Published products from currently active Sellers only (T42); filter before the list cap.
       tags:
       - Roua
       x-owner: Roua
@@ -1798,12 +1799,12 @@ paths:
           minLength: 0
           maxLength: 160
         description: Case-insensitive literal substring of product name; only Published
-          products, at most 100.
+          products from active Sellers (T42), at most 100.
   /api/products/{product_id}:
     get:
       operationId: product_view_GET__api_products_product_id
       summary: product.view
-      description: See shared business rules in CONTRACTS.md.
+      description: Suspended Seller products return 404 to public/Buyer readers (T42). Owning Seller access and existing Admin Published access remain subject to central policy.
       tags:
       - Roua
       x-owner: Roua

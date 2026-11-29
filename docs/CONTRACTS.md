@@ -665,3 +665,21 @@ Requests blocked by authorization or CSRF consume that budget. A request
 blocked at this stage returns the usual 429 with a request ID, before any
 authorization decision. Existing endpoint and account limits still apply
 when the request reaches the view.
+
+
+### T42 catalog visibility (Roua, November 29, 2026)
+
+Catalog and search (HTML/JSON) and checkout selection exclude currently suspended
+Sellers by joining the database User row before ordering and the 100-item cap.
+Direct public/Buyer product requests return 404. Owning Sellers retain own-product
+access subject to their account/session checks; Admin retains Published access
+but gains no Draft access. Central P1 still decides Draft/ownership access.
+Suspension does not change publication status; reactivation restores visibility
+only for otherwise eligible products. Direct visibility reads the suspension scalar
+from the DB, avoiding a stale Seller object in the ORM identity map.
+
+This is the visibility half of the agreed T42 mitigation. Checkout enforcement is
+owned by Abd Rahman and merged in PR #29. The checkout/P3 context is unchanged so
+completed orders replay and unresolved keys reach the authoritative service.
+Coupon previews remain advisory. No new endpoint, grant, policy, model, migration,
+checkout lock or transaction behavior is introduced. T40 reconciliation stays manual.

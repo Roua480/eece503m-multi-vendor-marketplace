@@ -56,3 +56,16 @@ current session/retry controls and remaining limits. The append-only source is
 [SMS_ADDENDUM.txt](threat_model/SMS_ADDENDUM.txt); it is not a second register.
 Future model revisions should replace the agreed PDF deliberately and update
 these links. Keep executed feature evidence in ACCEPTANCE.md.
+
+
+## T42 catalog follow-up (November 29, 2026)
+
+The team chose mitigation for T42, superseding only the PDF's optional/open T42
+wording. Abd Rahman's locked checkout control is merged in PR #29. Roua's separate
+local catalog/search/direct-product and checkout-selection filters use current DB
+Seller suspension and retain central P1/session rules. No publication mutation or
+checkout change is included. Evidence is in ACCEPTANCE.md under "T42 catalog
+visibility"; the current split's review limits are in T42_CATALOG_REVIEW.md.
+This local work is not yet pushed/merged; final combined CI/browser evidence is
+not implied by prior rehearsal. T12/T40 same-key recovery and manual reconciliation
+remain with the merged checkout owner. The v2 PDF stays the single threat register.
