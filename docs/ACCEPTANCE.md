@@ -986,6 +986,10 @@ reactivation (T40). The real-gateway W4 run is in PR #26.
 
 ## Buyer orders and delivery evidence (Nour W3/W5)
 
+This is the original feature and fixture-based delivery record. The
+[final evidence index](#nour-final-submission-evidence) records the merge and
+subsequent real-payment lifecycle.
+
 November 25, 2026, on `nour/buyer-orders`. The three Buyer JSON operations and
 `GET /orders` use their existing actions and Order schema. History filters by the
 signed-in Buyer's ID in SQL, then sorts by ID and caps the result at 100. Detail
@@ -1472,6 +1476,10 @@ staff documentation access, API availability and durable payment recovery remain
 - Full Python suite before the final copy/spacing edits: 1294 passed, 103 PostgreSQL skips (included preexisting T42 work). This is historical local evidence, not the final isolated-head result. Final-head quality/PostgreSQL/Compose evidence is supplied by PR CI before merge. Browser rendering was not independently inspected.
 
 ## Nour payment gateway and client
+
+The following checkpoints retain their original test and review scope. See the
+[final evidence index](#nour-final-submission-evidence) for the merge, CI,
+real-payment delivery and Abd Rahman's completed W4 follow-up.
 
 W1 replaces the gateway stub using the existing Charge model and Alembic head.
 W2 installs the marketplace adapter at the coordinator's existing import path.
@@ -2047,3 +2055,31 @@ Latest-head `quality`, `postgres`, `compose-smoke` must pass before merge; CI an
 merge links are recorded in PR #31 rather than asserted before they finish.
 Final combined browser rehearsal and CI on the submission commit remain required.
 No new distributed T40 guarantee or live-deployment verification is claimed.
+
+## Nour final submission evidence
+
+This index supersedes the pending merge, approval, CI, real-payment delivery
+and W4 statements in Nour's historical checkpoints above. Each result applies
+to the revision and execution scope recorded here.
+
+| Work | Merged implementation and final evidence |
+| --- | --- |
+| Nour W3/W5 | [PR #16](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/16) merged at `b5cdb17`. The [Buyer feature record](#buyer-orders-and-delivery-evidence-nour-w3w5) includes author-run HTTP, rendering, browser and PostgreSQL coverage, including 1,245 Python passes with 89 PostgreSQL cases. It starts the lifecycle from a Paid fixture. The [independent review](#separate-independent-w3w5-review) reported 1,156 non-PostgreSQL Python and 38 Node passes, plus static checks. It inspected PostgreSQL and Compose, and a separate follow-up executed eight focused Python checks. [PR CI #59](https://github.com/Roua480/eece503m-multi-vendor-marketplace/actions/runs/45626495444) passed all three jobs on `909e18c`. |
+| Nour W1/W2 | [PR #17](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/17) merged at `25df149`. The [independent combined review](#independent-review-of-the-combined-gateway-and-retirement-flow) at `a4f84df` confirmed resolution of the duplicate-charge blocker. Independent results were 1,388 Python passes, including 120 PostgreSQL cases, plus 69 frontend passes, Ruff and both migration histories. The [author's full integration](#w1w2-integration-with-merged-prs-2224) at `d216b6a` passed 1,444 Python tests, 102 frontend tests, Compose smoke and the live payment-to-delivery lifecycle. The [author's targeted checks](#w1w2-integration-with-storefront-polish-pr-25) at `6a116eb` passed 257 focused Python tests, a separate 26-test PostgreSQL run, 102 frontend tests and static checks. |
+| W1/W2 GitHub CI | [Push CI #108](https://github.com/Roua480/eece503m-multi-vendor-marketplace/actions/runs/46230520687) and [PR CI #109](https://github.com/Roua480/eece503m-multi-vendor-marketplace/actions/runs/46230523856) each passed `quality`, `postgres` and `compose-smoke` on `6a116eb`. [Main CI #110](https://github.com/Roua480/eece503m-multi-vendor-marketplace/actions/runs/46231392584) passed the same three jobs on `25df149`. |
+| Abd Rahman W4 and final delivery | [PR #26](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/26) merged at `6e6022c`. The [W4 record](#w4-final-verification-with-all-real-modules-abd-rahman-november-29-2026) documents the [real-gateway Section 2 PostgreSQL scenario](../tests/test_w4_real_gateway_postgres.py), including real payment, Seller shipping and Buyer delivery. Abd Rahman recorded 27/27 live attack checks and seven browser checks, and corrected the gateway-conflict message to direct the Buyer to My orders. [PR CI #113](https://github.com/Roua480/eece503m-multi-vendor-marketplace/actions/runs/46262631261) passed all three jobs on `d07e401`. See also [Zakaria's Section 2 submission checklist](SECTION2_INTEGRATION.md#submission-evidence-and-demo-checklist). |
+
+Nour owns the gateway, its verified client and Buyer orders. Abd Rahman owns
+checkout coordination, lease fencing and W4. Joud owns Buyer checkout and
+recovery UI behavior. The earlier fixture lifecycle and 16/17 live probe retain
+their original scope. The later real-payment lifecycle and W4's 27/27 result
+are separate evidence.
+
+T40 still requires manual reconciliation when an existing gateway charge
+cannot be attached to a marketplace payment. When available, use the
+`payment_unrecorded` audit to correlate the gateway charge and marketplace
+payment by charge ID. The gateway client's connect and read-inactivity
+timeouts and response size limit provide no end-to-end deadline. Before
+serving traffic with migration 0005, drain
+in-flight requests, stop every pre-0005 checkout worker and preserve retirement
+tombstones. See the [single-version deployment requirement](../README.md#migrations).
