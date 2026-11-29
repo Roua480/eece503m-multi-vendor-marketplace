@@ -131,3 +131,17 @@ duplicate waits and frontend retention without retirement proof. Abd Rahman
 and Joud own the checkout and UI controls. Final independent review and CI
 remain pending for the integrated head. A charge without a marketplace payment
 remains a reconciliation case.
+
+
+## T42 catalog follow-up (November 29, 2026)
+
+The team chose mitigation for T42, superseding only the PDF's optional/open T42
+wording. Abd Rahman's locked checkout control is merged in PR #29. Roua's separate
+catalog/search/direct-product and checkout-selection filters in PR #31 use current DB
+Seller suspension and retain central P1/session rules. No publication mutation or
+checkout change is included. Evidence is in ACCEPTANCE.md under "T42 catalog
+visibility"; the current split's review limits are in T42_CATALOG_REVIEW.md.
+PR #31 records its latest-head CI and merge status; the fresh independent Codex
+review found no actionable findings. Final combined browser/submission evidence
+is not implied by prior rehearsal. T12/T40 same-key recovery and manual reconciliation
+remain with the merged checkout owner. The v2 PDF stays the single threat register.

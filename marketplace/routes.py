@@ -15,7 +15,26 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 def product_context(product_id):
-    return {"resource": db.session.get(Product, product_id)}
+    from flask_login import current_user
+
+    product = db.session.get(Product, product_id)
+    if product is not None:
+        # Query the column, not an identity-map User that may predate suspension.
+        suspended = db.session.scalar(select(User.suspended).where(User.id == product.seller_id))
+        owner = current_user.is_authenticated and current_user.id == product.seller_id
+        admin = current_user.is_authenticated and "Admin" in current_user.roles
+        if suspended is not False and not (owner or admin):
+            product = None
+    return {"resource": product}
+
+
+def public_products_query():
+    # Visibility only: suspension never rewrites Draft/Published state (T42).
+    return (
+        select(Product)
+        .join(User, User.id == Product.seller_id)
+        .where(Product.status == "Published", User.suspended.is_(False))
+    )
 
 
 def order_context(order_id):
@@ -105,9 +124,8 @@ def register_routes(app):
 
         products = list(
             db.session.scalars(
-                select(Product)
+                public_products_query()
                 .where(
-                    Product.status == "Published",
                     Product.seller_id != current_user.id,
                     Product.stock > 0,
                 )
@@ -128,7 +146,7 @@ def register_routes(app):
         return jsonify(status="ok", service="marketplace")
 
     def published_query():
-        query = select(Product).where(Product.status == "Published")
+        query = public_products_query()
         term = request.args.get("q", "").strip()[:160]
         if term:
             query = query.where(Product.name.icontains(term, autoescape=True))
