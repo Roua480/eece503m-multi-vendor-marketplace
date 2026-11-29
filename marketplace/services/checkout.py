@@ -385,6 +385,54 @@ def _lock_actor(session, buyer_id):
     return actor
 
 
+def _lock_seller(session, seller_id):
+    # FOR SHARE, like the Buyer: an Admin suspension of this Seller (FOR UPDATE) either
+    # committed before this lock, and is read fresh here, or waits until checkout ends.
+    return session.scalars(
+        select(User)
+        .where(User.id == seller_id)
+        .with_for_update(read=True)
+        .execution_options(populate_existing=True)
+    ).one_or_none()
+
+
+def _lock_buyer_and_sellers(session, buyer_id, items):
+    """Lock the Buyer and the Sellers of the requested products, FOR SHARE (T42).
+
+    Rows are taken in ascending user ID order, the order Admin operations use for their
+    FOR UPDATE locks, so an Admin who is also a Seller cannot deadlock with checkout.
+    A product's seller_id is fixed at creation, so this unlocked read stays valid.
+    """
+    product_ids = [product_id for product_id, _ in items]
+    seller_ids = set(session.scalars(select(Product.seller_id).where(Product.id.in_(product_ids))))
+    actor, sellers = None, {}
+    for user_id in sorted({buyer_id, *seller_ids}):
+        if user_id == buyer_id:
+            actor = _lock_actor(session, buyer_id)
+        else:
+            sellers[user_id] = _lock_seller(session, user_id)
+    if actor is not None:
+        sellers.setdefault(buyer_id, actor)  # Self-purchase is denied by P3 anyway.
+    return actor, sellers
+
+
+def _require_active_seller(buyer_id, products, sellers):
+    """T42: never sell a suspended Seller's products, whatever the cart or page showed."""
+    seller_id = products[0].seller_id
+    seller = sellers.get(seller_id)
+    if seller is None or seller.suspended:
+        authorization_decision(
+            actor_id=buyer_id,
+            action="checkout.create",
+            allowed=False,
+            policy="T42",
+            reason="seller_suspended",
+            resource_type="Product",
+            resource_ids=sorted(product.id for product in products),
+        )
+        raise AuthorizationDenied()
+
+
 def _require_valid_session(actor, buyer_id, *, action="checkout.create"):
     # The HTTP guard can precede logout/password/phone changes or a lock wait.
     # Recheck the signed session against the fresh Buyer row before charging.
@@ -537,7 +585,7 @@ def _locked_checkout(session, ports, buyer_id, request, fingerprint, attempt, no
     # The route's unlocked pre-check loaded products into the identity map. Expire
     # everything so the locked SELECTs below repopulate from current committed rows.
     session.expire_all()
-    actor = _lock_actor(session, buyer_id)
+    actor, sellers = _lock_buyer_and_sellers(session, buyer_id, request.items)
     products = _locked_products(
         _in_transaction(
             session, ports.load_checkout_products, session, request.item_dicts(), lock=True
@@ -550,6 +598,7 @@ def _locked_checkout(session, ports, buyer_id, request, fingerprint, attempt, no
     seller_ids = {product.seller_id for product in products}
     if len(seller_ids) != 1:
         raise ValidationError("All products in an order must come from one seller.")
+    _require_active_seller(buyer_id, products, sellers)  # T42, before stock/coupon/charge.
     quantities = dict(request.items)
     if any(product.stock < quantities[product.id] for product in products):
         raise ConflictError("Insufficient stock for one or more products.")

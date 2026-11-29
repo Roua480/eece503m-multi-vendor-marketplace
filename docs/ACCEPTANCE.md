@@ -925,6 +925,59 @@ deployment rule).
 Rows written between migrations 0004 and 0005 have no token; they are held while their
 lease is live and resumable afterwards. Gateway W2/W4 reruns with Nour's real client are still pending.
 
+### T42 checkout protection for suspended Sellers (Abd Rahman, November 28, 2026)
+
+**Decision.** The team mitigates T42 rather than accepting it. Roua hides suspended
+Sellers' products from Buyer catalog, search and direct product access. Checkout is the
+authoritative backstop.
+
+**Control** (`marketplace/services/checkout.py`).
+
+1. `_lock_buyer_and_sellers` reads the requested products' `seller_id` (fixed at product
+   creation), then locks the Buyer and Seller user rows `FOR SHARE` in ascending user ID
+   order, with `populate_existing`, before the product locks.
+2. `_require_active_seller` runs after P3 and the one-seller check. It runs before stock
+   checks, the coupon quote/redemption, the session recheck, the gateway call and order
+   creation. A suspended (or missing) Seller raises `AuthorizationDenied`. An
+   `authorization` audit event is written with policy `T42`, reason `seller_suspended`
+   and the product IDs.
+3. The response is the existing checkout 403 `forbidden`. A creator that stops here
+   retires its key (`payment_attempted=false` plus the `checkout_retired` proof). A
+   resumed, possibly charged attempt keeps `payment_attempted=true` and its key.
+4. Concurrency with the real Admin handler, which locks `{admin, target}` `FOR UPDATE` in
+   ascending ID order and never locks products:
+   - Suspension first: checkout's `FOR SHARE` waits for the Admin commit, then reads
+     `suspended=true` and refuses.
+   - Checkout first: the Admin waits until checkout ends, so that sale is ordered before
+     the suspension, and every later checkout is refused.
+   - No cycle is possible. Both sides take user rows in ascending order, and
+     `staff_separation` keeps Admin rows disjoint from Buyer/Seller rows.
+5. Transaction ownership, idempotency and payment binding are unchanged. The rejection
+   rolls back the main transaction, so nothing is charged, decremented or redeemed.
+6. Reactivation restores eligibility immediately, because nothing is stored. A key
+   retired by the rejection stays retired, so the Buyer starts a new checkout.
+
+**Tests.**
+
+| Test | Layer | Proves |
+| --- | --- | --- |
+| `tests/test_checkout_seller_suspension.py::test_already_suspended_seller_is_rejected_before_any_side_effect` | SQLite HTTP | 403, `payment_attempted=false`; no charge, order, stock change or coupon use (holds whichever layer rejects) |
+| `::test_cart_built_before_suspension_is_rejected_at_checkout` | SQLite HTTP | Page and coupon preview while active, suspension, then checkout: refused with no side effects |
+| `::test_suspension_committed_after_the_route_gate_is_seen_on_the_locked_row` | SQLite, independent Admin commit after the guard | Checkout's own locked read refuses: 403, retirement proof, retired attempt, T42 audit, no side effects |
+| `::test_reactivation_restores_eligibility_with_a_new_checkout` | SQLite HTTP | After reactivation the retired key stays closed; a new checkout succeeds |
+| `::test_order_paid_before_suspension_is_never_charged_again` | SQLite HTTP | An earlier paid order is replayed (or refused by the guard), never re-charged; new purchases are refused |
+| `::test_resumed_attempt_of_a_now_suspended_seller_keeps_recovery` | SQLite HTTP | A stored charge is not completed for a suspended Seller; `true`, no proof; recovered once after reactivation |
+| `tests/test_checkout_postgres.py::test_t42_suspension_committed_while_checkout_waits_rejects_the_checkout` | PostgreSQL threads, lock waiter observed | Suspension first: checkout waits on the Seller row, then 403; no charge, stock 50, coupon unused |
+| `tests/test_checkout_postgres.py::test_t42_checkout_holding_the_seller_lock_completes_before_admin_suspension` | PostgreSQL threads, real Admin endpoint | Checkout first: the Admin waits until checkout commits (201), then suspends (200); the next checkout is 403 |
+
+**Executed results.** To be filled from the PR run (local suite and the three CI jobs).
+
+**Limits.** The guard and catalog side is Roua's change. Until it merges, the guard
+allows these products and checkout refuses them. After it merges, a guard rejection
+returns the guard's existing response. A charge stored before the suspension cannot
+complete while the Seller stays suspended: it is reconciled or completed after
+reactivation (T40). W2/W4 reruns with the real gateway are still pending.
+
 ## Buyer orders and delivery evidence (Nour W3/W5)
 
 November 25, 2026, on `nour/buyer-orders`. The three Buyer JSON operations and
