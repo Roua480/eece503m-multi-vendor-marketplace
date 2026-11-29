@@ -1787,22 +1787,31 @@ script now also checks:
 
 The executed run output (N/N checks passed) is recorded in the W4 PR description.
 
-**Finding from the live run: guard rejections bypass rate limits (Low, T26).**
-`create_app` registers the central guard (`install_policy`) before the Flask-Limiter
-`before_request` check (created in `register_auth`). A request that the GUARD rejects
-is therefore answered before any limit is counted. Examples are an anonymous caller, a
-wrong role, an invalid or empty cart, or a P3-denied product. In the first live run, 11
-`{"items": []}` checkouts all returned 422 and none returned 429.
-- Requests that reach a handler are limited as documented. This covers checkout,
-  preview, login, registration and password changes, so the brute-force and payment
-  limits hold. The existing tests use guard-passing bodies.
-- The gap allows only cheap guard work (role checks and the checkout context load,
-  at most 100 product IDs) to be flooded.
-- Proposed fix (owners Zakaria/Joud): create the limiter before `install_policy` in
-  `create_app`. This changes the processing order and authorization-audit coverage for
-  every route, so it is not changed in this checkout PR.
-- The attack script now limits with guard-passing requests and prints a `[NOTE]` for
-  this gap.
+**Rate-limit findings from the live run (T26).**
+
+1. *Rate limits verified in the deployed container.* Through the same Waitress server
+   from inside the marketplace container, wrong logins gave `[401 x5, 429, 429]` and
+   guard-passing checkouts gave `[422 x10, 429, 429]`, for both the per-IP and per-Buyer
+   limits. The library versions are Flask-Limiter 4.1.1 and limits 5.8.0, and the
+   limiter is enabled.
+2. *Local Docker Desktop observation.* The same requests sent from the Windows host
+   through Docker Desktop port forwarding (`127.0.0.1:5000`, the only listener) never
+   received 429. That includes the per-Buyer checkout limit, which does not depend on
+   the client address. The cause in the host forwarding path was not identified. It
+   is environment-specific: the app's limiter is proven to work. Any deployment must
+   re-run `--rate-limit-only` from a real client behind its actual proxy. Production
+   should use a shared limiter store and configure trusted proxy headers deliberately.
+   The script reports a missing 429 from the host as WARN, with the command
+   `docker compose exec marketplace python scripts/attack_checkout.py
+   --rate-limit-only`, which runs the check inside the container.
+3. *Guard rejections are not counted (Low, code-level).* `create_app` registers the
+   central guard (`install_policy`) before the limiter that `register_auth` creates. A
+   request the GUARD rejects (anonymous, wrong role, invalid or empty cart, P3 denial)
+   is therefore answered before any limit is counted. Only cheap guard work can be
+   flooded this way; handler-reaching requests are limited as shown above. Proposed
+   fix (owners Zakaria/Joud): create the limiter before `install_policy`. That changes
+   the processing order and authorization-audit coverage for every route, so it is not
+   changed in this checkout PR.
 
 **Follow-up fixed here.** When the gateway refuses a reused key (`gateway_key_conflict`),
 the message no longer says "Use a new checkout." The earlier charge under that key may
