@@ -279,9 +279,12 @@ module is unavailable. Signatures are exactly as in the table.
   creator that has not dispatched retires its key: `payment_attempted=false` with the
   `checkout_retired: true` proof, so the UI can start a corrected checkout. A resumed,
   possibly charged attempt answers `payment_attempted=true` without proof and keeps its
-  key; the stored charge completes after reactivation or needs reconciliation (T40). The
-  denial is audited (`authorization`, policy `T42`, reason `seller_suspended`, product
-  IDs). Replays of an order paid before the suspension still return it without a new
+  key; the stored charge completes after reactivation or needs reconciliation (T40). It is a
+  business-state check on locked rows, like stock and the one-seller rule, not an
+  authorization policy: it adds no policy and writes no authorization-policy audit
+  event (the central guard and P3 still log their decisions). A configured "active
+  Seller" policy shared with Roua's guard-level hiding is a possible later refinement
+  with Zakaria. Replays of an order paid before the suspension still return it without a new
   charge. Reactivation restores eligibility at once for products that are otherwise
   published and eligible: no state is stored, but a key retired by the rejection stays
   retired. No new endpoint, field, error code or permission. Roua owns the catalog,

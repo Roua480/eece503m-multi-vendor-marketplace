@@ -419,6 +419,11 @@ def _wait_for_attempt_lock_waiter(engine, timeout=10):
     )
 
 
+def _wait_for_user_row_waiter(engine, timeout=10):
+    """True once a backend waits on a users-row lock (FOR SHARE or FOR UPDATE)."""
+    return _wait_for_waiter(engine, " AND query ILIKE '%FROM users%FOR %'", timeout)
+
+
 def _wait_for_waiter(engine, extra, timeout):
     deadline = time.monotonic() + timeout
     with engine.connect() as observer:
@@ -596,6 +601,10 @@ def test_attempt_lock_timeout_does_not_leak_to_product_locks(world, monkeypatch)
     assert gateway.calls == 1
 
 
+def _buyer_id(app, world):
+    return db.session.scalar(select(User.id).where(User.email == world["buyers"][0]))
+
+
 def _seller_of(app, product_id):
     with app.app_context():
         return db.session.get(Product, product_id).seller_id
@@ -632,15 +641,20 @@ def test_t42_suspension_committed_while_checkout_waits_rejects_the_checkout(worl
         thread = threading.Thread(target=run)
         thread.start()
         try:
-            assert _wait_for_lock_waiter(engine), "checkout did not wait on the Seller row"
+            assert _wait_for_user_row_waiter(engine), "checkout did not wait on the Seller row"
         finally:
             transaction.commit()
             thread.join(timeout=30)
     assert not failures, failures
     assert results and results[0][0] == 403, results
     assert results[0][1]["error"]["details"]["payment_attempted"] is False
+    assert results[0][1]["error"]["details"]["checkout_retired"] is True
     assert gateway.calls == 0
     with app.app_context():
+        attempt = db.session.scalar(
+            select(CheckoutAttempt).where(CheckoutAttempt.buyer_id == _buyer_id(app, world))
+        )
+        assert attempt.retired_at is not None and attempt.order_id is None
         assert db.session.get(Product, product).stock == 50
         coupon = db.session.scalar(select(Coupon).where(Coupon.code == world["coupon"]))
         assert coupon.uses_count == 0
@@ -712,7 +726,7 @@ def test_t42_checkout_holding_the_seller_lock_completes_before_admin_suspension(
         checkout.start()
         assert entered.wait(10), "checkout did not reach the gateway"
         suspend.start()
-        assert _wait_for_lock_waiter(engine), "the suspension did not wait for checkout"
+        assert _wait_for_user_row_waiter(engine), "the suspension did not wait for checkout"
         assert suspend.is_alive()
     finally:
         release.set()

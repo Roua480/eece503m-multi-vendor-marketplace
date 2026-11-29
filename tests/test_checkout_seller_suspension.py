@@ -125,10 +125,11 @@ def test_suspension_committed_after_the_route_gate_is_seen_on_the_locked_row(
     _assert_nothing_happened(app, gateway, product_id, uses_before)
     with app.app_context():
         assert db.session.scalar(select(CheckoutAttempt)).retired_at is not None
-    denials = [r for r in audit if r.get("reason") == "seller_suspended"]
-    assert len(denials) == 1
-    assert denials[0]["policy"] == "T42" and denials[0]["decision"] == "deny"
-    assert denials[0]["resource_ids"] == [product_id]
+    # A business-state check (like stock), not a policy: no invented "T42" policy is
+    # logged; the central guard's own P3 decision for this request was "allow".
+    assert not [r for r in audit if r.get("policy") == "T42"]
+    p3 = [r for r in audit if r.get("action") == "checkout.create" and r.get("policy") == "P3"]
+    assert p3 and all(r["decision"] == "allow" for r in p3)
 
 
 def test_reactivation_restores_eligibility_with_a_new_checkout(
