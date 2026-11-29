@@ -631,6 +631,10 @@ def test_same_key_retry_after_price_change_is_refused_without_new_charge(app, cl
     retry = post(client, payload)
     assert retry.status_code == 409
     assert "different details" in retry.json["error"]["message"]
+    # The earlier charge may exist without an order (T40): never advise a blind restart.
+    assert "Check My orders" in retry.json["error"]["message"]
+    assert retry.json["error"]["details"]["payment_attempted"] is True
+    assert "checkout_retired" not in retry.json["error"]["details"]
     assert len(gateway.charges) == 1  # The gateway refused; no second charge exists.
     stored = next(iter(gateway.charges.values()))
     assert stored["amount_cents"] == 2000

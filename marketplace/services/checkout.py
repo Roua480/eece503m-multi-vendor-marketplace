@@ -445,11 +445,12 @@ def _charge(session, ports, charge_request):
         raise
     except ConflictError as exc:
         # Same buyer key, different amount/card than the charge the gateway stored.
-        # The gateway refused, so nothing new was charged. Fixed message: never echo
-        # gateway text to the browser.
+        # The gateway refused, so nothing new was charged now, but the EARLIER charge
+        # under this key may exist without an order (T40). So never tell the Buyer to
+        # just start over; point to My orders. Fixed text: never echo gateway text.
         raise GatewayConflict(
             "This checkout key was already used for a payment with different details. "
-            "Use a new checkout."
+            "Check My orders before paying again; an earlier payment may need review."
         ) from exc
     except Exception as exc:
         raise PaymentVerificationError("Gateway call failed.") from exc
