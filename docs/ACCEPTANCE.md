@@ -73,23 +73,23 @@ races in `tests/test_coupons_postgres.py`, so the CI `postgres` job on this head
 current PostgreSQL evidence. No threat is closed by this evidence until the W4 rerun
 with real modules. Real-gateway evidence was added separately in PR #26 (see "W4 final verification"); the tests named here keep their original setup.
 
-Update, November 29, 2026 (branch `mhamad/finance-actor-recheck`, rebased on `main`
-at `c21feeb`; tests below ran at `6929668`, and only documentation changed since). Since PR #9, "fakes" in the rows below means the gateway only:
-checkout runs with Roua's real inventory and the real coupon module. This branch
-adds the Section 2 Finance actor recheck (T06/T07/T16 row below). It changes only
-coupon creation, so the real-gateway coupon evidence of PRs #17 and #26 stands
-("W4 final verification": `test_gateway_postgres.py::test_checkout_races_using_real_gateway`
-for the last-coupon and per-buyer races, and the Section 2 real-gateway scenario for
-coupon reuse and a declined card with a coupon).
+Update, November 29, 2026 (Finance actor recheck, rebased on `main` at `c21feeb`).
+Since PR #9, "fakes" in the rows below means the gateway only: checkout runs with
+Roua's real inventory and the real coupon module. This change adds the Section 2
+Finance actor recheck (T06/T07/T16 row below). It changes only coupon creation, so
+the real-gateway coupon evidence of PRs #17 and #26 stands ("W4 final verification":
+`test_gateway_postgres.py::test_checkout_races_using_real_gateway` for the
+last-coupon and per-buyer races, and the Section 2 real-gateway scenario for coupon
+reuse and a declined card with a coupon).
 
-Results: Ruff check and format pass;
-`python -m pytest -m "not postgres"`: 1352 passed; browser-controller tests pass
-(account 86, buyer orders 2, seller 9, theme 5). PostgreSQL was last run locally on
-November 28 before the rebase (`main` at `9e3839f`): 103 passed, including the
-four new lock-wait cases and every coupon race. Local Docker was unavailable for a
-rerun after the rebase, so the CI `postgres` job on this PR's head is the current
-PostgreSQL evidence. The new recheck tests fail when the handler's locked recheck
-is removed (checked on SQLite and PostgreSQL).
+Results on the branch head (after the independent-review fixes): Ruff check and
+format pass; `python -m pytest -m "not postgres"`: 1353 passed. Browser-controller
+tests pass (account 86, buyer orders 2, seller 9, theme 5). PostgreSQL ran locally
+only on November 28, on this change before its rebase (`main` at `9e3839f`): 103
+passed, including the four new lock-wait cases and every coupon race. Local Docker
+was unavailable afterwards, so the CI `postgres` job on this PR's head is the
+current PostgreSQL evidence. The new recheck tests fail when the handler's locked
+recheck is removed (checked on SQLite and PostgreSQL).
 
 | Threat | Attack or request | Expected safe outcome | Control code | Named tests | Layer | Remaining limits |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -100,8 +100,8 @@ is removed (checked on SQLite and PostgreSQL).
 | T20 | Preview a cart from two sellers or above stock; a declined card with a coupon | Preview applies checkout's one-seller (422) and stock (409) rules; a decline stores Failed and leaves `uses_count` and `coupon_uses` unchanged | `preview_coupon`; redemption only after approval in the coordinator | `test_coupons.py::test_preview_applies_checkout_cart_rules`, `::test_declined_checkout_neither_redeems_nor_audits_a_use`; `test_checkout.py::test_declined_card_creates_failed_order_and_leaves_stock_and_coupon` (now with the real coupon module) | HTTP with fakes | Real-gateway evidence was added separately in PR #26; the declined-with-coupon case runs through the real gateway in `test_w4_real_gateway_postgres.py` |
 | T25 | Finance lists payments; a Buyer, Seller or Admin tries | Finance gets IDs, status, amount, currency and time only, no contact data or address; every other role 403 | `payment_json` in `coupon_routes.py` | `test_coupons.py::test_finance_lists_payments_with_amounts_and_ids_only`, `::test_only_finance_can_view_payments`, `::test_admin_cannot_view_payments_and_visitor_must_log_in`, `::test_payment_list_is_capped_at_100` | HTTP | Capped at 100 with no pagination yet. Matches the 12B T25 proposal "Finance: amounts and IDs", which the team has not yet recorded as a decision |
 | T03, T17 | A dual-role Seller previews their own or a Draft product; Admin creates a coupon (section 11 row 16) | 403 denied by P3; 403 denied by RBAC | Central guard (`@protected`) on both routes | `test_coupons.py::test_preview_is_governed_by_rbac_and_p3`, `::test_admin_is_denied_coupon_creation_by_rbac`, `::test_only_finance_can_create_coupons` | HTTP; live Compose probe (Admin create 403) | None specific to coupons |
-| T27 | One person registers many Buyer accounts to farm one coupon | Loss bounded by the global cap, which holds under races; with the verified-phone gate on, one redemption per verified phone across accounts | `coupon_usage_bounds` check constraint (`models.py`) and the conditional counter update; Joud's verified-phone gate in `quote_coupon`/`redeem_coupon` (checked under the coupon row lock, backed by the unique `coupon_once_per_phone`) | `test_constraints.py::test_coupon_usage_cap_is_a_database_constraint`; `test_coupons_postgres.py::test_many_buyers_racing_for_a_two_use_coupon_redeem_it_exactly_twice`, `::test_accounts_sharing_a_verified_phone_race_for_only_one_redemption` | PostgreSQL with fakes | **Decided: mitigate, not accept** (Joud, PR #12, November 22). The phone gate is off by default (`COUPON_REQUIRE_VERIFIED_PHONE=false`) and not live-tested because no SMS provider account exists. Several or recycled numbers still get through, so T27 is partly mitigated, not closed. See [Verified-phone promotion evidence](#verified-phone-promotion-evidence-t07-t15-t27) |
-| T06, T07, T16 | A Finance officer is suspended, loses the Finance role, or has their session revoked or expire after the central guard allowed coupon creation (section 2 integration follow-up) | 403 `forbidden`; no coupon row and no `coupon_created` event; the guard's allow followed by exactly one final denial, correlated to the response's request ID | `coupon_routes.py` `coupon_create`: `_lock_actor` (User `FOR SHARE`, `populate_existing`), then `auth.authorize_account` (session checks, then central `authorize`) before `create_coupon`; the handler still owns the commit | `test_coupons.py::test_coupon_create_rechecks_the_locked_finance_actor` (version, suspension, role, expiry), `::test_coupon_create_share_locks_the_actor_before_touching_coupons`, `::test_finance_creates_a_coupon_and_the_event_is_audited` (two allows); `test_coupons_postgres.py::test_finance_create_waiting_on_the_actor_lock_sees_the_committed_change` (real lock wait: suspension, version, role, valid control) | HTTP; PostgreSQL | The payment list is read-only and relies on the guard's check, like the other list endpoints. Preview is read-only; checkout rechecks its own locked Buyer row |
+| T27 | One person registers many Buyer accounts to farm one coupon | Loss bounded by the global cap, which holds under races; with the verified-phone gate on, one redemption per verified phone across accounts | `coupon_usage_bounds` check constraint (`models.py`) and the conditional counter update; Joud's verified-phone gate in `quote_coupon`/`redeem_coupon` (checked under the coupon row lock, backed by the unique `coupon_once_per_phone`) | `test_constraints.py::test_coupon_usage_cap_is_a_database_constraint`; `test_coupons_postgres.py::test_many_buyers_racing_for_a_two_use_coupon_redeem_it_exactly_twice`, `::test_accounts_sharing_a_verified_phone_race_for_only_one_redemption` | PostgreSQL with fakes | Joud's PR #12 (November 22) chose verified-phone mitigation rather than accepting the residual; no section 12B acceptance is recorded. The phone gate is off by default (`COUPON_REQUIRE_VERIFIED_PHONE=false`) and not live-tested because no SMS provider account exists. Several or recycled numbers still get through, so T27 is partly mitigated, not closed. See [Verified-phone promotion evidence](#verified-phone-promotion-evidence-t07-t15-t27) |
+| T06, T07, T16 | A Finance officer is suspended, loses the Finance role, or has their session revoked or expire after the central guard allowed coupon creation (section 2 integration follow-up) | 403 `forbidden`; no coupon row and no `coupon_created` event; the guard's allow followed by exactly one final denial, correlated to the response's request ID | `coupon_routes.py` `coupon_create`: `_lock_actor` (User `FOR SHARE`, `populate_existing`), then `auth.authorize_account` (session checks, then central `authorize`) before `create_coupon`; the handler still owns the commit | `test_coupons.py::test_coupon_create_rechecks_the_locked_finance_actor` (version, suspension, role, expiry), `::test_coupon_create_share_locks_the_actor_before_touching_coupons`, `::test_database_failure_after_the_lock_creates_nothing_and_hides_the_error`, `::test_finance_creates_a_coupon_and_the_event_is_audited` (two allows); `test_coupons_postgres.py::test_finance_create_waiting_on_the_actor_lock_sees_the_committed_change` (real lock wait: suspension, version, role, valid control) | HTTP; PostgreSQL | The payment list is read-only and relies on the guard's check, like the other list endpoints. Preview is read-only; checkout rechecks its own locked Buyer row |
 
 ### Inventory service evidence (Roua, `codex/roua-inventory`, November 22, 2026)
 

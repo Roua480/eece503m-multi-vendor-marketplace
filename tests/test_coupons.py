@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 import yaml
 from sqlalchemy import event, func, select, update
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from marketplace import auth
@@ -506,6 +507,25 @@ def test_coupon_create_rechecks_the_locked_finance_actor(
         event.remove(Session, "do_orm_execute", after_guard)
     assert fired, "the handler never locked its actor row"
     finance_create_denied(app, client, response, audit, ids["finance"], expected_decision)
+
+
+def test_database_failure_after_the_lock_creates_nothing_and_hides_the_error(
+    app, client, audit, monkeypatch
+):
+    login(client, "finance")
+    audit.clear()
+
+    def fail_commit(session):
+        raise SQLAlchemyError("Secret internal database exception text")
+
+    monkeypatch.setattr(Session, "commit", fail_commit)
+    response = create(client, definition())
+    monkeypatch.undo()
+    assert response.status_code == 500, response.json
+    assert response.json["error"]["code"] == "internal_error"
+    assert "Secret" not in response.text
+    assert count(app, Coupon, Coupon.code == "SPRING25") == 0
+    assert not [r for r in audit if r["event"] == "coupon_created"]
 
 
 def test_coupon_create_share_locks_the_actor_before_touching_coupons(app, client):

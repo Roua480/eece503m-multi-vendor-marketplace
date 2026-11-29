@@ -10,6 +10,7 @@ from flask import g, jsonify, request
 from flask_limiter.util import get_remote_address
 from flask_login import current_user
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 
 from marketplace.audit import emit
 from marketplace.auth import authorize_account
@@ -109,6 +110,12 @@ def register_coupons(app, checkout_context):
         except AuthorizationDenied:
             session.rollback()
             return error("forbidden", "This action is not permitted.", 403)
+        except SQLAlchemyError:
+            # Lock timeout, deadlock or commit failure: release the actor lock now and
+            # answer the fixed envelope, never the database's own message.
+            session.rollback()
+            app.logger.error("Coupon creation could not be persisted.")
+            return error("internal_error", "An internal error occurred.", 500)
         body = {"coupon": coupon_json(coupon)}
         try:  # After commit only: log what was actually created.
             emit(
