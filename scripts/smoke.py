@@ -6,7 +6,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-BASE = "http://localhost:5000"
+BASE = "http://127.0.0.1:5000"
 
 
 def main():

@@ -16,7 +16,7 @@ python scripts/dev.py
 This generates local `.env` secrets if missing, builds both Flask services, starts
 their separate PostgreSQL databases, applies both migration histories, adds demo
 fixtures, and waits for readiness. It does not overwrite an existing `.env`.
-Open **http://localhost:5000**. First image downloads can take several minutes.
+Open **http://127.0.0.1:5000**. First image downloads can take several minutes.
 
 ```sh
 python scripts/smoke.py
@@ -122,7 +122,7 @@ For JSON login, retain cookies, get `/api/auth/csrf`, then send its token in
 mutating requests. A PowerShell example:
 
 ```powershell
-$base = 'http://localhost:5000'
+$base = 'http://127.0.0.1:5000'
 $csrf = Invoke-RestMethod "$base/api/auth/csrf" -SessionVariable demoSession
 $body = @{ email = 'buyer@demo.local'; password = 'DemoOnly-503M!2026' } | ConvertTo-Json
 Invoke-RestMethod "$base/api/auth/login" -Method Post -WebSession $demoSession -ContentType 'application/json' -Headers @{ 'X-CSRFToken' = $csrf.csrf_token } -Body $body

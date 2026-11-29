@@ -42,7 +42,7 @@ def main():
         )
         if result.returncode:
             raise SystemExit(result.returncode)
-        print("Marketplace ready: http://localhost:5000 | Logs: docker compose logs -f")
+        print("Marketplace ready: http://127.0.0.1:5000 | Logs: docker compose logs -f")
 
 
 if __name__ == "__main__":

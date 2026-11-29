@@ -628,3 +628,10 @@ User-requested correction: successful form POST `/login` redirects (302) to `/`.
 An Admin still requiring credential bootstrap retains the permitted `/api/auth/me`
 landing so the reset gate is preserved. The destination is fixed by server state;
 client `next` parameters are not used. JSON POST `/api/auth/login` remains unchanged.
+
+For the local marketplace, an early source-IP budget applies separately to
+each POST login, checkout, checkout retirement and coupon preview route.
+Requests blocked by authorization or CSRF consume that budget. A request
+blocked at this stage returns the usual 429 with a request ID, before any
+authorization decision. Existing endpoint and account limits still apply
+when the request reaches the view.

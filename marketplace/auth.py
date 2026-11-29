@@ -5,7 +5,6 @@ import hmac
 import time
 
 from flask import current_app, jsonify, request, session
-from flask_limiter import Limiter
 from flask_limiter.util import get_remote_address
 from flask_login import current_user, login_user, logout_user
 from flask_wtf.csrf import generate_csrf
@@ -99,8 +98,7 @@ def user_json(user):
 
 
 def register_auth(app):
-    limiter = Limiter(key_func=get_remote_address, app=app, default_limits=[])
-    app.extensions["team_limiter"] = limiter
+    limiter = app.extensions["team_limiter"]
     account_limit = limiter.shared_limit(
         "10 per 15 minutes", scope="login-account", key_func=login_account_key
     )
