@@ -1787,6 +1787,23 @@ script now also checks:
 
 The executed run output (N/N checks passed) is recorded in the W4 PR description.
 
+**Finding from the live run: guard rejections bypass rate limits (Low, T26).**
+`create_app` registers the central guard (`install_policy`) before the Flask-Limiter
+`before_request` check (created in `register_auth`). A request that the GUARD rejects
+is therefore answered before any limit is counted. Examples are an anonymous caller, a
+wrong role, an invalid or empty cart, or a P3-denied product. In the first live run, 11
+`{"items": []}` checkouts all returned 422 and none returned 429.
+- Requests that reach a handler are limited as documented. This covers checkout,
+  preview, login, registration and password changes, so the brute-force and payment
+  limits hold. The existing tests use guard-passing bodies.
+- The gap allows only cheap guard work (role checks and the checkout context load,
+  at most 100 product IDs) to be flooded.
+- Proposed fix (owners Zakaria/Joud): create the limiter before `install_policy` in
+  `create_app`. This changes the processing order and authorization-audit coverage for
+  every route, so it is not changed in this checkout PR.
+- The attack script now limits with guard-passing requests and prints a `[NOTE]` for
+  this gap.
+
 **Follow-up fixed here.** When the gateway refuses a reused key (`gateway_key_conflict`),
 the message no longer says "Use a new checkout." The earlier charge under that key may
 exist without an order (T40), so it now points the Buyer to My orders. The response
