@@ -11,6 +11,7 @@ Some cases consume demo stock/coupons, hence the fresh stack. Checkout is limite
 
 import http.cookiejar
 import json
+import os
 import socket
 import threading
 import time
@@ -18,7 +19,9 @@ import urllib.error
 import urllib.request
 import uuid
 
-BASE = "http://localhost:5000"
+# 127.0.0.1, not "localhost": on the W4 Windows host, "localhost" did not consistently
+# reach the Compose marketplace process (see ACCEPTANCE W4 rate-limit findings).
+BASE = os.environ.get("MARKETPLACE_URL", "http://127.0.0.1:5000")
 PASSWORD = "DemoOnly-503M!2026"
 RESULTS = []
 
@@ -155,13 +158,18 @@ def main():
     )
     check("Checkout without CSRF token -> 400", status == 400, f"-> {status}")
 
-    # The gateway is private to the Compose network: unreachable from this machine.
-    try:
-        socket.create_connection(("127.0.0.1", 5001), timeout=2).close()
-        reachable = True
-    except OSError:
-        reachable = False
-    check("Gateway not reachable from the host (port 5001)", not reachable)
+    # The gateway is private to the Compose network (compose.yaml publishes no gateway
+    # port). Probe its service port on both loopback families from this machine.
+    reachable = []
+    for family, address in ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")):
+        try:
+            with socket.socket(family, socket.SOCK_STREAM) as probe:
+                probe.settimeout(2)
+                probe.connect((address, 5001))
+                reachable.append(address)
+        except OSError:
+            pass
+    check("Gateway not reachable from the host (port 5001)", not reachable, str(reachable))
 
     last = product(buyer, "Last Unit")
     if last["stock"] != 1:
@@ -183,7 +191,7 @@ def main():
         check("Stock never negative", product(buyer, "Last Unit")["stock"] == 0)
 
     # W4: a double-click / duplicate tab sends the SAME key twice at the same instant.
-    # The creator lease makes the duplicate wait: one order, one real charge.
+    # The creator lease makes the duplicate wait: one order, stock decreased once.
     print("       (waiting 61 s so the duplicate pair starts in a fresh rate-limit window)")
     time.sleep(61)
     duplicate = body(notebook["id"])
@@ -205,35 +213,20 @@ def main():
         product(buyer, "Demo Notebook")["stock"] == stock_before - 1,
     )
 
-    rate_limits(buyer, notebook, from_host=True)
+    rate_limits(buyer, notebook)
     print("[NOTE] Guard-rejected requests are not counted by the limiter (see ACCEPTANCE W4).")
     print(f"\n{sum(RESULTS)}/{len(RESULTS)} checks passed. Show `docker compose logs marketplace`.")
 
 
-def rate_limits(buyer, notebook, from_host=False):
-    """Login (5/min per IP) and checkout (10/min per IP and per Buyer) limits.
-
-    Requests sent from a Windows host through Docker Desktop port forwarding were not
-    limited in the W4 run, while the same requests through the same Waitress server
-    from inside the container were. So, from the host, a missing 429 is a WARN with
-    the command to verify inside the container instead of a FAIL.
-    """
+def rate_limits(buyer, notebook):
+    """Login (5/min per IP) and checkout (10/min per IP and per Buyer): a 429 must appear."""
     visitor = Session()
     wrong = {"email": f"nobody-{uuid.uuid4().hex[:8]}@demo.local", "password": "wrong-password-1"}
     logins = [visitor.call("/api/auth/login", wrong)[0] for _ in range(7)]
+    check("Login rate limit 5/min", 429 in logins, str(logins))
     reaching = body(notebook["id"], shipping_address="")  # Guard allows; checkout says 422.
     checkouts = [buyer.call("/api/checkout", reaching)[0] for _ in range(12)]
-    for name, statuses in [
-        ("Login rate limit 5/min", logins),
-        ("Checkout rate limit 10/min", checkouts),
-    ]:
-        if 429 in statuses or not from_host:
-            check(name, 429 in statuses, str(statuses))
-        else:
-            print(f"[WARN] {name}: no 429 from the host {statuses}. Verify inside the container:")
-            print(
-                "       docker compose exec marketplace python scripts/attack_checkout.py --rate-limit-only"
-            )
+    check("Checkout rate limit 10/min", 429 in checkouts, str(checkouts))
 
 
 def rate_limit_only():

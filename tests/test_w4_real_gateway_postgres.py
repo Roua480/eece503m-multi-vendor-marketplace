@@ -2,7 +2,8 @@
 
 Real inventory, real coupons, the real gateway client over HTTP to the real gateway
 service, and two independent migrated PostgreSQL databases (marketplace and gateway).
-Nothing in the payment path is faked. Complements Nour's focused real-gateway tests
+Nothing in the payment path is faked (asserted: no injected checkout ports). Gateway
+HTTP calls are counted from the gateway's own request log. Complements Nour's focused real-gateway tests
 in test_gateway_postgres.py by walking one Buyer/Seller/Finance flow end to end and
 checking both databases and the audit log after every step.
 """
@@ -20,6 +21,7 @@ from tests.test_gateway_postgres import pg_gateway as pg_gateway
 from tests.test_gateway_postgres import stored_charges, submit
 
 pytestmark = pytest.mark.postgres
+PAYMENT_FIELDS = {"id", "order_id", "charge_id", "status", "amount_cents", "currency", "created_at"}
 
 
 def _stock(app, product_id):
@@ -36,9 +38,17 @@ def _coupon_state(app, code):
         return coupon.uses_count, uses
 
 
+def _gateway_calls(pg_gateway):
+    """HTTP requests that actually reached the gateway's /api/charges endpoint."""
+    return len(pg_gateway[0].extensions["test_charge_requests"])
+
+
 def test_section2_scenario_with_the_real_gateway(checkout_with_gateway, pg_gateway):
     world = checkout_with_gateway
     app, audit = world["app"], world["audit_records"]
+    # Nothing in the payment path is faked: no injected ports, real client over HTTP.
+    assert "checkout_ports" not in app.extensions
+    assert app.config["GATEWAY_URL"].startswith("http://127.0.0.1:")
     product_id = world["plenty"][0]
     code = world["per_buyer_coupon"]  # 10 % off, once per Buyer.
     buyer, buyer_token = _client(app, world["buyers"][0])
@@ -80,15 +90,38 @@ def test_section2_scenario_with_the_real_gateway(checkout_with_gateway, pg_gatew
     # 5. The coupon cannot be used twice by the same Buyer, even with a new key.
     reused = submit(buyer, buyer_token, _payload(product_id, coupon_code=code))
     assert reused.status_code == 409
-    assert len(stored_charges(pg_gateway)) == 1  # Steps 2-5 never reached the gateway.
+    assert _gateway_calls(pg_gateway) == 1  # Steps 2-5 sent no request to the gateway.
+    assert len(stored_charges(pg_gateway)) == 1
     assert _stock(app, product_id) == 49 and _coupon_state(app, code) == (1, 1)
 
-    # 6. Declined card: Failed order, real Declined charge, no stock or coupon effect.
-    declined = submit(other, other_token, _payload(product_id, test_card_label="TEST-DECLINE"))
-    assert declined.status_code == 201 and declined.json["order"]["status"] == "Failed"
+    # 6. Declined card WITH a coupon (T20): Failed order keeps the attempted coupon and
+    #    discount, but no stock, no coupon use, and the coupon stays usable for that Buyer.
+    declined = submit(
+        other,
+        other_token,
+        _payload(product_id, coupon_code=code, test_card_label="TEST-DECLINE"),
+    )
+    assert declined.status_code == 201, declined.json
+    failed = declined.json["order"]
+    assert failed["status"] == "Failed"
+    assert failed["coupon_id"] is not None and failed["discount_cents"] == 100
+    assert _gateway_calls(pg_gateway) == 2
     statuses = sorted(c.status for c in stored_charges(pg_gateway))
     assert statuses == ["Approved", "Declined"]
     assert _stock(app, product_id) == 49
+    assert _coupon_state(app, code) == (1, 1)
+    with app.app_context():
+        other_id = db.session.scalar(select(User.id).where(User.email == world["buyers"][1]))
+        assert (
+            db.session.scalar(
+                select(func.count()).select_from(CouponUse).where(CouponUse.buyer_id == other_id)
+            )
+            == 0
+        )
+    retried = submit(other, other_token, _payload(product_id, coupon_code=code))
+    assert retried.status_code == 201 and retried.json["order"]["status"] == "Paid"
+    assert _coupon_state(app, code) == (2, 2) and _stock(app, product_id) == 48
+    assert _gateway_calls(pg_gateway) == 3
 
     # 7. Ownership: another Buyer cannot read this order.
     assert other.get(f"/api/buyer/orders/{order_id}").status_code in {403, 404}
@@ -108,16 +141,20 @@ def test_section2_scenario_with_the_real_gateway(checkout_with_gateway, pg_gatew
     # 9. Finance sees both payments with the gateway's charge IDs, no contact data.
     listed = finance.get("/api/finance/payments")
     assert listed.status_code == 200
+    assert all(set(item) == PAYMENT_FIELDS for item in listed.json["items"])  # OpenAPI only.
     by_order = {p["order_id"]: p for p in listed.json["items"]}
     assert by_order[order_id]["charge_id"] == charge.id
     assert by_order[order_id]["status"] == "Approved"
-    assert by_order[declined.json["order"]["id"]]["status"] == "Declined"
-    assert "Race Street" not in listed.text
+    assert by_order[failed["id"]]["status"] == "Declined"
+    for private in ("Race Street", *world["buyers"]):
+        assert private not in listed.text
 
     # 10. Audit: one payment event per outcome, the real charge IDs, no address.
     payments = [r for r in audit if r.get("event") == "payment"]
-    assert sorted(r["payment_status"] for r in payments) == ["Approved", "Declined"]
+    assert sorted(r["payment_status"] for r in payments) == ["Approved", "Approved", "Declined"]
     assert charge.id in {r["charge_id"] for r in payments}
-    assert "Race Street" not in json.dumps(audit)
+    logged = json.dumps(audit)
+    for private in ("Race Street", "TEST-APPROVE", "TEST-DECLINE", *world["buyers"]):
+        assert private not in logged
     with app.app_context():
         assert db.session.get(Order, order_id).status == "Delivered"
