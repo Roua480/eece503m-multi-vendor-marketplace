@@ -50,7 +50,7 @@ follow-ups. Mhamad's Finance-create actor recheck remains an integration task.
 
 | Owner | Not implemented in starter |
 | --- | --- |
-| Joud | Account/Admin APIs, Buyer checkout UI and retry/reload/quote fixes implemented. Word-model hardening adds logout revocation, absolute session age, account-aware throttling, Admin self-suspension protection and injection/tampering tests. Latest-head CI and real payment/coupon integration evidence remain required; see ACCOUNT_SECURITY_REVIEW.md |
+| Joud | Account/Admin/session and Buyer checkout UI merged in PR #12; final locked-denial audit in PR #14; durable-retirement recovery in PR #19; checkout response validation in PR #22. Includes logout revocation, absolute session age, account-aware throttling, Admin self-suspension protection and injection/tampering tests. [Final evidence index](ACCEPTANCE.md#joud-final-accountsession-and-checkout-evidence-november-29-2026) links merged work and later real-module integration results. CI must still be checked on the exact submission commit. |
 | Roua | **Product backend implemented**: own-product list/create/PATCH/publish JSON APIs in `marketplace/product_routes.py`, with strict fields, Draft creation, refreshed user/product locks, central policy rechecks, structured locked-session denial audit and post-commit operation audit (tests: `tests/test_product_api.py`, `tests/test_product_api_postgres.py`). **Seller order backend implemented** in `marketplace/seller_order_routes.py`: own-order list/detail and atomic Paid-to-Shipped with refreshed central rechecks, conditional write and post-commit state audit. Tests: `tests/test_seller_orders.py`, `tests/test_seller_orders_postgres.py`. **Seller HTML/UI implemented** in PR #20: `/seller` lists own drafts/published products and supports create/edit/publish; `/seller/orders` shows historical details and tracking with shipping forms. Both reuse the existing JSON mutation handlers and central policy for action hints. Escaping/owner/session tests: `tests/test_seller_pages.py`; browser-controller tests: `tests/seller_ui.test.cjs`. See Seller pages W5 evidence in ACCEPTANCE.md for executed checks and limits. **Inventory implemented** in `marketplace/services/inventory.py`; caller-owned Session/transaction, sorted row locks, refreshed reads and conditional stock decrement. Direct SQLite/PostgreSQL tests in `tests/test_inventory.py`; checkout integration uses real inventory and coupons. PostgreSQL execution status is recorded in ACCEPTANCE.md |
 | Abd Rahman | Checkout uses real inventory, coupons and the verified gateway client. PR #15 adds durable request binding and unrecorded-charge audit. PRs #18 and #21 add creator leases, fencing and permanent retirement. PR #19 requires retirement proof for browser key release. Abd Rahman owns the checkout transaction and final W4 integration. |
 | Mhamad | **Implemented** (`marketplace/services/coupons.py`, `marketplace/coupon_routes.py`): Finance coupon creation and payment list, Buyer coupon preview, and the `quote_coupon`/`redeem_coupon` checkout interfaces with UTC validity, global cap, once-per-Buyer, half-up percentage and capped discounts. Tests: `tests/test_coupons.py`; PostgreSQL races with the real module: `tests/test_coupons_postgres.py` and the coupon cases in `tests/test_checkout_postgres.py`. Real-gateway coupon checkout evidence is in ACCEPTANCE.md. Open: T27 residual decision with Joud |
@@ -125,7 +125,7 @@ boundaries are unchanged. Final-head checks are linked from the feature PR.
 
 ## Account final-denial audit handoff
 
-On feature/account-denial-audit, Joud's account/phone, Admin and logout handlers
+Merged in [PR #14](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/14), Joud's account/phone, Admin and logout handlers
 use a shared helper to audit an explicit session rejection or delegate the final
 decision to central authorization. Denied locked
 writes preserve 403/rollback and now include one final correlated deny audit. Tests
@@ -144,8 +144,8 @@ and cannot exclude a concurrent peer charge. Local validation before dispatch ca
 still be corrected. A confirmed order permits an explicit new purchase.
 The recovery panel links to My orders and explains operator reconciliation when a
 payment cannot complete; an empty order list cannot establish that no charge exists.
-Safe server-backed attempt retirement remains unavailable. Gateway implementation
-and real-module race/attack evidence remain with Nour and Abd Rahman.
+The later merged PR #19 adds safe server-backed retirement as described below.
+Real-module evidence is linked from the final Joud index below.
 
 T41 is mitigated by the existing Admin self-suspension control; named verification
 is recorded in ACCEPTANCE.md. Joud's account/Admin/logout handlers take no product
@@ -284,3 +284,16 @@ The app factory applies early IP budgets to the POST login, checkout,
 retirement and coupon preview routes before authorization. Existing view
 limits still apply. See [Section 2 submission evidence](SECTION2_INTEGRATION.md#november-29-submission-follow-up).
 The startup message and local API examples use http://127.0.0.1:5000.
+
+## Joud final submission handoff (November 29, 2026)
+
+Joud's accounts/Admin/session implementation, final locked-denial audit, Buyer
+checkout recovery and response validation are merged in PRs #12, #14, #19 and #22.
+The [final evidence index](ACCEPTANCE.md#joud-final-accountsession-and-checkout-evidence-november-29-2026)
+links each merged PR, named tests and the later real-gateway W4 evidence. It
+supersedes historical Joud integration-pending notes. The contribution row is
+current. No endpoint implementation status changes in this documentation handoff.
+T40 unmatched-charge reconciliation remains manual; shared log access/retention
+decisions remain with the team. Use http://127.0.0.1:5000 for the demo and
+Postman or Swagger for Admin/Finance. Recheck affected demo steps and CI on the
+exact submission commit after any further merge.

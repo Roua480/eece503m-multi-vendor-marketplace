@@ -1836,3 +1836,49 @@ complete stays manual. T42 checkout protection is in Roua's integration PR. The 
 with anonymous, wrong-role, empty-cart and P3-denied requests. The first
 ten requests receive their normal guard responses. The next returns 429
 before authorization. This supplements the previously recorded W4 run.
+
+## Joud final account/session and checkout evidence (November 29, 2026)
+
+Checked against fetched `origin/main` at `d6506e9`. Git first-parent history
+confirms the following PRs are merged and ancestors of this baseline. This index
+supersedes Joud's historical "unmerged", unavailable-retirement and pending
+real-module integration notes; earlier test counts retain their original scope.
+
+| Joud contribution | Merged PR | Code and recorded evidence |
+| --- | --- | --- |
+| Accounts/Admin/session and Buyer checkout UI; CSRF, session revocation/expiry, throttling and strict account fields (T06/T07/T13/T15/T17) | [#12](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/12), `65708e6` | `marketplace/accounts.py`, `marketplace/auth.py`; `tests/test_accounts.py`, `tests/test_account_hardening.py`; [historical security review](ACCOUNT_SECURITY_REVIEW.md) |
+| Final account/session denial logging after locked rechecks (T07/T16) | [#14](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/14), `af11d47` | [Denial-audit evidence](#joud-section-2-handoff-final-accountsession-denial-audit-t07t16): 39 local cases and 18 dedicated PostgreSQL lock-wait cases, with their execution scope recorded there; `tests/test_account_denial_audit.py`, `tests/test_account_denial_audit_postgres.py` |
+| Buyer checkout recovery, explicit durable retirement proof and unused-key closure after guard denial (T12/T40) | [#19](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/19), `d659595` | [Retirement correction](#pr-19-review-fix-correct-invalid-checkouts-after-durable-retirement), [guard-level recovery](#pr-19-second-review-fix-close-keys-rejected-before-checkout-t12t40); `tests/account_ui.test.cjs`, `tests/test_checkout_retirement_ui_contract.py`, `tests/test_checkout_retirement_postgres.py`. Uses Abd Rahman's PR #18 lease/retirement and PR #21 fencing follow-up; those remain his contributions. |
+| Validate successful and stored order summaries before allowing a new purchase (T12/T40) | [#22](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/22), `0703205` | [Response-validation evidence](#joud-validate-successful-checkout-order-fields-november-28-2026); `marketplace/assets/accounts.js`, `tests/account_ui.test.cjs` |
+
+Current behavior: a dispatched key and request survive errors and reloads. The
+browser releases an unresolved attempt only on valid server retirement proof;
+`payment_attempted=false` alone is insufficient. A valid confirmed order permits
+an explicit new purchase. Unmatched charges that cannot complete require manual
+reconciliation; an empty My orders list is not proof that no charge occurred.
+[T41 evidence](#t41-admin-self-suspension-decision-joud-november-27-2026) records
+the existing Admin self-suspension safeguard without claiming a new feature.
+
+Cross-owner integration is established separately by the
+[W4 real-module evidence](#w4-final-verification-with-all-real-modules-abd-rahman-november-29-2026)
+in merged [PR #26](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/26).
+Zakaria's supplied November 29 handoff reports a fresh-database browser rehearsal
+on `d6506e9`: WELCOME10 preview at $18.00, Failed decline, coupon reuse on a new
+Paid order, reload persistence, Seller shipment and Buyer delivery. It also reports
+passing quality, PostgreSQL and Compose smoke CI. These are team-reported results,
+not a browser rehearsal or remote CI rerun by this documentation author.
+
+The original W4 T26 startup finding is addressed by merged
+[PR #27](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/27)
+at `d6506e9`; see the ingress coverage immediately above. Demo URL:
+http://127.0.0.1:5000. Admin and Finance use Postman or Swagger. Finance locking,
+T42 status and shared audit access/retention decisions remain with their owners.
+This handoff changes documentation only; OpenAPI `x-status` stays unchanged.
+
+Local validation of this documentation handoff: `python -m ruff check .`,
+`python -m ruff format --check .`, acceptance-anchor checks and
+`git diff --check` passed. `node --test tests/account_ui.test.cjs` passed all
+86 tests. `python -m pytest` could not collect tests because the local Python
+environment lacks `flask_login`; no new backend or PostgreSQL pass is claimed.
+The documentation diff was self-reviewed; a separate AI diff review and remote
+CI on this branch have not been performed.

@@ -2,7 +2,11 @@
 
 > Historical feature report: current threat IDs and evidence are in [ACCEPTANCE.md](ACCEPTANCE.md) against the agreed [v2 PDF](threat_model/Marketplace_Threat_Model_v2.pdf). SMS support now includes migration 0003; statements below about no schema changes describe the earlier implementation.
 
-Implemented on `feature/accounts-admin-checkout`; unmerged and AI-assisted.
+Implemented on `feature/accounts-admin-checkout`; merged in
+[PR #12](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/12), AI-assisted.
+The [final Joud evidence index](ACCEPTANCE.md#joud-final-accountsession-and-checkout-evidence-november-29-2026)
+links the later merged audit and checkout recovery corrections; it supersedes
+the historical key-release and integration-pending descriptions in this report.
 No database schema or teammate service interfaces changed.
 
 ## Behavior and handoff
