@@ -1947,7 +1947,8 @@ CI on this branch have not been performed.
 ## T42 catalog visibility (Roua, November 29, 2026)
 
 Base: main `b6e5606`, after Abd Rahman's merged T42 checkout PR #29 and Zakaria's
-submission runbook #30. Roua's branch is `codex/roua-t42-catalog`; local only.
+submission runbook #30. Roua's branch is `codex/roua-t42-catalog`, published in
+[PR #31](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/31).
 This supersedes historical notes that T42 has no recorded decision: mitigation,
 not acceptance. It does not supersede PR #29's checkout implementation or W4 results.
 
@@ -1975,9 +1976,9 @@ merged #29 tests without editing them. Other validation results are recorded bel
 when complete; earlier branch counts are historical, not results for this split.
 
 The unchanged visibility implementation had a separate Codex review on November 28
-with no actionable findings, on the older integration base. This newer-base split,
-new cap regression and revised documentation have self-review only so far; no new
-independent review or remote CI is claimed. The original integration commits
+with no actionable findings, on the older integration base. That review remains
+historical. A fresh independent review of this split is recorded below; actual
+latest-head CI and merge status are recorded on PR #31. The original integration commits
 `7934c71`, `cb6ee14`, `c532fa5`, retained stash and byte-hashed backup are preserved;
 none of those checkout commits will be pushed from this branch. `lecture slides/`
 is untouched. Real-gateway evidence in #17/#26 and the earlier rehearsal are not a
@@ -2020,6 +2021,29 @@ validation record was added afterwards. No test was removed or weakened.
 
 The local review bundle `.local/t42-catalog-review-20261129.diff` includes the full
 base diff and both new files, excluding lecture slides. The local PR description
-is `.local/t42-catalog-pr-body-20261129.md`. No push, PR or merge occurred. Remote
-CI, a new independent review of this split and the combined browser/submission
-rehearsal remain outstanding; older reviews/rehearsals are not reused as new ones.
+is `.local/t42-catalog-pr-body-20261129.md`. Those are preparation snapshots; the
+user later authorized publication and conditional merge, and PR #31 was opened.
+The fresh review below supersedes preparation-era pending notes; the combined
+browser/submission rehearsal remains separate. Older rehearsals are not new ones.
+
+
+### PR #31 publication and independent review
+
+November 29: user authorized pushing only `codex/roua-t42-catalog`, opening its PR,
+a fresh independent AI diff review, notification and self-merge after required
+latest-head checks pass. PR #31 is published; its thread notified
+`@AbdulRahman-Habbal` and `@ZakariaLabban`. The old integration branch was not pushed.
+
+Separate read-only reviewer `/root/catalog_review` inspected the actual
+`b6e5606..e52515c` diff, required contracts/config/security/assignment/threat-model
+sections and unchanged callers. **No actionable findings**, no implementation fixes.
+Independently executed: focused visibility + merged T42 checkout + contract tests,
+**22 passed (10.43 s)**; Ruff, formatting (117 files) and whitespace checks passed.
+The reviewer inspected retained full/database logs but did not rerun those suites.
+See T42_CATALOG_REVIEW.md for scope and limits. Subsequent edits record publication
+and this result only; application/tests remain exactly as reviewed and fully tested.
+
+Latest-head `quality`, `postgres`, `compose-smoke` must pass before merge; CI and
+merge links are recorded in PR #31 rather than asserted before they finish.
+Final combined browser rehearsal and CI on the submission commit remain required.
+No new distributed T40 guarantee or live-deployment verification is claimed.

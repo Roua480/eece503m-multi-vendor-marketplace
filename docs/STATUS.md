@@ -305,14 +305,17 @@ exact submission commit after any further merge.
 
 ## T42 catalog visibility (Roua, November 29, 2026)
 
-Abd Rahman's checkout protection is merged in PR #29. The separate local branch
+Abd Rahman's checkout protection is merged in PR #29. The separate branch
 `codex/roua-t42-catalog`, based on main `b6e5606`, implements current-DB visibility
 for HTML/JSON catalog/search, direct product access and checkout selection. The
 filter runs before the 100-item cap. P1, Draft rules, own-Seller/Admin exceptions,
 account/session checks and publication state are preserved. Reactivation restores
 otherwise eligible listings. The merged checkout implementation and its tests are
-unchanged. T42 is mitigated, not risk-accepted; this catalog half is not yet pushed
-or merged. See ACCEPTANCE.md and T42_CATALOG_REVIEW.md for checks and limits.
+unchanged. T42 is mitigated, not risk-accepted; this catalog half is tracked in
+[PR #31](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/31).
+A fresh independent Codex review found no actionable findings; latest-head CI
+and merge status are recorded on the PR. See ACCEPTANCE.md and
+T42_CATALOG_REVIEW.md for checks and limits.
 Real gateway/W4 evidence already exists in PRs #17/#26; a fresh combined browser
 rehearsal and CI on the final submission commit remain to be run. T40 unmatched
 charges still require same-key recovery or manual reconciliation.
