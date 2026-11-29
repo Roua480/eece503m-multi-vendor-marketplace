@@ -1,29 +1,37 @@
-"""Live checkout attack demo (Abd Rahman). Standard library only.
+"""Live checkout attack demo and W4 checklist (Abd Rahman). Standard library only.
 
-Run against the Compose stack AFTER the inventory and gateway modules are merged:
+Runs against the Compose stack with ALL real modules (inventory, coupons, the real
+gateway client and the private gateway service). Start from a FRESH stack:
+    docker compose down -v && python scripts/dev.py
     python scripts/attack_checkout.py
 Each case prints PASS when the system rejects the attack the way the threat model says.
-Some cases consume demo stock/coupons; use a fresh stack between full runs. Checkout is
-limited to 10/min per IP, so the script waits for a new window when it hits 429 (~2 min).
+Some cases consume demo stock/coupons, hence the fresh stack. Checkout is limited to
+10/min per IP, so the script waits for a new window when it hits 429 (a few minutes).
 """
 
 import http.cookiejar
 import json
+import os
+import socket
 import threading
 import time
 import urllib.error
 import urllib.request
 import uuid
 
-BASE = "http://localhost:5000"
+# 127.0.0.1, not "localhost": on the W4 Windows host, "localhost" did not consistently
+# reach the Compose marketplace process (see ACCEPTANCE W4 rate-limit findings).
+BASE = os.environ.get("MARKETPLACE_URL", "http://127.0.0.1:5000")
 PASSWORD = "DemoOnly-503M!2026"
 RESULTS = []
 
 
 class Session:
-    def __init__(self, account):
+    def __init__(self, account=None):
         jar = http.cookiejar.CookieJar()
         self.opener = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+        if account is None:
+            return  # Anonymous visitor.
         status, body = self.call("/api/auth/login", {"email": account, "password": PASSWORD})
         assert status == 200, f"login failed for {account}: {status} {body}"
 
@@ -50,11 +58,15 @@ def check(name, ok, detail=""):
 
 
 def checkout(session, payload):
-    status, result = session.call("/api/checkout", payload)
+    return patiently(lambda: session.call("/api/checkout", payload))
+
+
+def patiently(send):
+    status, result = send()
     if status == 429:
         print("       (rate limit reached as designed; waiting 61 s for a new window)")
         time.sleep(61)
-        status, result = session.call("/api/checkout", payload)
+        status, result = send()
     return status, result
 
 
@@ -109,8 +121,55 @@ def main():
     check("Same key, different payload -> 409", status == 409, f"-> {status}")
     status, _ = checkout(buyer, body(notebook["id"], coupon_code="FIXED500"))
     check("Coupon reuse by same buyer -> 409", status == 409, f"-> {status}")
-    status, _ = checkout(buyer, body(notebook["id"], coupon_code="EXPIRED10"))
+    expired = body(notebook["id"], coupon_code="EXPIRED10")
+    status, result = checkout(buyer, expired)
     check("Expired coupon -> 422", status == 422, f"-> {status}")
+    proof = (result or {}).get("error", {}).get("details", {}).get("checkout_retired")
+    check("Pre-payment rejection retires the key (proof)", proof is True)
+    status, result = checkout(buyer, expired)
+    code = (result or {}).get("error", {}).get("code")
+    check(
+        "Retired key can never pay -> 409 checkout_retired",
+        status == 409 and code == "checkout_retired",
+    )
+
+    # W4: the real gateway charge is what Finance sees, with no contact data.
+    finance = Session("finance@demo.local")
+    status, listed = finance.call("/api/finance/payments")
+    charges = {p["order_id"]: p for p in (listed or {}).get("items", [])}
+    paid = charges.get(created["order"]["id"]) if first == 201 else None
+    check(
+        "Finance sees the real gateway charge",
+        status == 200
+        and paid is not None
+        and paid["status"] == "Approved"
+        and paid["amount_cents"] == created["order"]["total_cents"]
+        and bool(paid["charge_id"]),
+    )
+    check("Finance payment list has no shipping address", "Demo Street" not in json.dumps(listed))
+
+    # Access control and CSRF on checkout itself.
+    anonymous = Session()
+    status, _ = patiently(lambda: anonymous.call("/api/checkout", body(notebook["id"])))
+    check("Anonymous checkout -> 401", status == 401, f"-> {status}")
+    raw = json.dumps(body(notebook["id"])).encode()
+    status, _ = patiently(
+        lambda: buyer._json("/api/checkout", raw, {"Content-Type": "application/json"})
+    )
+    check("Checkout without CSRF token -> 400", status == 400, f"-> {status}")
+
+    # The gateway is private to the Compose network (compose.yaml publishes no gateway
+    # port). Probe its service port on both loopback families from this machine.
+    reachable = []
+    for family, address in ((socket.AF_INET, "127.0.0.1"), (socket.AF_INET6, "::1")):
+        try:
+            with socket.socket(family, socket.SOCK_STREAM) as probe:
+                probe.settimeout(2)
+                probe.connect((address, 5001))
+                reachable.append(address)
+        except OSError:
+            pass
+    check("Gateway not reachable from the host (port 5001)", not reachable, str(reachable))
 
     last = product(buyer, "Last Unit")
     if last["stock"] != 1:
@@ -131,10 +190,52 @@ def main():
         check("Last-unit race -> one 201, one 409", sorted(statuses) == [201, 409], str(statuses))
         check("Stock never negative", product(buyer, "Last Unit")["stock"] == 0)
 
-    limited = [buyer.call("/api/checkout", {"items": []})[0] for _ in range(11)]
-    check("Checkout rate limit 10/min", 429 in limited, str(limited))
+    # W4: a double-click / duplicate tab sends the SAME key twice at the same instant.
+    # The creator lease makes the duplicate wait: one order, stock decreased once.
+    print("       (waiting 61 s so the duplicate pair starts in a fresh rate-limit window)")
+    time.sleep(61)
+    duplicate = body(notebook["id"])
+    stock_before = product(buyer, "Demo Notebook")["stock"]
+    barrier, answers = threading.Barrier(2), []
+
+    def twin():
+        barrier.wait()
+        answers.append(buyer.call("/api/checkout", duplicate))
+
+    threads = [threading.Thread(target=twin) for _ in range(2)]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    codes = sorted(status for status, _ in answers)
+    orders = {r["order"]["id"] for status, r in answers if status in {200, 201}}
+    check("Same-key duplicates -> one order", codes == [200, 201] and len(orders) == 1, str(codes))
+    check(
+        "Same-key duplicates -> stock -1 once",
+        product(buyer, "Demo Notebook")["stock"] == stock_before - 1,
+    )
+
+    rate_limits(buyer, notebook)
+    print("[NOTE] Guard-rejected requests are not counted by the limiter (see ACCEPTANCE W4).")
     print(f"\n{sum(RESULTS)}/{len(RESULTS)} checks passed. Show `docker compose logs marketplace`.")
 
 
+def rate_limits(buyer, notebook):
+    """Login (5/min per IP) and checkout (10/min per IP and per Buyer): a 429 must appear."""
+    visitor = Session()
+    wrong = {"email": f"nobody-{uuid.uuid4().hex[:8]}@demo.local", "password": "wrong-password-1"}
+    logins = [visitor.call("/api/auth/login", wrong)[0] for _ in range(7)]
+    check("Login rate limit 5/min", 429 in logins, str(logins))
+    reaching = body(notebook["id"], shipping_address="")  # Guard allows; checkout says 422.
+    checkouts = [buyer.call("/api/checkout", reaching)[0] for _ in range(12)]
+    check("Checkout rate limit 10/min", 429 in checkouts, str(checkouts))
+
+
+def rate_limit_only():
+    buyer = Session("buyer@demo.local")
+    rate_limits(buyer, product(buyer, "Demo Notebook"))
+    print(f"\n{sum(RESULTS)}/{len(RESULTS)} checks passed.")
+
+
 if __name__ == "__main__":
-    main()
+    import sys
+
+    rate_limit_only() if "--rate-limit-only" in sys.argv else main()

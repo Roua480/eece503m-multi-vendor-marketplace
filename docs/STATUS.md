@@ -264,3 +264,16 @@ verification remain pending. T40 reconciliation remains manual. Joud's merged
 PR #22 validates successful and stored checkout orders before enabling a new
 purchase. Abd Rahman's merged PR #23 records the required deployment sequence
 and clarifies that the five-second wait budget covers attempt resolution.
+
+## W4 final verification (Abd Rahman, November 29, 2026)
+
+Supersedes the "final W4 and broader real-client Section 2 verification remain
+pending" notes above. After PR #17, checkout runs with all real modules. Evidence is in
+ACCEPTANCE.md "W4 final verification with all real modules":
+- Nour's real-gateway PostgreSQL suite;
+- a new end-to-end Section 2 scenario through the real gateway;
+- a manual browser check;
+- the extended live attack checklist (run output in the PR).
+
+The gateway-key conflict message now sends the Buyer to My orders instead of
+"Use a new checkout." T40 reconciliation remains manual; T42 is in Roua's PR.

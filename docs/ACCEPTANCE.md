@@ -1752,3 +1752,80 @@ The single-version deployment requirement and tombstone preservation still
 apply. T40 manual reconciliation, the gateway deadline limitation, checkout
 conflict wording, and Abd Rahman's final W4 and real-client Section 2 work
 remain open.
+
+## W4 final verification with all real modules (Abd Rahman, November 29, 2026)
+
+Main at `25df149` (Nour's PR #17 merged): checkout runs with real inventory, real
+coupons, the real gateway client and the private gateway service. This section closes
+the W4 items assigned to Abd Rahman. It supersedes the "W4 rerun pending" notes on the
+T09, T10, T19, T20 and T21 rows above and in the lease/retirement sections.
+
+**1. Automated, real gateway over HTTP, two PostgreSQL databases (CI `postgres` job).**
+
+| Evidence | Covers |
+| --- | --- |
+| `tests/test_gateway_postgres.py` (Nour): `test_checkout_races_using_real_gateway` (same key, last unit, last coupon, per-buyer coupon); `test_checkout_retry_after_marketplace_rollback` (unchanged, changed, concurrent, price); `test_real_gateway_peer_waits_on_creator_lease`; `test_real_gateway_takeover_fences_retirement_after_peer_charge`; `test_failed_retirement_leaves_real_gateway_retry_recoverable`; `test_checkout_persists_signed_outcome_over_http`; `test_checkout_rejects_a_modified_response_from_real_gateway` | Checkout recovery (T12/T40), the lease, fencing and retirement, the races (T09/T10/T21) and signed-result verification, rerun with the real client and gateway |
+| `tests/test_w4_real_gateway_postgres.py::test_section2_scenario_with_the_real_gateway` (new, Abd Rahman) | Broader Section 2 scenario, asserting no injected ports. A Paid order with a coupon has a server total (900), a real Approved charge and a matching Payment row. Same-key replay, changed request, client-total/status tampering and coupon reuse send no HTTP request to the gateway (counted from its request log). A declined card WITH a coupon gives a Failed order that keeps the attempted coupon and discount, a real Declined charge, no stock change and no coupon use; that Buyer then uses the coupon successfully. Another Buyer cannot read the order. Seller ships and Buyer confirms delivery. Finance items have exactly the Payment schema fields and no address or emails. Audit has one payment event per outcome with the real charge IDs and no address, emails or card labels (T19/T20/T25) |
+
+**2. Manual browser check on the Compose stack (Souq UI, November 29).** All seven
+expected outcomes were observed:
+- a Paid order appears in My orders;
+- `WELCOME10` gives the server total ($18.00);
+- reusing `WELCOME10` is refused with "No payment was made", and the Buyer can correct the checkout;
+- `EXPIRED10` is "not valid";
+- `TEST-DECLINE` gives a Failed order;
+- the page blocks a quantity above stock (the server-side refusal is covered by `test_checkout.py::test_quantity_above_stock_is_a_conflict_without_charge`);
+- repeated purchases give no duplicate orders, and stock decreases once per order.
+
+**3. Live attack checklist (`scripts/attack_checkout.py`, fresh Compose stack).** The
+script now also checks:
+- concurrent same-key duplicates (one order, stock decreased once);
+- the retirement proof on a pre-payment rejection, and `checkout_retired` on reuse of that key;
+- Finance seeing the real gateway charge with no address;
+- anonymous checkout (401) and a missing CSRF token (400);
+- the gateway port being unreachable from the host.
+
+The executed run output (N/N checks passed) is recorded in the W4 PR description.
+
+**Rate-limit findings from the live run (T26), after the independent review.**
+
+1. *Limits fire on the deployed app.* Inside the container through Waitress, wrong
+   logins gave `[401 x5, 429, 429]` and guard-passing checkouts gave a 429 after the
+   limit (`attack_checkout.py --rate-limit-only`). From the Windows host addressed as
+   `http://127.0.0.1:5000`, wrong logins gave `[401 x5, 429, 429]`. One IP and one Buyer
+   were used, so these runs show that a limit fires. The independence of each key is
+   covered by unit tests: `test_http.py::test_login_rate_limit_is_enforced` (per IP),
+   `test_account_hardening.py::test_login_account_limit_survives_ip_rotation_and_switching_login_routes`
+   (per account) and `::test_buyer_rate_limit_survives_ip_rotation` (per Buyer, checkout
+   and preview).
+2. *The earlier host "no 429" was an addressing artifact.* The script used
+   `http://localhost:5000`. On this Windows host, the same probe via `localhost` gave
+   `[429, 401, 401, 401, 401, 401, 401]`. The first request reached the Compose process
+   and was still limited; the later ones did not reach it consistently: they never got
+   429, and the container log showed fewer `login_failed` events than 401 answers. The
+   exact second listener was not identified, since IPv4 `netstat` showed none. The
+   script now defaults to `http://127.0.0.1:5000` (override with `MARKETPLACE_URL`), and
+   its rate-limit checks are real PASS/FAIL again. Demos must use `127.0.0.1`.
+3. *Per-process limiter store (design limit).* `RATELIMIT_STORAGE_URI` defaults to
+   `memory://`, which is per process. The Compose app runs one Waitress process. Any
+   deployment with several processes or hosts must configure a shared store, or each
+   process enforces its own budget.
+4. *Guard rejections are not counted (Low, code-level).* `create_app` registers the
+   central guard (`install_policy`) before the limiter that `register_auth` creates. A
+   request the GUARD rejects (anonymous, wrong role, invalid or empty cart, P3 denial)
+   is answered before any limit is counted. That allows unlimited cheap guard work and
+   unlimited `authorization` deny audit lines (log flooding, T26). Handler-reaching
+   requests are limited as shown above. Proposed fix (owners Zakaria/Joud): create the
+   limiter before `install_policy`. That changes the processing order and
+   authorization-audit coverage for every route, so it is not changed in this checkout
+   PR.
+
+**Follow-up fixed here.** When the gateway refuses a reused key (`gateway_key_conflict`),
+the message no longer says "Use a new checkout." The earlier charge under that key may
+exist without an order (T40), so it now points the Buyer to My orders. The response
+keeps `payment_attempted=true` and gives no retirement proof
+(`test_checkout.py::test_same_key_retry_after_price_change_is_refused_without_new_charge`).
+
+**Remaining, outside W4.** T40 reconciliation of a charge whose order can never
+complete stays manual. T42 checkout protection is in Roua's integration PR. The section
+12B team decisions are recorded separately.
