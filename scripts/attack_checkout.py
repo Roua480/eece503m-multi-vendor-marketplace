@@ -214,7 +214,6 @@ def main():
     )
 
     rate_limits(buyer, notebook)
-    print("[NOTE] Guard-rejected requests are not counted by the limiter (see ACCEPTANCE W4).")
     print(f"\n{sum(RESULTS)}/{len(RESULTS)} checks passed. Show `docker compose logs marketplace`.")
 
 

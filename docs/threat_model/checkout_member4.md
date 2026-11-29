@@ -13,7 +13,8 @@ final security document. IDs `T..` match the register in [SECURITY.md](../SECURI
 
 Status words used below: **Implemented** = code and automated test exist in this
 repository. **Integration** = the coordinator side is done and tested with contract
-fakes; the final evidence must be re-run once the owner's real module merges.
+fakes; the final evidence must be re-run once the owner's real module merges. All
+real modules are now merged and the rerun is done (W4, PR #26).
 
 ## 1. What is being protected
 
@@ -199,7 +200,9 @@ Live demo against the running stack (after inventory and gateway modules merge):
   Compose deployment. Many IPs can still guess coupons slowly.
 - **Shipping addresses are stored in plaintext** in the marketplace DB (never logged).
 - **Idempotency rows never expire.** That is acceptable for coursework; Stripe prunes keys after 24h.
-- Concurrency evidence now uses the real inventory and coupon modules; the gateway is
-  still the test fake. It must be re-run with Nour's real gateway before submission.
+- Concurrency and recovery evidence now runs with ALL real modules, including Nour's
+  gateway over HTTP (W4, PR #26): Nour's real-gateway PostgreSQL suite, the Section 2
+  scenario `tests/test_w4_real_gateway_postgres.py`, and `scripts/attack_checkout.py`
+  (27/27 on a fresh stack). See ACCEPTANCE.md "W4 final verification".
 - This appendix keeps the November 17 checkout analysis. The agreed register is
   Marketplace Threat Model v2 (T01–T27, T40–T42); current evidence is in ACCEPTANCE.md.
