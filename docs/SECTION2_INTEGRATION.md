@@ -167,7 +167,7 @@ the threat register. Use this checklist to find current implementation evidence.
 | T01–T07, T16, T17 | Central authorization and audit in PR #13. Joud completed locked session-denial logging in #14 and consolidated account/session and checkout recovery evidence in #28. |
 | T26 | [PR #27](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/27) added early IP budgets for the five POST routes described above. |
 | Real gateway and W4 | PRs #17 and #26 delivered real gateway integration and verification. See [W4 evidence](ACCEPTANCE.md#w4-final-verification-with-all-real-modules-abd-rahman-november-29-2026) for the real-gateway Section 2 PostgreSQL scenario. |
-| T42 | [PR #29](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/29) merged the checkout suspension check with PostgreSQL race tests. Roua's [PR #31](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/31) contains catalog/search/direct-product visibility and checkout selection; a fresh independent Codex review found no actionable findings; see [catalog evidence](ACCEPTANCE.md#t42-catalog-visibility-roua-november-29-2026). Final combined browser verification and CI on the exact submission commit remain required; latest PR-head CI and merge status are recorded on #31. |
+| T42 | [PR #29](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/29) merged the checkout suspension check with PostgreSQL race tests. Roua's [PR #31](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/31) contains catalog/search/direct-product visibility and checkout selection; a fresh independent Codex review found no actionable findings; see [catalog evidence](ACCEPTANCE.md#t42-catalog-visibility-roua-november-29-2026). Combined browser verification passed on 6929668 (see below). Check CI again if the submission commit changes. |
 
 ### Rehearsal already performed
 
@@ -179,6 +179,25 @@ preview showed $18.00, a decline produced Failed, a new approved order
 remained Paid after reload, the Seller shipped with tracking, and Buyer
 delivery persisted after reload. [CI for the rehearsed commit](https://github.com/Roua480/eece503m-multi-vendor-marketplace/actions/runs/46271618724)
 passed quality, PostgreSQL and Compose smoke. This rehearsal predates PR #29.
+
+### Combined T42 rehearsal on November 29
+
+Tested main at `6929668` in Chromium on a fresh Docker Compose stack.
+[PR #29](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/29) provides the checkout guard.
+[PR #31](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/31) provides catalog and checkout selection filtering.
+
+- Before suspension, the seeded product appeared in the catalog, search,
+  direct product API and Buyer checkout selection.
+- After Admin suspension, fresh browser views hid the product and the direct
+  product API returned 404. Clicking Pay on the already-open checkout returned
+  403. Buyer orders and Finance payments remained unchanged.
+- After Admin reactivation, visibility returned and stock matched its original
+  value. The new browser checkout produced a Paid order and one marketplace
+  payment. The fresh gateway database contained exactly one charge after the run.
+
+[Main CI on the rehearsed commit](https://github.com/Roua480/eece503m-multi-vendor-marketplace/actions/runs/46289420644)
+passed quality, PostgreSQL and Compose smoke. Check CI on the exact submission
+commit and rerun affected flows if later changes land.
 
 ### Submission runbook
 
