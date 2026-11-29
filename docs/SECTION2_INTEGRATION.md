@@ -1,5 +1,8 @@
 # Section 2 integration evidence - November 23, 2026
 
+For the latest status, start with the [submission evidence and demo checklist](#submission-evidence-and-demo-checklist).
+The November 23 record below preserves the baseline and evidence from that review.
+
 Owner: Zakaria. Baseline: merged `main` at `65708e6`, including PRs #8-12.
 Authority: assignment PDF, current contracts/configuration and the agreed
 [threat model v2](threat_model/Marketplace_Threat_Model_v2.pdf), especially sections
@@ -153,3 +156,47 @@ Use http://127.0.0.1:5000 for the local demo. Finance coupon creation still
 needs Mhamad's locked actor/session recheck. Log readers and retention remain
 open for the group. T40 reconciliation remains manual, and T42 stays with
 Roua and Abd Rahman for a team decision or implementation.
+
+## Submission evidence and demo checklist
+
+Status checked November 29 against main at `d06cf25`. The agreed v2 PDF is
+the threat register. Use this checklist to find current implementation evidence.
+
+| Area | Evidence and status |
+| --- | --- |
+| T01–T07, T16, T17 | Central authorization and audit in PR #13. Joud completed locked session-denial logging in #14 and consolidated account/session and checkout recovery evidence in #28. |
+| T26 | [PR #27](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/27) added early IP budgets for the five POST routes described above. |
+| Real gateway and W4 | PRs #17 and #26 delivered real gateway integration and verification. See [W4 evidence](ACCEPTANCE.md#w4-final-verification-with-all-real-modules-abd-rahman-november-29-2026) for the real-gateway Section 2 PostgreSQL scenario. |
+| T42 | [PR #29](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/29) merged the checkout suspension check with PostgreSQL race tests. Catalog, search and direct-product visibility and combined verification remain pending. |
+
+### Rehearsal already performed
+
+The clean Docker Desktop HTTP rehearsal and Chromium click-through used
+`d6506e9` with fresh databases. The HTTP flow covered Admin bootstrap,
+verification and suspension, publication, Finance coupons and payment listing,
+checkout replay, fulfillment and audit events. In Chromium, a WELCOME10
+preview showed $18.00, a decline produced Failed, a new approved order
+remained Paid after reload, the Seller shipped with tracking, and Buyer
+delivery persisted after reload. [CI for the rehearsed commit](https://github.com/Roua480/eece503m-multi-vendor-marketplace/actions/runs/46271618724)
+passed quality, PostgreSQL and Compose smoke. This rehearsal predates PR #29.
+
+### Submission runbook
+
+1. Record the submission commit and check its quality, PostgreSQL and Compose
+   smoke results. On a clean demo stack run `python scripts/dev.py` and
+   `python scripts/smoke.py`. Use http://127.0.0.1:5000.
+2. In Postman or Swagger use separate Admin and Finance cookie sessions.
+   Refresh CSRF after login and Admin bootstrap. Demonstrate seller
+   verification, coupon creation and the Finance payment list.
+3. In the Buyer browser, preview a coupon and show decline followed by a new
+   approved order. Reload to show the saved result. In the Seller session,
+   enter tracking and click **Mark shipped**. In the Buyer session, open
+   **My orders**, expand **Order details**, click **Confirm delivery**, and reload.
+4. Show correlated decisions and business events in the marketplace logs
+   with synthetic data. Rerun affected flows after the remaining merges,
+   including both T42 controls and the Finance denial regression.
+
+Mhamad's locked Finance actor/session recheck and its denial evidence remain
+open. The Finance list is capped at 100 payments. The group still needs to
+decide audit log access and retention and record other section 12B decisions.
+T40 reconciliation remains manual for charges whose orders cannot complete.

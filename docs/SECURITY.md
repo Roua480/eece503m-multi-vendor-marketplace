@@ -40,6 +40,8 @@ The [November 23 Section 2 integration evidence](SECTION2_INTEGRATION.md) maps
 central policy/audit hardening and real-handler tests to this PDF's existing IDs.
 It records remaining owner gaps and decisions; it is an evidence appendix, not
 a replacement model, second register or change to the PDF's ratings.
+Use the [submission evidence and demo checklist](SECTION2_INTEGRATION.md#submission-evidence-and-demo-checklist)
+for the rehearsed commit, the final demo sequence and remaining checks.
 Use the PDF's flow IDs F1-F9 and boundaries TB1-TB4; section 3 maps the earlier IDs.
 
 The [checkout member report](threat_model/checkout_member4.md) is retained as
