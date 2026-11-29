@@ -134,3 +134,22 @@ rejection causes, successful controls and expiry between explicit/central checks
 actual User-lock waits before committing version changes or advancing the expiry
 clock. See ACCEPTANCE.md for executed results. No payment, Finance, gateway, Seller
 page, log retention/access or risk-acceptance change is included.
+
+## November 29 submission follow-up
+
+PR #14 completed Joud's locked session-denial audit work. PRs #16 and #20
+added the Buyer and Seller pages. PRs #17 and #26 supersede the earlier
+fake-gateway limitation. See [W4 evidence](ACCEPTANCE.md#w4-final-verification-with-all-real-modules-abd-rahman-november-29-2026)
+for the real gateway, ownership, shipping, delivery and privacy checks.
+
+T26 now has early per-IP budgets on the POST login, checkout, retirement
+and coupon preview routes. The existing view and account limits still run
+for requests that reach those checks. Requests within the early budget
+retain the normal authorization decisions and logs. An early 429 has a
+request ID and occurs before a policy decision. This reduces denial-log
+volume on those routes. The default limiter store remains per process.
+
+Use http://127.0.0.1:5000 for the local demo. Finance coupon creation still
+needs Mhamad's locked actor/session recheck. Log readers and retention remain
+open for the group. T40 reconciliation remains manual, and T42 stays with
+Roua and Abd Rahman for a team decision or implementation.

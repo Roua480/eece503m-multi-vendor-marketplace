@@ -277,3 +277,10 @@ ACCEPTANCE.md "W4 final verification with all real modules":
 
 The gateway-key conflict message now sends the Buyer to My orders instead of
 "Use a new checkout." T40 reconciliation remains manual; T42 is in Roua's PR.
+
+## Section 2 startup and rate-limit follow-up
+
+The app factory applies early IP budgets to the POST login, checkout,
+retirement and coupon preview routes before authorization. Existing view
+limits still apply. See [Section 2 submission evidence](SECTION2_INTEGRATION.md#november-29-submission-follow-up).
+The startup message and local API examples use http://127.0.0.1:5000.

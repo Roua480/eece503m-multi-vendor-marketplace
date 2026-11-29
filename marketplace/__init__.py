@@ -4,7 +4,9 @@ import os
 from datetime import timedelta
 from pathlib import Path
 
-from flask import Flask
+from flask import Flask, request
+from flask_limiter import ApplicationLimit, Limiter
+from flask_limiter.util import get_remote_address
 from flask_login import LoginManager
 from flask_wtf.csrf import CSRFError, CSRFProtect
 
@@ -14,6 +16,34 @@ from shared.http import error, install_http
 ROOT = Path(__file__).resolve().parents[1]
 login_manager = LoginManager()
 csrf = CSRFProtect()
+
+
+def install_rate_limits(app):
+    from marketplace.checkout_routes import CHECKOUT_RATE_LIMIT
+    from marketplace.coupon_routes import PREVIEW_RATE_LIMIT
+
+    # Decorator limits run at view dispatch. These independent IP budgets
+    # also count requests rejected by the policy or CSRF hooks.
+    routes = {
+        "/login": "5 per minute",
+        "/api/auth/login": "5 per minute",
+        "/api/checkout": CHECKOUT_RATE_LIMIT,
+        "/api/checkout/retire": CHECKOUT_RATE_LIMIT,
+        "/api/coupons/preview": PREVIEW_RATE_LIMIT,
+    }
+    app.extensions["team_limiter"] = Limiter(
+        key_func=get_remote_address,
+        app=app,
+        default_limits=[],
+        application_limits=[
+            ApplicationLimit(
+                limit_provider=limit,
+                scope=f"before-policy:{path}",
+                exempt_when=lambda path=path: request.method != "POST" or request.path != path,
+            )
+            for path, limit in routes.items()
+        ],
+    )
 
 
 def create_app(config=None):
@@ -71,6 +101,7 @@ def create_app(config=None):
 
     configure_audit(app)
     login_manager.user_loader(load_user)
+    install_rate_limits(app)
     # Register authorization before CSRF so even CSRF-rejected requests are authorized/logged.
     install_policy(app)
     csrf.init_app(app)

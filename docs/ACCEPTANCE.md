@@ -1829,3 +1829,10 @@ keeps `payment_attempted=true` and gives no retirement proof
 **Remaining, outside W4.** T40 reconciliation of a charge whose order can never
 complete stays manual. T42 checkout protection is in Roua's integration PR. The section
 12B team decisions are recorded separately.
+
+## Section 2 T26 ingress coverage
+
+`tests/test_section2_limiter.py` exercises the early checkout IP budget
+with anonymous, wrong-role, empty-cart and P3-denied requests. The first
+ten requests receive their normal guard responses. The next returns 429
+before authorization. This supplements the previously recorded W4 run.
