@@ -73,7 +73,9 @@ races in `tests/test_coupons_postgres.py`, so the CI `postgres` job on this head
 current PostgreSQL evidence. No threat is closed by this evidence until the W4 rerun
 with real modules. Real-gateway evidence was added separately in PR #26 (see "W4 final verification"); the tests named here keep their original setup.
 
-Update, November 29, 2026 (Finance actor recheck, rebased on `main` at `c21feeb`).
+Update, November 29-30, 2026 (Finance actor recheck,
+[PR #34](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/34),
+rebased on `main` at `7be5fba`).
 Since PR #9, "fakes" in the rows below means the gateway only: checkout runs with
 Roua's real inventory and the real coupon module. This change adds the Section 2
 Finance actor recheck (T06/T07/T16 row below). It changes only coupon creation, so
@@ -87,8 +89,11 @@ format pass; `python -m pytest -m "not postgres"`: 1353 passed. Browser-controll
 tests pass (account 86, buyer orders 2, seller 9, theme 5). PostgreSQL ran locally
 only on November 28, on this change before its rebase (`main` at `9e3839f`): 103
 passed, including the four new lock-wait cases and every coupon race. Local Docker
-was unavailable afterwards, so the CI `postgres` job on this PR's head is the
-current PostgreSQL evidence. The new recheck tests fail when the handler's locked
+was unavailable afterwards, so CI is the current PostgreSQL evidence:
+[CI #139](https://github.com/Roua480/eece503m-multi-vendor-marketplace/actions/runs/46402002186)
+passed `quality`, `postgres` and `compose-smoke` on the pre-rebase head `a70a57e`.
+The November 30 rebase onto `7be5fba` brought in documentation changes only, and
+CI on the rebased head must pass before merge. The new recheck tests fail when the handler's locked
 recheck is removed (checked on SQLite and PostgreSQL).
 
 | Threat | Attack or request | Expected safe outcome | Control code | Named tests | Layer | Remaining limits |

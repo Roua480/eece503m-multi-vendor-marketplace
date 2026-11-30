@@ -44,8 +44,8 @@ ambiguous YAML mappings, preserves denial audit under malformed context metadata
 sanitizes loader-error text and checks signed session identity/version/expiry on
 HTTP `authorize` rechecks. See [current evidence and owner gaps](SECTION2_INTEGRATION.md).
 See the account final-denial and Buyer orders entries below for the owner
-follow-ups. Mhamad's Finance-create actor recheck is implemented on
-`mhamad/finance-actor-recheck` (locked actor plus central `authorize`; see the
+follow-ups. Mhamad's Finance-create actor recheck is implemented in
+[PR #34](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/34) (locked actor plus central `authorize`; see the
 Coupons and Finance evidence in ACCEPTANCE.md).
 
 ## Remaining feature work
