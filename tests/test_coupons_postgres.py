@@ -8,6 +8,7 @@ also exercise this module; the cases here widen them to many parallel requests a
 add the Finance duplicate-code race.
 """
 
+import json
 import os
 import threading
 import time
@@ -15,7 +16,8 @@ import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from sqlalchemy import delete, func, select, text
+from sqlalchemy import delete, event, func, select, text
+from sqlalchemy.orm import Session
 from werkzeug.security import generate_password_hash
 
 from marketplace import create_app
@@ -32,6 +34,7 @@ from marketplace.models import (
 )
 from tests import checkout_fakes
 from tests.checkout_fakes import FakeGateway
+from tests.test_product_api_postgres import wait_for_locks
 
 pytestmark = pytest.mark.postgres
 PASSWORD = "TestOnly-Coupons!2026"
@@ -402,3 +405,94 @@ def test_accounts_sharing_a_verified_phone_race_for_only_one_redemption(world):
     with app.app_context():
         uses = db.session.scalars(select(CouponUse).join(Coupon).where(Coupon.code == code)).all()
         assert uses[0].verified_phone_key == identity("+96170123456")
+
+
+@pytest.mark.parametrize("change", ["suspension", "version", "role", "none"])
+def test_finance_create_waiting_on_the_actor_lock_sees_the_committed_change(world, change):
+    """A real PostgreSQL wait: an Admin-style transaction holds the Finance user's row
+    (FOR UPDATE) and changes it while the request is already past the central guard.
+    The handler's FOR SHARE lock must wait, then authorize on the committed row."""
+    app = world["app"]
+    code = f"LOCK{uuid.uuid4().hex[:12].upper()}"
+    now = datetime.now(UTC)
+    body = {
+        "code": code,
+        "type": "fixed",
+        "value": 250,
+        "valid_from": (now - timedelta(days=1)).isoformat(),
+        "valid_until": (now + timedelta(days=1)).isoformat(),
+        "max_uses": 5,
+    }
+    client, token = _client(app, world["finance"])
+    records = []
+
+    class Recorder:
+        def info(self, value):
+            records.append(json.loads(value))
+
+    app.extensions["audit_logger"] = Recorder()
+    with app.app_context():
+        engine = db.engine
+    ready, pids = threading.Event(), []
+
+    def observe(state):
+        statement = state.statement
+        if pids or not state.is_select or getattr(statement, "_for_update_arg", None) is None:
+            return
+        assert statement.column_descriptions[0]["entity"] is User
+        state.session.execute(text("SET LOCAL statement_timeout = '10s'"))
+        pids.append(state.session.scalar(text("SELECT pg_backend_pid()")))
+        ready.set()
+
+    result = {}
+    with Session(engine) as blocker:
+        actor = blocker.scalar(select(User).where(User.email == world["finance"]).with_for_update())
+        finance_id = actor.id
+        if change == "suspension":
+            actor.suspended = True
+        elif change == "version":
+            actor.session_version += 1
+        elif change == "role":
+            actor.is_finance, actor.is_admin = False, True
+        blocker.flush()
+        event.listen(Session, "do_orm_execute", observe)
+        try:
+            thread = threading.Thread(
+                target=lambda: result.update(
+                    response=client.post(
+                        "/api/finance/coupons", json=body, headers={"X-CSRFToken": token}
+                    )
+                )
+            )
+            thread.start()
+            try:
+                assert ready.wait(5), "the request never reached its actor lock"
+                wait_for_locks(engine, pids)  # Proves it is blocked behind the holder.
+            finally:
+                blocker.commit()
+            thread.join(timeout=15)
+        finally:
+            event.remove(Session, "do_orm_execute", observe)
+    response = result["response"]
+    with app.app_context():
+        stored = db.session.scalar(
+            select(func.count()).select_from(Coupon).where(Coupon.code == code)
+        )
+    rows = [r for r in records if r.get("action") == "coupon.create"]
+    if change == "none":
+        assert response.status_code == 201, response.json
+        assert stored == 1
+        assert [r["decision"] for r in rows if r["event"] == "authorization"] == ["allow"] * 2
+        assert [r["event"] for r in records if r["event"] != "authorization"] == ["coupon_created"]
+        return
+    assert response.status_code == 403, response.json
+    assert response.json["error"]["code"] == "forbidden"
+    assert stored == 0
+    assert not [r for r in records if r["event"] != "authorization"]  # No success event.
+    assert [r["decision"] for r in rows] == ["allow", "deny"], rows
+    expected = (
+        ("RBAC", "role_not_permitted") if change == "role" else ("account", "session_invalid")
+    )
+    assert (rows[-1]["policy"], rows[-1]["reason"]) == expected
+    assert rows[-1]["actor_id"] == finance_id
+    assert rows[-1]["request_id"] == response.json["error"]["request_id"]

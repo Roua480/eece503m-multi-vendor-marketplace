@@ -12,8 +12,11 @@ from pathlib import Path
 
 import pytest
 import yaml
-from sqlalchemy import func, select
+from sqlalchemy import event, func, select, update
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
+from marketplace import auth
 from marketplace.models import Coupon, CouponUse, Order, Payment, Product, User, db
 from marketplace.services.contracts import CouponQuote
 from marketplace.services.coupons import (
@@ -441,6 +444,112 @@ def test_finance_creates_a_coupon_and_the_event_is_audited(app, client, ids, aud
     [event] = [r for r in audit if r["event"] == "coupon_created"]
     assert event["actor_id"] == ids["finance"] and event["action"] == "coupon.create"
     assert (event["resource_type"], event["resource_id"]) == ("Coupon", coupon["id"])
+    decisions = [r for r in audit if r.get("action") == "coupon.create"]
+    # The guard's allow, then the handler's final allow on the locked actor row.
+    assert [(r["event"], r["decision"]) for r in decisions[:2]] == [("authorization", "allow")] * 2
+
+
+# Committed after the central guard allowed the request, before the handler's lock.
+ACTOR_CHANGES = {
+    "version": ({"session_version": User.session_version + 1}, ("account", "session_invalid")),
+    "suspension": ({"suspended": True}, ("account", "session_invalid")),
+    "role": ({"is_finance": False, "is_admin": True}, ("RBAC", "role_not_permitted")),
+    "expiry": (None, ("account", "session_invalid")),
+}
+
+
+def finance_create_denied(app, client, response, audit, finance_id, expected_decision):
+    """403, no coupon, no success event, one final denial after the guard's allow."""
+    assert response.status_code == 403, response.json
+    assert response.json["error"]["code"] == "forbidden"
+    assert count(app, Coupon, Coupon.code == "SPRING25") == 0
+    assert not [r for r in audit if r["event"] != "authorization"]
+    rows = [r for r in audit if r["action"] == "coupon.create"]
+    assert [r["decision"] for r in rows] == ["allow", "deny"], rows
+    denial = rows[-1]
+    assert (denial["policy"], denial["reason"]) == expected_decision
+    assert denial["actor_id"] == finance_id
+    request_id = response.headers["X-Request-ID"]
+    assert denial["request_id"] == response.json["error"]["request_id"] == request_id
+    assert "SPRING25" not in json.dumps(audit)
+
+
+@pytest.mark.parametrize("change", sorted(ACTOR_CHANGES))
+def test_coupon_create_rechecks_the_locked_finance_actor(
+    app, client, ids, audit, monkeypatch, change
+):
+    login(client, "finance")
+    audit.clear()  # Only this request's records.
+    values, expected_decision = ACTOR_CHANGES[change]
+    with client.session_transaction() as signed:
+        expires = signed["authenticated_at"] + app.config["AUTH_SESSION_MAX_AGE_SECONDS"]
+    with app.app_context():
+        engine = db.engine
+    fired = []
+
+    def after_guard(state):
+        statement = state.statement
+        if fired or not state.is_select or getattr(statement, "_for_update_arg", None) is None:
+            return
+        assert statement.column_descriptions[0]["entity"] is User
+        fired.append(True)
+        if values is None:
+            monkeypatch.setattr(auth, "session_now", lambda: expires)
+            return
+        with Session(engine) as writer:
+            writer.execute(update(User).where(User.id == ids["finance"]).values(**values))
+            writer.commit()
+
+    event.listen(Session, "do_orm_execute", after_guard)
+    try:
+        response = create(client, definition())
+    finally:
+        event.remove(Session, "do_orm_execute", after_guard)
+    assert fired, "the handler never locked its actor row"
+    finance_create_denied(app, client, response, audit, ids["finance"], expected_decision)
+
+
+def test_database_failure_after_the_lock_creates_nothing_and_hides_the_error(
+    app, client, audit, monkeypatch
+):
+    login(client, "finance")
+    audit.clear()
+
+    def fail_commit(session):
+        raise SQLAlchemyError("Secret internal database exception text")
+
+    monkeypatch.setattr(Session, "commit", fail_commit)
+    response = create(client, definition())
+    monkeypatch.undo()
+    assert response.status_code == 500, response.json
+    assert response.json["error"]["code"] == "internal_error"
+    assert "Secret" not in response.text
+    assert count(app, Coupon, Coupon.code == "SPRING25") == 0
+    assert not [r for r in audit if r["event"] == "coupon_created"]
+
+
+def test_coupon_create_share_locks_the_actor_before_touching_coupons(app, client):
+    login(client, "finance")
+    seen = []
+
+    def record(state):
+        statement = state.statement
+        if not state.is_select:
+            return
+        lock = getattr(statement, "_for_update_arg", None)
+        entity = statement.column_descriptions[0]["entity"]
+        seen.append((entity, None if lock is None else ("share" if lock.read else "update")))
+
+    event.listen(Session, "do_orm_execute", record)
+    try:
+        response = create(client, definition())
+    finally:
+        event.remove(Session, "do_orm_execute", record)
+    assert response.status_code == 201, response.json
+    locked = [(entity, mode) for entity, mode in seen if mode is not None]
+    assert locked == [(User, "share")], seen  # Same User-first order as checkout.
+    first_coupon_read = next(i for i, (entity, _) in enumerate(seen) if entity is Coupon)
+    assert seen.index((User, "share")) < first_coupon_read
 
 
 def test_fixed_coupon_value_is_cents(client):
