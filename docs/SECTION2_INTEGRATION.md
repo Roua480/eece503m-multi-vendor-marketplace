@@ -161,6 +161,8 @@ Roua and Abd Rahman for a team decision or implementation.
 
 Status checked November 29 against main at `d06cf25`. The agreed v2 PDF is
 the threat register. Use this checklist to find current implementation evidence.
+The PDF's [final traceability update](threat_model/FINAL_TRACEABILITY.md) (pages 35-41,
+1 December) maps every threat to its current code, tests and residual limits.
 
 | Area | Evidence and status |
 | --- | --- |
