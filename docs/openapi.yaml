@@ -2397,7 +2397,14 @@ paths:
         '404':
           $ref: '#/components/responses/Error'
         '413':
-          $ref: '#/components/responses/Error'
+          description: Body exceeds the limit. Transport rejection may precede Flask and return a native server response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+            text/html:
+              schema:
+                type: string
         '415':
           $ref: '#/components/responses/Error'
         '422':
@@ -2464,7 +2471,14 @@ paths:
         '404':
           $ref: '#/components/responses/Error'
         '413':
-          $ref: '#/components/responses/Error'
+          description: Body exceeds the limit. Transport rejection may precede Flask and return a native server response.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+            text/html:
+              schema:
+                type: string
         '415':
           $ref: '#/components/responses/Error'
         '422':

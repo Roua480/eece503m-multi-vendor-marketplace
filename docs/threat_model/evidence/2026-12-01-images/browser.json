@@ -1,0 +1,64 @@
+{
+  "checks": [
+    {
+      "name": "Create draft with optional image uploads successfully",
+      "passed": true
+    },
+    {
+      "name": "Owner image is normalized JPEG with no-store headers",
+      "passed": true
+    },
+    {
+      "name": "Anonymous access to Draft image is denied",
+      "passed": true
+    },
+    {
+      "name": "Create without image retains illustration",
+      "passed": true
+    },
+    {
+      "name": "Replacing image changes stored JPEG",
+      "passed": true
+    },
+    {
+      "name": "Removing image restores illustration",
+      "passed": true
+    },
+    {
+      "name": "Removed image URL no longer serves bytes",
+      "passed": true
+    },
+    {
+      "name": "Published product shows uploaded image in catalog",
+      "passed": true
+    },
+    {
+      "name": "Published image is publicly readable",
+      "passed": true
+    },
+    {
+      "name": "Buyer checkout displays uploaded image",
+      "passed": true
+    },
+    {
+      "name": "Buyer cannot replace Seller image",
+      "passed": true
+    },
+    {
+      "name": "Upload without CSRF is rejected",
+      "passed": true
+    },
+    {
+      "name": "Active SVG is rejected",
+      "passed": true
+    },
+    {
+      "name": "Declared MIME cannot spoof actual file format",
+      "passed": true
+    },
+    {
+      "name": "No browser script errors",
+      "passed": true
+    }
+  ]
+}

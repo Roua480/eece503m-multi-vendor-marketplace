@@ -22,7 +22,7 @@ def definitions(path):
     return {
         node.name
         for node in ast.walk(tree)
-        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef | ast.ClassDef)
     }
 
 
@@ -30,7 +30,7 @@ def validate():
     trace = json.loads((MODEL / "traceability.json").read_text(encoding="utf-8"))
     inventory = json.loads((MODEL / "endpoint_inventory.json").read_text(encoding="utf-8"))
     document = unescape((MODEL / "Marketplace_Threat_Model_v2.html").read_text(encoding="utf-8"))
-    expected_ids = {f"T{number:02}" for number in range(1, 28)} | {"T40", "T41", "T42"}
+    expected_ids = {f"T{number:02}" for number in range(1, 28)} | {"T40", "T41", "T42", "T43"}
     assert {row["id"] for row in trace["rows"]} == expected_ids
     assert len(trace["rows"]) == len(expected_ids)
     assert inventory["baseline"] == trace["baseline"]
@@ -41,7 +41,7 @@ def validate():
 
     passing = {}
     evidence = MODEL / trace["evidence"]
-    for name, expected_count in (("backend.xml", 1347), ("postgres.xml", 123)):
+    for name, expected_count in trace["test_counts"].items():
         result = ElementTree.parse(evidence / name).getroot()
         cases = list(result.iter("testcase"))
         assert len(cases) == expected_count, name

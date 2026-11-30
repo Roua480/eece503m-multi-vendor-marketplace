@@ -2149,3 +2149,66 @@ overflow checks and visual inspection of the DFD and traceability layout.
 See [revision check output](threat_model/evidence/2026-11-30/REVISION_CHECKS.txt).
 The full runtime results above are the preceding main-baseline run, not a claim
 that documentation-only changes triggered a second full backend rerun.
+
+## December 1 optional product images
+
+User-requested implementation is on `codex/secure-product-images`, with the tested
+code commit recorded once in section 1 of the updated
+[threat model](threat_model/Marketplace_Threat_Model_v2.pdf). This is local feature
+work, not a claim of merge, teammate approval, independent AI diff review or
+remote CI. Existing product/Seller ownership is preserved; OWNERSHIP.md contains
+the cross-owner handoff and migration 0006 coordination note.
+
+| Validation | Result |
+| --- | --- |
+| Full `python -m pytest -q -m "not postgres"` | **1,392 passed**, 129 deselected, no failures/errors/skips in the final run. |
+| Full `python -m pytest -q -m postgres` | **129 passed**, 1,392 deselected, including real gateway regression and six new image lock/quota/atomicity cases. |
+| All four Node controller/theme suites | **108 passed**, including new raw-file, optional-create, remove/fallback, validation and uncertain-write tests. |
+| Both Alembic histories | Upgrade, drift check and empty-test-database downgrade/upgrade passed; marketplace head `0006_product_images`, gateway unchanged. |
+| Quality | pip check, Ruff lint/format and generated CSS check passed. Fresh line coverage was not measured for this feature. |
+| Live rebuilt isolated stack | Smoke passed; **25/25** executed checkout attacks plus **33/33** supplemental stock/workflow/Admin/T42 checks. Seeded stock race was skipped after smoke consumed it, then passed with a dedicated one-stock product. |
+| Automated Chromium image workflow | **15/15** checks passed: create with photo, generic without photo, replace, remove to illustration, publish/catalog/checkout rendering, private Draft read denial, wrong-role write, missing CSRF, SVG and MIME-spoof refusal, no script errors. |
+| Restart persistence | **1/1**: normalized image digest unchanged after marketplace restart and repeat seed. |
+
+Totals: **1,629 unique automated cases and 74 live/browser/persistence checks**.
+Captured results and probe sources are in
+[the image-feature archive](threat_model/evidence/2026-12-01-images/RUN.txt).
+Earlier failed presentation assertions expected the pre-image form inventory;
+the exact new optional/required file controls were added without dropping
+original inputs/constraints. The 35-case presentation rerun and final full run
+passed. Screenshots contain synthetic product photos only.
+
+`tests/test_product_images.py` covers real JPEG/PNG/WebP decode, EXIF/trailer
+stripping, active/non-image/URL input, MIME mismatch, animation, truncation,
+compressed PNG metadata, side/pixel checks before load, normal/chunked body caps,
+unchanged JSON limits, P1/P2/CSRF, revocation/ownership after decode, storage and
+rate quotas, atomic failed replacement, fixed headers and deferred BLOB reads.
+`tests/test_product_images_postgres.py` observes actual Seller-row lock waits
+before suspension/version/verification/ownership changes, quota contention and
+concurrent replace/remove. Existing checkout/gateway/stock tests still pass.
+
+The current model has 31 threats, including new T43 and its provisional inherent
+score, with 124 named passing references and 51 endpoint operations. Original
+threat IDs/scores are preserved. A6 is reopened specifically for raster uploads;
+no arbitrary uploaded file execution, user URL fetching or runtime shell is
+introduced. No filenames/original uploaded bytes are persisted. The live stack
+used fresh source over the prewarmed pinned-dependency image and ran non-root;
+a second complete cold-network canonical dependency download was not performed.
+The standard Dockerfile installs the new pinned Pillow dependency on rebuild.
+
+Metadata stripping is not visual-content redaction. Native decoder patching,
+single-process limiter/shared-store deployment and per-Seller rather than global
+capacity remain limits. T40, the Finance locked-recheck gap and previous team
+risk decisions are unchanged. No whole-system or absolute upload-security
+guarantee is claimed.
+
+Startup-only supplement after the full application run: three real-Waitress
+settings tests passed, then a rebuilt isolated stack returned 413 to an
+oversized Content-Length **before any body bytes were sent**. The existing
+normalized image remained readable and unchanged. Application/image modules
+were unchanged; this is the full 1,392-case run plus a three-case supplement,
+not a new complete 1,395-case run. Including this supplement there are **1,632
+automated passes and 75 live/browser/persistence/transport checks**. The final
+code baseline is recorded in the model and archive. Gateway/application body
+limits, non-spilling accepted-input thresholds, header/connection bounds and
+idle settings are now explicit in `scripts/start.py`.

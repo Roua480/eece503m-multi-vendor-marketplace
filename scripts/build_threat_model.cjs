@@ -45,7 +45,7 @@ const output = path.join(root, 'docs', 'threat_model', 'Marketplace_Threat_Model
       printBackground: true,
       displayHeaderFooter: true,
       headerTemplate: '<div></div>',
-      footerTemplate: '<div style="width:100%;padding:0 15mm;font:8px Arial;color:#627481;display:flex;justify-content:space-between"><span>Marketplace Threat Model v2 · evidence revision 30 November 2026</span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>',
+      footerTemplate: '<div style="width:100%;padding:0 15mm;font:8px Arial;color:#627481;display:flex;justify-content:space-between"><span>Marketplace Threat Model v2 · image/security revision 1 December 2026</span><span><span class="pageNumber"></span> / <span class="totalPages"></span></span></div>',
     });
     console.log(`Rendered ${path.relative(root, output)} (${fs.statSync(output).size} bytes)`);
   } finally {

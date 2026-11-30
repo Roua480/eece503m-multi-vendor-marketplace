@@ -1,0 +1,15 @@
+RUN: python -m alembic upgrade head
+RUN: python -m alembic check
+No new upgrade operations detected.
+RUN: python -m alembic -n gateway upgrade head
+RUN: python -m alembic -n gateway check
+No new upgrade operations detected.
+RUN: python -m pytest -m postgres -q --junitxml=/reports/postgres.xml
+........................................................................ [ 55%]
+.........................................................                [100%]
+129 passed, 1392 deselected in 73.56s (0:01:13)
+RUN: python -m alembic downgrade base
+RUN: python -m alembic upgrade head
+RUN: python -m alembic -n gateway downgrade base
+RUN: python -m alembic -n gateway upgrade head
+RESULTS: [(('python', '-m', 'alembic', 'upgrade', 'head'), 0), (('python', '-m', 'alembic', 'check'), 0), (('python', '-m', 'alembic', '-n', 'gateway', 'upgrade', 'head'), 0), (('python', '-m', 'alembic', '-n', 'gateway', 'check'), 0), (('python', '-m', 'pytest', '-m', 'postgres', '-q', '--junitxml=/reports/postgres.xml'), 0), (('python', '-m', 'alembic', 'downgrade', 'base'), 0), (('python', '-m', 'alembic', 'upgrade', 'head'), 0), (('python', '-m', 'alembic', '-n', 'gateway', 'downgrade', 'base'), 0), (('python', '-m', 'alembic', '-n', 'gateway', 'upgrade', 'head'), 0)]

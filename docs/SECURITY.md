@@ -1,8 +1,9 @@
 # Agreed marketplace threat model
 
 The team's shared threat model is [Marketplace Threat Model v2](threat_model/Marketplace_Threat_Model_v2.pdf),
-revised November 30, 2026 against the tested implementation baseline recorded once
-in its section 1. It replaces the November 19 implementation snapshot and dated
+revised December 1, 2026 against the tested implementation baseline recorded once
+in its section 1. The optional image extension is local, not a merged-main claim.
+It replaces the November 19 implementation snapshot and dated
 November 23 status statements while preserving threat IDs, original inherent-risk
 scores, shared authorship and implementation ownership. Earlier versions remain
 in Git history; do not use them as a second implementation baseline.
@@ -10,7 +11,7 @@ in Git history; do not use them as a second implementation baseline.
 The [editable HTML](threat_model/Marketplace_Threat_Model_v2.html) is the source of
 the same PDF. [Traceability data](threat_model/traceability.json), the
 [endpoint inventory](threat_model/endpoint_inventory.json) and the
-[captured test evidence](threat_model/evidence/2026-11-30/RUN.txt) support it;
+[captured image-feature evidence](threat_model/evidence/2026-12-01-images/RUN.txt) support it;
 they are not separate threat registers. To regenerate the PDF, see the documented
 Playwright/browser settings in `scripts/build_threat_model.cjs`.
 Run `python scripts/validate_threat_model.py` to check IDs, code/test references,
@@ -24,6 +25,9 @@ Use [Team actions](threat_model/TEAM_ACTIONS.md) to find your responsibilities.
 The PDF's section 8 is the only threat register: T01-T27 retain their meanings;
 T40-T42 cover charge-without-order recovery, Admin self-suspension and suspended
 sellers' listings. Do not reuse earlier draft IDs T28-T37.
+T43 adds the newly requested raster-image decoder/upload boundary. A6 is reopened
+for this feature; user-selected URLs, arbitrary files and runtime shell commands
+remain outside the permitted application surface.
 
 `Project_2026.pdf` remains the assignment authority. [CONTRACTS.md](CONTRACTS.md),
 [OpenAPI](openapi.yaml) and [authorization configuration](../config/authorization.yaml)
@@ -36,13 +40,34 @@ merged. Other section 12B proposals remain open until the team records a decisio
 ## Evidence and current status
 
 Section 9 now names actual code, passing tests, coverage, owners and residual
-limits for all 30 threats. Its references were checked against source and captured
+limits for all 31 threats. Its references were checked against source and captured
 JUnit results. Shared real-module checkout results are recorded once in section 11:
 decline preserves stock/coupon use, last-stock/coupon races have one winner, and
-retries have one charge with a matching order. [Acceptance evidence](ACCEPTANCE.md#november-30-full-main-security-rerun-and-threat-model-revision)
-records the fresh full run and its scope. This documentation update changes no
-runtime behavior. Fakes, rendering tests, PostgreSQL tests, live HTTP probes and
+retries have one charge with a matching order. [Image-feature evidence](ACCEPTANCE.md#december-1-optional-product-images)
+records the fresh full run and its scope. The earlier
+[November 30 main run](ACCEPTANCE.md#november-30-full-main-security-rerun-and-threat-model-revision)
+retains its historical baseline. Fakes, rendering tests, PostgreSQL tests, live HTTP probes and
 historical browser/CI reports remain distinct evidence layers.
+
+## Optional product-image upload boundary
+
+The user authorized optional Seller photos on December 1. This adds protected raw
+JPEG/PNG/WebP PUT, no-body DELETE and visibility-controlled image GET, not a
+general file host. See [the contract](CONTRACTS.md#optional-product-images-user-authorized-extension-december-1-2026).
+Validation/re-encoding is in `marketplace/product_images.py`; canonical JPEG bytes
+live in a bounded `product_images` row, never a user-named public file. Metadata
+and trailing payloads are discarded. GIF/SVG/animation, malformed content, spoofed
+MIME, oversized dimensions/bytes and compressed PNG metadata are rejected.
+
+The owning Seller's current P1/P2/session and CSRF checks, serialized storage
+quota, IP/account upload budgets and private/no-store read behavior are tested.
+No-image and removal flows retain the generic illustration. Both the original
+64 KiB JSON limits and all checkout/payment controls remain active. Native
+decoders still need patching; no antivirus, independent decoder-process sandbox,
+visual personal-data redaction or distributed/global capacity guarantee is claimed.
+Pillow's [verify/load API](https://pillow.readthedocs.io/en/stable/reference/Image.html#PIL.Image.Image.verify)
+motivates verifying structure and reopening for full decoding rather than trusting
+MIME or a filename alone.
 
 Finance coupon creation's final locked actor/session recheck remains open.
 Log access/retention, runtime DB privilege, deployed TLS, supply-chain residuals

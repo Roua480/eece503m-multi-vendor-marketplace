@@ -1,33 +1,36 @@
 {
-  "baseline": "7be5fba9d83b25b58ea1de41f00dfdcc6d52c876",
-  "date": "2026-11-30",
-  "evidence": "evidence/2026-11-30/",
+  "baseline": "5dd69624d92161d3edd286670a466890ac606806",
+  "date": "2026-12-01",
+  "evidence": "evidence/2026-12-01-images/",
   "rows": [
     {
       "id": "T01",
       "title": "Object ownership and Draft disclosure",
-      "owners": "Zakaria, Roua, Nour",
+      "owners": "Zakaria, Roua, Nour; Joud (image extension)",
       "control": "Central P1 uses database ownership; list queries filter before materialization and the 100-row cap. Missing and foreign orders share a generic denial.",
       "code": [
         "marketplace/policy.py",
         "marketplace/product_routes.py",
         "marketplace/buyer_order_routes.py",
-        "marketplace/seller_order_routes.py"
+        "marketplace/seller_order_routes.py",
+        "marketplace/product_images.py"
       ],
       "tests": [
         "tests/test_buyer_orders.py::test_foreign_and_missing_orders_share_generic_p1_denial",
         "tests/test_seller_orders.py::test_missing_and_cross_seller_orders_have_same_generic_error",
         "tests/test_http.py::test_draft_hidden_from_visitor_and_visible_to_owner",
-        "tests/test_w4_real_gateway_postgres.py::test_section2_scenario_with_the_real_gateway"
+        "tests/test_w4_real_gateway_postgres.py::test_section2_scenario_with_the_real_gateway",
+        "tests/test_product_images.py::test_wrong_actor_is_denied_before_image_decode"
       ],
-      "coverage": "PASS: foreign/missing order denial, Draft visibility and owner-only reads; real-gateway lifecycle also refuses another Buyer reading the Paid order.",
+      "coverage": "PASS: foreign/missing order denial, Draft visibility and owner-only reads; real-gateway lifecycle also refuses another Buyer reading the Paid order. Product-image cases also pass at this baseline; the image-specific trust boundary and limits are detailed in T43.",
       "residual": "No additional residual beyond the assumptions and section 12.",
       "status": "Tested mitigation",
       "passing_cases": {
         "tests/test_buyer_orders.py::test_foreign_and_missing_orders_share_generic_p1_denial": 1,
         "tests/test_seller_orders.py::test_missing_and_cross_seller_orders_have_same_generic_error": 2,
         "tests/test_http.py::test_draft_hidden_from_visitor_and_visible_to_owner": 1,
-        "tests/test_w4_real_gateway_postgres.py::test_section2_scenario_with_the_real_gateway": 1
+        "tests/test_w4_real_gateway_postgres.py::test_section2_scenario_with_the_real_gateway": 1,
+        "tests/test_product_images.py::test_wrong_actor_is_denied_before_image_decode": 10
       }
     },
     {
@@ -124,7 +127,7 @@
       "status": "Tested mitigation",
       "passing_cases": {
         "tests/test_contract.py::test_every_marketplace_route_has_contract_and_policy": 1,
-        "tests/test_authorization_matrix.py::test_all_role_action_grants_match_independent_matrix": 198,
+        "tests/test_authorization_matrix.py::test_all_role_action_grants_match_independent_matrix": 204,
         "tests/test_policy.py::test_rbac_short_circuits_before_abac": 1,
         "tests/test_policy.py::test_policy_error_fails_closed": 1,
         "tests/test_policy.py::test_deny_overrides_a_permit": 1
@@ -166,22 +169,25 @@
         "marketplace/phone.py",
         "marketplace/services/checkout.py",
         "marketplace/seller_order_routes.py",
-        "marketplace/buyer_order_routes.py"
+        "marketplace/buyer_order_routes.py",
+        "marketplace/product_images.py"
       ],
       "tests": [
         "tests/test_account_hardening.py::test_logout_revokes_copied_cookie_and_other_logins_but_not_other_accounts",
         "tests/test_account_hardening.py::test_absolute_session_age_is_not_extended_by_reads_or_csrf",
         "tests/test_checkout_postgres.py::test_session_changes_while_checkout_waits_on_postgres_locks_block_payment",
-        "tests/test_account_denial_audit_postgres.py::test_postgres_account_lock_wait_has_one_final_correlated_denial"
+        "tests/test_account_denial_audit_postgres.py::test_postgres_account_lock_wait_has_one_final_correlated_denial",
+        "tests/test_product_images_postgres.py::test_image_write_after_a_real_lock_wait_rechecks_current_rows"
       ],
-      "coverage": "PASS: copied-cookie logout, absolute expiry, current account mutations and PostgreSQL lock-wait revocation/expiry cases. Live Seller session returned 401 after suspension.",
+      "coverage": "PASS: copied-cookie logout, absolute expiry, current account mutations and PostgreSQL lock-wait revocation/expiry cases. Live Seller session returned 401 after suspension. Product-image cases also pass at this baseline; the image-specific trust boundary and limits are detailed in T43.",
       "residual": "OPEN: Finance coupon creation still lacks the final locked actor/session recheck. Passing guard tests do not close that in-flight revocation window. Revocation cannot undo payment already dispatched.",
       "status": "Partial; Finance follow-up open",
       "passing_cases": {
         "tests/test_account_hardening.py::test_logout_revokes_copied_cookie_and_other_logins_but_not_other_accounts": 1,
         "tests/test_account_hardening.py::test_absolute_session_age_is_not_extended_by_reads_or_csrf": 2,
         "tests/test_checkout_postgres.py::test_session_changes_while_checkout_waits_on_postgres_locks_block_payment": 2,
-        "tests/test_account_denial_audit_postgres.py::test_postgres_account_lock_wait_has_one_final_correlated_denial": 18
+        "tests/test_account_denial_audit_postgres.py::test_postgres_account_lock_wait_has_one_final_correlated_denial": 18,
+        "tests/test_product_images_postgres.py::test_image_write_after_a_real_lock_wait_rechecks_current_rows": 4
       }
     },
     {
@@ -321,16 +327,18 @@
         "marketplace/auth.py",
         "marketplace/accounts.py",
         "marketplace/buyer_order_routes.py",
-        "marketplace/seller_order_routes.py"
+        "marketplace/seller_order_routes.py",
+        "marketplace/product_images.py"
       ],
       "tests": [
         "tests/test_http.py::test_csrf_required_for_login",
         "tests/test_http.py::test_login_logout_and_rotated_csrf",
         "tests/test_checkout.py::test_checkout_requires_csrf_login_and_buyer_role",
         "tests/test_buyer_orders.py::test_delivery_requires_valid_csrf",
-        "tests/test_seller_orders.py::test_shipping_requires_csrf"
+        "tests/test_seller_orders.py::test_shipping_requires_csrf",
+        "tests/test_product_images.py::test_image_writes_require_csrf"
       ],
-      "coverage": "PASS: missing/rotated tokens and protected write paths. Live checkout without X-CSRFToken returns 400.",
+      "coverage": "PASS: missing/rotated tokens and protected write paths. Live checkout without X-CSRFToken returns 400. Product-image cases also pass at this baseline; the image-specific trust boundary and limits are detailed in T43.",
       "residual": "No additional residual beyond the assumptions and section 12.",
       "status": "Tested mitigation",
       "passing_cases": {
@@ -338,28 +346,31 @@
         "tests/test_http.py::test_login_logout_and_rotated_csrf": 1,
         "tests/test_checkout.py::test_checkout_requires_csrf_login_and_buyer_role": 1,
         "tests/test_buyer_orders.py::test_delivery_requires_valid_csrf": 1,
-        "tests/test_seller_orders.py::test_shipping_requires_csrf": 1
+        "tests/test_seller_orders.py::test_shipping_requires_csrf": 1,
+        "tests/test_product_images.py::test_image_writes_require_csrf": 2
       }
     },
     {
       "id": "T14",
       "title": "Injection, stored script and unsafe error disclosure",
-      "owners": "All page and handler owners",
+      "owners": "All page and handler owners; Joud (image extension)",
       "control": "SQLAlchemy bound queries, Jinja autoescaping, safe DOM text insertion, restrictive headers and generic bounded errors. Stored product/history/address/tracking text is escaped.",
       "code": [
         "marketplace/routes.py",
         "marketplace/templates/",
         "marketplace/assets/",
-        "shared/http.py"
+        "shared/http.py",
+        "marketplace/product_images.py"
       ],
       "tests": [
         "tests/test_http.py::test_catalog_template_escapes_untrusted_names",
         "tests/test_account_hardening.py::test_checkout_page_escapes_stored_product_name_and_description",
         "tests/test_seller_pages.py::test_seller_orders_escape_historical_items_addresses_and_tracking",
         "tests/test_buyer_orders.py::test_rendered_order_details_escape_stored_text_and_offer_shipped_delivery",
-        "tests/test_policy_integration_hardening.py::test_loader_validation_error_cannot_expose_internal_exception_text"
+        "tests/test_policy_integration_hardening.py::test_loader_validation_error_cannot_expose_internal_exception_text",
+        "tests/test_product_images.py::test_invalid_active_or_remote_input_cannot_replace_an_image"
       ],
-      "coverage": "PASS: stored-text rendering on catalog, checkout, Buyer/Seller pages and safe context errors; browser-controller tests also pass.",
+      "coverage": "PASS: stored-text rendering on catalog, checkout, Buyer/Seller pages and safe context errors; browser-controller tests also pass. Product-image cases also pass at this baseline; the image-specific trust boundary and limits are detailed in T43.",
       "residual": "These are named rendering/input regressions, not an exhaustive injection scanner or manual browser exploit review.",
       "status": "Tested mitigation",
       "passing_cases": {
@@ -367,7 +378,8 @@
         "tests/test_account_hardening.py::test_checkout_page_escapes_stored_product_name_and_description": 1,
         "tests/test_seller_pages.py::test_seller_orders_escape_historical_items_addresses_and_tracking": 1,
         "tests/test_buyer_orders.py::test_rendered_order_details_escape_stored_text_and_offer_shipped_delivery": 1,
-        "tests/test_policy_integration_hardening.py::test_loader_validation_error_cannot_expose_internal_exception_text": 1
+        "tests/test_policy_integration_hardening.py::test_loader_validation_error_cannot_expose_internal_exception_text": 1,
+        "tests/test_product_images.py::test_invalid_active_or_remote_input_cannot_replace_an_image": 6
       }
     },
     {
@@ -416,7 +428,7 @@
         "tests/test_account_denial_audit_postgres.py::test_postgres_account_lock_wait_has_one_final_correlated_denial",
         "tests/test_w4_real_gateway_postgres.py::test_section2_scenario_with_the_real_gateway"
       ],
-      "coverage": "PASS: allowlisted payloads, exactly one locked denial and real charge-linked payment events. Captured live logs: 300 authorization decisions, no tested demo password/address/card labels.",
+      "coverage": "PASS: allowlisted payloads, exactly one locked denial and real charge-linked payment events. Captured live feature logs: 695 authorization decisions, no tested demo password/address/card labels.",
       "residual": "OPEN: log reader/retention decision and durable tamper resistance. Finance final locked session-denial evidence remains open. Early 429 is a throttle event before policy, not an authorization decision.",
       "status": "Partial; operational decisions open",
       "passing_cases": {
@@ -629,28 +641,31 @@
     {
       "id": "T25",
       "title": "Excess personal data in responses, logs or retention",
-      "owners": "All handler owners; Zakaria for audit",
+      "owners": "All handler owners; Zakaria for audit; Joud (image extension)",
       "control": "Owner-scoped explicit response fields; Finance exposes only IDs/amounts/status/currency/time; Seller sees shipping data needed to fulfill its order. Audit excludes raw personal text and secrets.",
       "code": [
         "marketplace/buyer_order_routes.py",
         "marketplace/seller_order_routes.py",
         "marketplace/coupon_routes.py",
-        "marketplace/audit.py"
+        "marketplace/audit.py",
+        "marketplace/product_images.py"
       ],
       "tests": [
         "tests/test_coupons.py::test_finance_lists_payments_with_amounts_and_ids_only",
         "tests/test_buyer_orders.py::test_detail_and_delivery_preserve_snapshots_and_exclude_payment_fields",
         "tests/test_audit.py::test_sensitive_payload_shapes_and_invalid_values_never_reach_sink",
-        "tests/test_w4_real_gateway_postgres.py::test_section2_scenario_with_the_real_gateway"
+        "tests/test_w4_real_gateway_postgres.py::test_section2_scenario_with_the_real_gateway",
+        "tests/test_product_images.py::test_metadata_and_appended_script_are_never_served_or_logged"
       ],
-      "coverage": "PASS: response schemas, ownership and real-gateway Finance/audit privacy assertions; live log sample excludes tested sensitive values.",
+      "coverage": "PASS: response schemas, ownership and real-gateway Finance/audit privacy assertions; live log sample excludes tested sensitive values. Product-image cases also pass at this baseline; the image-specific trust boundary and limits are detailed in T43.",
       "residual": "OPEN: data/log access and retention decision. No account deletion, automatic retention purge or external-provider deletion guarantee; pseudonymous phone HMACs remain personal data.",
       "status": "Partial; retention decision open",
       "passing_cases": {
         "tests/test_coupons.py::test_finance_lists_payments_with_amounts_and_ids_only": 1,
         "tests/test_buyer_orders.py::test_detail_and_delivery_preserve_snapshots_and_exclude_payment_fields": 1,
         "tests/test_audit.py::test_sensitive_payload_shapes_and_invalid_values_never_reach_sink": 16,
-        "tests/test_w4_real_gateway_postgres.py::test_section2_scenario_with_the_real_gateway": 1
+        "tests/test_w4_real_gateway_postgres.py::test_section2_scenario_with_the_real_gateway": 1,
+        "tests/test_product_images.py::test_metadata_and_appended_script_are_never_served_or_logged": 1
       }
     },
     {
@@ -663,22 +678,27 @@
         "marketplace/auth.py",
         "marketplace/services/checkout.py",
         "marketplace/services/gateway_client.py",
-        "shared/http.py"
+        "shared/http.py",
+        "marketplace/product_images.py"
       ],
       "tests": [
         "tests/test_section2_limiter.py::test_checkout_rate_limit_counts_guard_rejections",
         "tests/test_account_hardening.py::test_buyer_rate_limit_survives_ip_rotation",
         "tests/test_checkout_postgres.py::test_duplicate_wait_on_a_busy_attempt_is_bounded",
-        "tests/test_gateway_postgres.py::test_checkout_rejects_redirect_over_http_without_reading_its_body"
+        "tests/test_gateway_postgres.py::test_checkout_rejects_redirect_over_http_without_reading_its_body",
+        "tests/test_product_images.py::test_early_ip_budget_counts_unauthenticated_uploads",
+        "tests/test_product_images.py::test_seller_upload_budget_survives_ip_rotation"
       ],
-      "coverage": "PASS: early budget includes rejected requests, account limits survive IP rotation, PostgreSQL duplicate wait bounded, redirect body not read; live 429 enforcement.",
+      "coverage": "PASS: early budget includes rejected requests, account limits survive IP rotation, PostgreSQL duplicate wait bounded, redirect body not read; live 429 enforcement. Product-image cases also pass at this baseline; the image-specific trust boundary and limits are detailed in T43.",
       "residual": "Single-process memory limiter, checkout locks held during gateway calls, no global wall-clock deadline, growing log/idempotency storage and no load-test capacity claim.",
       "status": "Partial; demo capacity only",
       "passing_cases": {
         "tests/test_section2_limiter.py::test_checkout_rate_limit_counts_guard_rejections": 4,
         "tests/test_account_hardening.py::test_buyer_rate_limit_survives_ip_rotation": 2,
         "tests/test_checkout_postgres.py::test_duplicate_wait_on_a_busy_attempt_is_bounded": 1,
-        "tests/test_gateway_postgres.py::test_checkout_rejects_redirect_over_http_without_reading_its_body": 1
+        "tests/test_gateway_postgres.py::test_checkout_rejects_redirect_over_http_without_reading_its_body": 1,
+        "tests/test_product_images.py::test_early_ip_budget_counts_unauthenticated_uploads": 1,
+        "tests/test_product_images.py::test_seller_upload_budget_survives_ip_rotation": 1
       }
     },
     {
@@ -753,29 +773,75 @@
     {
       "id": "T42",
       "title": "Suspended Seller products remain for sale",
-      "owners": "Roua (visibility), Abd Rahman (checkout)",
+      "owners": "Roua (visibility), Abd Rahman (checkout); Joud (image extension)",
       "control": "Current-DB Seller filter before catalog/search limit and checkout selection; public product detail 404. Checkout locks Buyer/Seller rows in sorted ID order and reads current Seller suspension before quote/charge/resources.",
       "code": [
         "marketplace/routes.py::public_products_query",
         "marketplace/routes.py::product_context",
         "marketplace/services/checkout.py::_lock_buyer_and_sellers",
-        "marketplace/services/checkout.py::_require_active_seller"
+        "marketplace/services/checkout.py::_require_active_seller",
+        "marketplace/product_images.py"
       ],
       "tests": [
         "tests/test_catalog_seller_suspension.py::test_admin_suspend_reactivate_changes_visibility_without_publication_mutation",
         "tests/test_checkout_seller_suspension.py::test_suspension_committed_after_the_route_gate_is_seen_on_the_locked_row",
         "tests/test_checkout_postgres.py::test_t42_suspension_committed_while_checkout_waits_rejects_the_checkout",
-        "tests/test_checkout_postgres.py::test_t42_checkout_holding_the_seller_lock_completes_before_admin_suspension"
+        "tests/test_checkout_postgres.py::test_t42_checkout_holding_the_seller_lock_completes_before_admin_suspension",
+        "tests/test_product_images.py::test_image_reads_follow_seller_suspension_and_current_verification"
       ],
-      "coverage": "PASS: current/stale listing and both PostgreSQL lock orderings. Live suspended stale cart is 403 with no payment/order/stock change; reactivation restores visibility and fresh-key purchase.",
+      "coverage": "PASS: current/stale listing and both PostgreSQL lock orderings. Live suspended stale cart is 403 with no payment/order/stock change; reactivation restores visibility and fresh-key purchase. Product-image cases also pass at this baseline; the image-specific trust boundary and limits are detailed in T43.",
       "residual": "A checkout that already owns the Seller share lock completes before suspension can commit; later purchases are refused. Existing completed-order replay is not a new purchase. T40 uncertainty remains separate.",
       "status": "Tested mitigation",
       "passing_cases": {
         "tests/test_catalog_seller_suspension.py::test_admin_suspend_reactivate_changes_visibility_without_publication_mutation": 1,
         "tests/test_checkout_seller_suspension.py::test_suspension_committed_after_the_route_gate_is_seen_on_the_locked_row": 1,
         "tests/test_checkout_postgres.py::test_t42_suspension_committed_while_checkout_waits_rejects_the_checkout": 1,
-        "tests/test_checkout_postgres.py::test_t42_checkout_holding_the_seller_lock_completes_before_admin_suspension": 1
+        "tests/test_checkout_postgres.py::test_t42_checkout_holding_the_seller_lock_completes_before_admin_suspension": 1,
+        "tests/test_product_images.py::test_image_reads_follow_seller_suspension_and_current_verification": 1
+      }
+    },
+    {
+      "id": "T43",
+      "title": "Untrusted product image payload and decoder boundary",
+      "owners": "Joud (user-authorized image extension); Roua for product integration",
+      "control": "Accept raw still JPEG/PNG/WebP only; match detected MIME, bound 3 MiB input, 4096 px sides/8 MP, compressed PNG metadata and 1024 px normalized output. Re-encode pixels onto a fresh RGB canvas; no original filename, metadata, URL fetch or public file directory. One <=512 KiB database row/product, <=100 per Seller; central P1/P2/CSRF and fresh actor/product locks, shared IP/account budgets, protected no-store JPEG reads.",
+      "code": [
+        "marketplace/product_images.py",
+        "marketplace/models.py::ProductImage",
+        "scripts/start.py",
+        "marketplace/assets/seller.js",
+        "migrations/marketplace/versions/0006_product_images.py"
+      ],
+      "tests": [
+        "tests/test_startup_limits.py::test_startup_bounds_transport_before_application_and_keeps_bodies_below_spill_threshold",
+        "tests/test_product_images.py::test_real_images_become_bounded_metadata_free_jpeg",
+        "tests/test_product_images.py::test_metadata_and_appended_script_are_never_served_or_logged",
+        "tests/test_product_images.py::test_spoofed_type_animation_truncation_and_png_metadata_bomb_are_rejected",
+        "tests/test_product_images.py::test_dimensions_and_pixel_budget_are_checked_before_pixel_load",
+        "tests/test_product_images.py::test_input_cap_is_route_specific_and_unknown_lengths_cannot_bypass_it",
+        "tests/test_product_images_postgres.py::test_image_write_after_a_real_lock_wait_rechecks_current_rows",
+        "tests/test_product_images_postgres.py::test_parallel_uploads_cannot_exceed_the_per_seller_storage_quota",
+        "tests/test_product_images_postgres.py::test_simultaneous_replace_and_remove_are_atomic_and_preserve_product_metadata"
+      ],
+      "coverage": "PASS: real decoder/malformed/metadata/byte/pixel and PostgreSQL lock/quota/replace cases. Chromium 15/15 verifies optional create, replace, remove-to-illustration, published display and abuse denials. Restart preserves the same image. Three startup cases and a real transport probe also pass: Waitress rejects oversized declared input before body upload; the existing image remains intact. Generic illustration remains when absent. Uploaded bytes never become JSON fields, user paths or executable content.",
+      "residual": "Native decoder libraries still require patching; no antivirus, separate decoder-process sandbox or distributed global storage quota is claimed. Photos can contain personal visual content even after metadata removal. Original JSON limits remain 64 KiB; no blanket security guarantee.",
+      "status": "Tested mitigation; decoder residual",
+      "passing_cases": {
+        "tests/test_startup_limits.py::test_startup_bounds_transport_before_application_and_keeps_bodies_below_spill_threshold": 2,
+        "tests/test_product_images.py::test_real_images_become_bounded_metadata_free_jpeg": 3,
+        "tests/test_product_images.py::test_metadata_and_appended_script_are_never_served_or_logged": 1,
+        "tests/test_product_images.py::test_spoofed_type_animation_truncation_and_png_metadata_bomb_are_rejected": 1,
+        "tests/test_product_images.py::test_dimensions_and_pixel_budget_are_checked_before_pixel_load": 2,
+        "tests/test_product_images.py::test_input_cap_is_route_specific_and_unknown_lengths_cannot_bypass_it": 1,
+        "tests/test_product_images_postgres.py::test_image_write_after_a_real_lock_wait_rechecks_current_rows": 4,
+        "tests/test_product_images_postgres.py::test_parallel_uploads_cannot_exceed_the_per_seller_storage_quota": 1,
+        "tests/test_product_images_postgres.py::test_simultaneous_replace_and_remove_are_atomic_and_preserve_product_metadata": 1
       }
     }
-  ]
+  ],
+  "test_counts": {
+    "backend.xml": 1392,
+    "postgres.xml": 129,
+    "startup.xml": 3
+  }
 }

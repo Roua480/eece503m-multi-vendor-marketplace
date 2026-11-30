@@ -1,0 +1,30 @@
+[PASS] Declined card -> Failed order 
+[PASS] Decline leaves stock 
+[PASS] Tampering: Client total_cents -> 422
+[PASS] Tampering: Client status Paid -> 422
+[PASS] Tampering: Negative quantity -> 422
+[PASS] Tampering: Fractional quantity -> 422
+[PASS] Tampering: Boolean quantity -> 422
+[PASS] Tampering: Lower-case card label -> 422
+[PASS] Self-purchase by Buyer+Seller (P3) -> 403
+       (rate limit reached as designed; waiting 61 s for a new window)
+[PASS] Retry same key -> same order, no new charge -> 201/200
+[PASS] Server-side discount 
+[PASS] Same key, different payload -> 409 -> 409
+[PASS] Coupon reuse by same buyer -> 409 -> 409
+[PASS] Expired coupon -> 422 -> 422
+[PASS] Pre-payment rejection retires the key (proof) 
+[PASS] Retired key can never pay -> 409 checkout_retired 
+[PASS] Finance sees the real gateway charge 
+[PASS] Finance payment list has no shipping address 
+[PASS] Anonymous checkout -> 401 -> 401
+[PASS] Checkout without CSRF token -> 400 -> 400
+[PASS] Gateway not reachable from the host (port 5001) []
+[SKIP] Last-unit race: re-seed a fresh stack so 'Last Unit' has stock 1.
+       (waiting 61 s so the duplicate pair starts in a fresh rate-limit window)
+[PASS] Same-key duplicates -> one order [200, 201]
+[PASS] Same-key duplicates -> stock -1 once 
+[PASS] Login rate limit 5/min [401, 401, 401, 401, 401, 429, 429]
+[PASS] Checkout rate limit 10/min [422, 422, 422, 422, 422, 422, 422, 422, 429, 429, 429, 429]
+
+25/25 checks passed. Show `docker compose logs marketplace`.

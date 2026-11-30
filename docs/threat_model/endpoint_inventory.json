@@ -1,5 +1,5 @@
 {
-  "baseline": "7be5fba9d83b25b58ea1de41f00dfdcc6d52c876",
+  "baseline": "5dd69624d92161d3edd286670a466890ac606806",
   "operations": [
     {
       "method": "GET",
@@ -455,6 +455,41 @@
       "action": "catalog.browse",
       "policies": [],
       "owner": "Roua",
+      "status": "implemented"
+    },
+    {
+      "method": "GET",
+      "path": "/api/products/{product_id}/image",
+      "service": "marketplace",
+      "action": "product.view",
+      "policies": [
+        "P1"
+      ],
+      "owner": "Joud",
+      "status": "implemented"
+    },
+    {
+      "method": "PUT",
+      "path": "/api/seller/products/{product_id}/image",
+      "service": "marketplace",
+      "action": "product.image_update",
+      "policies": [
+        "P1",
+        "P2"
+      ],
+      "owner": "Joud",
+      "status": "implemented"
+    },
+    {
+      "method": "DELETE",
+      "path": "/api/seller/products/{product_id}/image",
+      "service": "marketplace",
+      "action": "product.image_update",
+      "policies": [
+        "P1",
+        "P2"
+      ],
+      "owner": "Joud",
       "status": "implemented"
     }
   ]

@@ -1,0 +1,79 @@
+const {chromium}=require('./joud-browser-tools/node_modules/playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+const path=require('node:path');
+const base='http://127.0.0.1:5500';
+const folder=path.resolve('.local/product-images-tests');
+const checks=[];
+(async()=>{
+ const browser=await chromium.launch({executablePath:'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',headless:true});
+ const check=(name,ok)=>{checks.push({name,passed:!!ok});assert.ok(ok,name);};
+ try {
+  const seller=await browser.newContext();
+  async function login(context,email){
+   let token=await (await context.request.get(base+'/api/auth/csrf')).json();
+   const response=await context.request.post(base+'/api/auth/login',{data:{email,password:'DemoOnly-503M!2026'},headers:{'X-CSRFToken':token.csrf_token}});
+   assert.equal(response.status(),200,'login '+email);
+   return (await (await context.request.get(base+'/api/auth/csrf')).json()).csrf_token;
+  }
+  const token=await login(seller,'seller@demo.local');
+  const page=await seller.newPage();
+  const errors=[];page.on('pageerror',e=>errors.push(e.message));
+  await page.goto(base+'/seller');
+  async function submit(locator){await Promise.all([page.waitForEvent('load'),locator.click()]);await page.waitForLoadState('networkidle');}
+  async function create(name,withImage){
+   const form=page.locator('[data-seller-form="create"]');
+   await form.locator('[name=name]').fill(name);
+   await form.locator('[name=description]').fill('Synthetic image-upload rehearsal');
+   await form.locator('[name=price_usd]').fill('3.50');await form.locator('[name=stock]').fill('3');
+   if(withImage)await form.locator('[name=image]').setInputFiles(path.join(folder,'photo.png'));
+   await submit(form.locator('button'));
+   return page.locator('article.seller-card').filter({has:page.getByRole('heading',{name,exact:true})});
+  }
+  let card=await create('Image rehearsal photo',true);
+  check('Create draft with optional image uploads successfully',await card.locator('img').count()===1);
+  const imageUrl=await card.locator('img').getAttribute('src');
+  const productId=imageUrl.split('/')[3];
+  const initial=await seller.request.get(base+imageUrl);assert.equal(initial.status(),200);
+  check('Owner image is normalized JPEG with no-store headers',initial.headers()['content-type']==='image/jpeg'&&initial.headers()['cache-control']==='no-store');
+  const originalBytes=await initial.body();
+  const visitor=await browser.newContext();
+  check('Anonymous access to Draft image is denied', (await visitor.request.get(base+imageUrl)).status()===404);
+  let generic=await create('Image rehearsal generic',false);
+  check('Create without image retains illustration',await generic.locator('.product-visual svg').count()===1&&await generic.locator('img').count()===0);
+  card=page.locator('article.seller-card').filter({has:page.getByRole('heading',{name:'Image rehearsal photo',exact:true})});
+  await card.getByText('Change image',{exact:true}).click();
+  await card.locator('[data-seller-form=image] input').setInputFiles({name:'replacement.png',mimeType:'image/png',buffer:Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64')});
+  await submit(card.locator('[data-seller-form=image] button'));
+  const replacement=await (await seller.request.get(base+imageUrl)).body();
+  check('Replacing image changes stored JPEG',!replacement.equals(originalBytes));
+  card=page.locator('article.seller-card').filter({has:page.getByRole('heading',{name:'Image rehearsal photo',exact:true})});
+  await card.getByText('Change image',{exact:true}).click();
+  await submit(card.getByRole('button',{name:'Remove image and use illustration'}));
+  card=page.locator('article.seller-card').filter({has:page.getByRole('heading',{name:'Image rehearsal photo',exact:true})});
+  check('Removing image restores illustration',await card.locator('img').count()===0&&await card.locator('svg').count()>=1);
+  check('Removed image URL no longer serves bytes',(await seller.request.get(base+imageUrl)).status()===404);
+  await card.getByText('Add an image',{exact:true}).click();
+  await card.locator('[data-seller-form=image] input').setInputFiles(path.join(folder,'photo.png'));
+  await submit(card.locator('[data-seller-form=image] button'));
+  card=page.locator('article.seller-card').filter({has:page.getByRole('heading',{name:'Image rehearsal photo',exact:true})});
+  await submit(card.getByRole('button',{name:'Publish draft'}));
+  const catalog=await visitor.newPage();await catalog.goto(base+'/?q=Image+rehearsal+photo');
+  check('Published product shows uploaded image in catalog',await catalog.locator(`img[src="${imageUrl}"]`).count()===1);
+  check('Published image is publicly readable',(await visitor.request.get(base+imageUrl)).status()===200);
+  await catalog.screenshot({path:path.join(folder,'catalog.png'),fullPage:true});
+  await page.screenshot({path:path.join(folder,'seller.png'),fullPage:true});
+  const buyer=await browser.newContext();const buyerToken=await login(buyer,'buyer@demo.local');
+  const checkout=await buyer.newPage();await checkout.goto(base+'/checkout');
+  check('Buyer checkout displays uploaded image',await checkout.locator(`img[src="${imageUrl}"]`).count()===1);
+  check('Buyer cannot replace Seller image',(await buyer.request.put(base+`/api/seller/products/${productId}/image`,{headers:{'Content-Type':'image/png','X-CSRFToken':buyerToken},data:fs.readFileSync(path.join(folder,'photo.png'))})).status()===403);
+  check('Upload without CSRF is rejected',(await seller.request.put(base+`/api/seller/products/${productId}/image`,{headers:{'Content-Type':'image/png'},data:fs.readFileSync(path.join(folder,'photo.png'))})).status()===400);
+  check('Active SVG is rejected',(await seller.request.put(base+`/api/seller/products/${productId}/image`,{headers:{'Content-Type':'image/svg+xml','X-CSRFToken':token},data:'<svg><script>alert(1)</script></svg>'})).status()===415);
+  check('Declared MIME cannot spoof actual file format',(await seller.request.put(base+`/api/seller/products/${productId}/image`,{headers:{'Content-Type':'image/jpeg','X-CSRFToken':token},data:fs.readFileSync(path.join(folder,'photo.png'))})).status()===422);
+  check('No browser script errors',errors.length===0);
+  console.log(`${checks.length}/${checks.length} browser/live image checks passed`);
+ }finally{
+  fs.writeFileSync(path.join(folder,'browser.json'),JSON.stringify({checks},null,2));
+  await browser.close();
+ }
+})().catch(e=>{console.error(e);process.exitCode=1});

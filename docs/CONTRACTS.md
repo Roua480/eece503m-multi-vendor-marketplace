@@ -176,6 +176,10 @@ the existing illustration in catalog, checkout and Seller pages.
   bytes with the matching `Content-Type` and `X-CSRFToken`; no multipart form,
   filename, client owner, storage key or remote image URL is accepted. The body
   cap is 3 MiB on this route only. Existing JSON/form limits remain 64 KiB.
+  Waitress additionally rejects bodies above 3 MiB for the marketplace and
+  64 KiB for the gateway before application processing. Input spill thresholds
+  exceed those caps; headers/connections/idle settings are bounded. Transport
+  rejections precede Flask audit/error envelopes and may be native server 413s.
 - `DELETE` on the same path has no body and restores the illustration. Both
   writes use the central `product.image_update` Seller grant with P1/P2, CSRF,
   an early shared 10/min IP budget and a shared 30/hour Seller-account budget.

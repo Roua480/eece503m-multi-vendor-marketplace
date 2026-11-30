@@ -6,6 +6,14 @@ The November 30 revision's section 9 gives actual code/tests, evidence layers an
 threat owners; section 12A records completed and still-open W1-W6 items.
 Ownership remains as assigned in [OWNERSHIP.md](../OWNERSHIP.md).
 
+December 1 user-authorized extension: Joud implements optional product images
+and T43 (decoder/upload boundary), with related T01/T07/T13/T14/T25/T26/T42 image
+cases. The current PDF section 1 and
+[image-feature evidence](evidence/2026-12-01-images/RUN.txt) record the local tested
+code baseline and limits. Roua retains product/Seller ownership; Zakaria central
+policy coordination and Abd Rahman marketplace head coordination remain unchanged.
+This is an explicit scope change to A6, not a new arbitrary-file/URL/shell feature.
+
 The shared full-main rerun is captured in
 [the evidence archive](evidence/2026-11-30/RUN.txt) and
 [acceptance evidence](../ACCEPTANCE.md#november-30-full-main-security-rerun-and-threat-model-revision).
