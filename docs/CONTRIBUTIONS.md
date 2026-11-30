@@ -12,6 +12,13 @@ analysis, controls and implementation guidance are their joint contribution, sep
 from the individual implementation contributions below. Uploading the agreed
 document on behalf of the team does not imply sole authorship.
 
+November 30: Joud requested an AI-assisted final threat-model reconciliation.
+The PDF/source now link the shared full-main rerun to actual control code,
+named passing tests and owners, with corrected transport flows, decision states
+and final references. This evidence/documentation work preserves the shared
+authorship above and each member's implementation contributions below; it does
+not imply teammate approval or acceptance of the remaining risks.
+
 ## Individual contributions
 
 | Member | Actual contribution recorded so far | Evidence |

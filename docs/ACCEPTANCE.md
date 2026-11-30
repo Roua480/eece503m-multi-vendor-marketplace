@@ -2083,3 +2083,69 @@ timeouts and response size limit provide no end-to-end deadline. Before
 serving traffic with migration 0005, drain
 in-flight requests, stop every pre-0005 checkout worker and preserve retirement
 tombstones. See the [single-version deployment requirement](../README.md#migrations).
+
+## November 30 full-main security rerun and threat-model revision
+
+The shared tested implementation commit is recorded once in section 1 of the
+revised [Marketplace Threat Model v2](threat_model/Marketplace_Threat_Model_v2.pdf).
+It was fetched from main and tested from a fresh archive in isolated containers,
+with independent disposable PostgreSQL databases and a separate rebuilt Compose
+stack. The [captured run](threat_model/evidence/2026-11-30/RUN.txt) preserves the
+exact commands/results and their execution scope. This documentation revision
+does not change application code, migrations, policy or endpoint status.
+
+| Executed check | Result and scope |
+| --- | --- |
+| Full fast Python suite, `python -m pytest -m "not postgres" --cov=marketplace --cov=gateway --cov=shared` | 1,347 passed; no failures/errors/skips; 95% combined backend line coverage. SQLite/HTTP/rendering/fault-injection cases retain their test-specific adapter scope. |
+| Full PostgreSQL suite, `python -m pytest -m postgres` | 123 passed; no failures/errors/skips. Includes real HTTP gateway tests on both databases and explicit fake-adapter PG cases. |
+| `node --test tests/account_ui.test.cjs tests/buyer_orders_ui.test.cjs tests/seller_ui.test.cjs tests/souq_theme.test.cjs` | 102 passed. These are controller tests, not a new manual browser rehearsal. |
+| Both Alembic histories | Fresh upgrade, schema-drift checks and empty-test-database downgrade/upgrade passed. |
+| Dependency consistency, Ruff lint/format, generated CSS | Passed. No external dependency advisory audit was performed. |
+| Live smoke | Passed: readiness, catalog, CSRF/login, account, policy denial, checkout and logout. |
+| Live `scripts/attack_checkout.py` | 25/25 executed checks passed. Its seeded last-unit case was skipped because smoke had bought that randomly selected item; this was not counted as a pass. |
+| Supplemental live probe | 33/33 passed, including creation/publication of a dedicated single-stock product and two-Buyer 201/409 race with final stock zero; Paid → Shipped → Delivered and denied state/ownership attacks; Admin and T42 suspension/reactivation controls. |
+| Focused logs/secrets/ports | Captured log sample excluded the tested demo password/address/card labels; generated local secret values were absent from tracked baseline files. Gateway/DB host ports were unpublished. This is not an exhaustive leakage audit. |
+
+Totals: **1,572 automated passes and 58 executed live checks**. The two categories
+remain separate. Deselected pytest marker groups ran in the other full suite.
+Temporary test containers/networks/volumes were removed; original demo data was
+not used. The archive contains JUnit results, command/live logs and the captured
+supplemental probe source, without `.env` or generated credentials.
+
+Shared checkout evidence is recorded once in PDF section 11 (S1–S4), using real
+inventory, coupons, production gateway client over HTTP and both PostgreSQL
+databases. `test_checkout_persists_signed_outcome_over_http[False]` and the W4
+Section 2 scenario verify a signed decline with coupon leaves stock and coupon
+use unchanged. `test_checkout_races_using_real_gateway` covers `last_unit`,
+`last_coupon`, `per_buyer_coupon` and `same_key`, asserting exactly one committed
+charge with the matching order/payment and exact resource effects. Named
+rollback/retry cases preserve payload binding and avoid duplicate charges.
+
+The revised PDF's 30 section-9 rows contain actual code, named tests, result,
+coverage, owner and limits. All **107 named references** were checked against
+source functions and captured passing JUnit cases. The 48-operation endpoint
+inventory is derived from OpenAPI and policy configuration; route/action/owner
+contract tests passed in the full run. Original inherent-risk scores and
+T01–T27/T40–T42 IDs are unchanged. The corrected DFD distinguishes HTTP,
+PostgreSQL connections, stdout and operator startup, retains the gateway as a
+team-built process, and includes optional external SMS. HTML is editable source
+for the same PDF; JSON inventories are supporting data, not another register.
+
+No whole-system security guarantee, new remote CI run, manual browser rehearsal,
+separate independent review of this documentation diff or teammate approval is
+claimed. W3 remains partial: Finance coupon creation's locked actor/session
+recheck and final denial evidence are open. T40 manual reconciliation, T27
+unique-human limitations, TLS, log/data access/retention, DB runtime privilege
+and image/supply-chain residual decisions remain explicit. This revision does
+not invent team risk acceptance. T41/C1 and both T42/C2 controls are implemented
+and tested rather than listed as unimplemented recommendations.
+
+Documentation revision checks: repository Ruff lint and formatting passed;
+`python scripts/validate_threat_model.py` validated all 30 rows, 107 named
+references and 48 operations; all six `tests/test_contract.py` cases passed.
+The PDF was rebuilt from HTML and checked for all named references, one shared
+baseline, no empty pages and no replacement characters, with print-layout
+overflow checks and visual inspection of the DFD and traceability layout.
+See [revision check output](threat_model/evidence/2026-11-30/REVISION_CHECKS.txt).
+The full runtime results above are the preceding main-baseline run, not a claim
+that documentation-only changes triggered a second full backend rerun.

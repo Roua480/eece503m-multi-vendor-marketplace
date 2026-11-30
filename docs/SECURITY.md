@@ -1,10 +1,20 @@
 # Agreed marketplace threat model
 
 The team's shared threat model is [Marketplace Threat Model v2](threat_model/Marketplace_Threat_Model_v2.pdf),
-dated November 21, 2026, with the November 23 SMS/checkout implementation addendum
-on pages 32-34. It replaces the earlier lecture-based shared model,
-register, diagrams, attack trees and team checklist. Those versions remain in Git
-history; do not use them as a second implementation baseline.
+revised November 30, 2026 against the tested implementation baseline recorded once
+in its section 1. It replaces the November 19 implementation snapshot and dated
+November 23 status statements while preserving threat IDs, original inherent-risk
+scores, shared authorship and implementation ownership. Earlier versions remain
+in Git history; do not use them as a second implementation baseline.
+
+The [editable HTML](threat_model/Marketplace_Threat_Model_v2.html) is the source of
+the same PDF. [Traceability data](threat_model/traceability.json), the
+[endpoint inventory](threat_model/endpoint_inventory.json) and the
+[captured test evidence](threat_model/evidence/2026-11-30/RUN.txt) support it;
+they are not separate threat registers. To regenerate the PDF, see the documented
+Playwright/browser settings in `scripts/build_threat_model.cjs`.
+Run `python scripts/validate_threat_model.py` to check IDs, code/test references,
+captured passing cases and the endpoint inventory before rendering an update.
 
 ## Before writing code
 
@@ -18,18 +28,27 @@ sellers' listings. Do not reuse earlier draft IDs T28-T37.
 `Project_2026.pdf` remains the assignment authority. [CONTRACTS.md](CONTRACTS.md),
 [OpenAPI](openapi.yaml) and [authorization configuration](../config/authorization.yaml)
 still define implementation choices. The threat model does not silently change
-payloads, policy assignments, schema or ownership. Section 12C recommendations
-(including T41/T42 controls) are proposals, not newly mandatory feature work.
-Section 12B proposals remain open until the team records its decision.
+payloads, policy assignments, schema or ownership. Section 12 distinguishes
+completed controls from remaining work and unapproved proposals. T41/C1 is an
+implemented safeguard; the team chose mitigation for T42/C2 and both halves are
+merged. Other section 12B proposals remain open until the team records a decision.
 
 ## Evidence and current status
 
-The PDF records a November 19 source snapshot. Its "Verified" and "Team reports
-done" labels are historical claims, not verification of the current branch.
-[STATUS.md](STATUS.md), actual code and named test results establish current
-implementation status. Publishing the model does not complete any feature or
-close any threat. Contract fakes do not establish real gateway, inventory or
-coupon integration, or PostgreSQL concurrency safety with those modules.
+Section 9 now names actual code, passing tests, coverage, owners and residual
+limits for all 30 threats. Its references were checked against source and captured
+JUnit results. Shared real-module checkout results are recorded once in section 11:
+decline preserves stock/coupon use, last-stock/coupon races have one winner, and
+retries have one charge with a matching order. [Acceptance evidence](ACCEPTANCE.md#november-30-full-main-security-rerun-and-threat-model-revision)
+records the fresh full run and its scope. This documentation update changes no
+runtime behavior. Fakes, rendering tests, PostgreSQL tests, live HTTP probes and
+historical browser/CI reports remain distinct evidence layers.
+
+Finance coupon creation's final locked actor/session recheck remains open.
+Log access/retention, runtime DB privilege, deployed TLS, supply-chain residuals
+and unique-human coupon eligibility are not marked accepted without a recorded
+team decision. T40 recovery is tested, but irrecoverable charges still need manual
+reconciliation. Passing tests are not a complete penetration test.
 
 For each feature PR, record the PDF threat IDs, abuse request/sequence, expected
 safe outcome, control code, exact test command/name and result, evidence layer,
@@ -50,12 +69,13 @@ Its historical scores, status and commands must be checked against the PDF and
 current code before reuse. The PDF's appendix reference to
 `docs/threat_model/THREATS.md` now leads to a register-location notice.
 
-The original 31 PDF pages are preserved; the user-authorized November 23 update
-appends three pages covering the external SMS boundary, phone data, cost abuse,
-current session/retry controls and remaining limits. The append-only source is
-[SMS_ADDENDUM.txt](threat_model/SMS_ADDENDUM.txt); it is not a second register.
-Future model revisions should replace the agreed PDF deliberately and update
-these links. Keep executed feature evidence in ACCEPTANCE.md.
+The November 23 [SMS_ADDENDUM.txt](threat_model/SMS_ADDENDUM.txt) remains historical
+source. Current SMS architecture and limitations are integrated into section 3,
+T07/T15/T25/T27 and appendix H. Its older key-release rule is superseded: an
+unresolved dispatched key needs valid durable retirement proof or a validated
+confirmed order; `payment_attempted=false` alone is insufficient. Do not use the
+dated addendum as current recovery guidance. Keep new executed feature evidence
+in ACCEPTANCE.md and update the PDF/source together.
 
 
 ## T42 catalog follow-up (November 29, 2026)

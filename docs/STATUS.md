@@ -9,8 +9,12 @@ route returns 501 after permission checks; validation/auth failures can occur fi
 The [November 21 threat model v2](threat_model/Marketplace_Threat_Model_v2.pdf)
 replaces the earlier shared model. See [SECURITY.md](SECURITY.md) and
 [team actions](threat_model/TEAM_ACTIONS.md) before implementing features.
-Its November 19 snapshot labels do not change the implementation status below;
-real-module evidence remains required. This replacement changes documentation only.
+The November 30 PDF revision replaces its November 19 snapshot labels with
+code/test/coverage/owner rows and a shared tested implementation baseline. See
+[the final rerun and revision evidence](ACCEPTANCE.md#november-30-full-main-security-rerun-and-threat-model-revision).
+This changes documentation only: Finance's final locked actor/session recheck,
+operational decisions and T40 manual reconciliation remain open. Historical
+status notes below retain their original scope; no endpoint `x-status` changes.
 
 ## Working foundation
 

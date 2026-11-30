@@ -1,0 +1,781 @@
+{
+  "baseline": "7be5fba9d83b25b58ea1de41f00dfdcc6d52c876",
+  "date": "2026-11-30",
+  "evidence": "evidence/2026-11-30/",
+  "rows": [
+    {
+      "id": "T01",
+      "title": "Object ownership and Draft disclosure",
+      "owners": "Zakaria, Roua, Nour",
+      "control": "Central P1 uses database ownership; list queries filter before materialization and the 100-row cap. Missing and foreign orders share a generic denial.",
+      "code": [
+        "marketplace/policy.py",
+        "marketplace/product_routes.py",
+        "marketplace/buyer_order_routes.py",
+        "marketplace/seller_order_routes.py"
+      ],
+      "tests": [
+        "tests/test_buyer_orders.py::test_foreign_and_missing_orders_share_generic_p1_denial",
+        "tests/test_seller_orders.py::test_missing_and_cross_seller_orders_have_same_generic_error",
+        "tests/test_http.py::test_draft_hidden_from_visitor_and_visible_to_owner",
+        "tests/test_w4_real_gateway_postgres.py::test_section2_scenario_with_the_real_gateway"
+      ],
+      "coverage": "PASS: foreign/missing order denial, Draft visibility and owner-only reads; real-gateway lifecycle also refuses another Buyer reading the Paid order.",
+      "residual": "No additional residual beyond the assumptions and section 12.",
+      "status": "Tested mitigation",
+      "passing_cases": {
+        "tests/test_buyer_orders.py::test_foreign_and_missing_orders_share_generic_p1_denial": 1,
+        "tests/test_seller_orders.py::test_missing_and_cross_seller_orders_have_same_generic_error": 2,
+        "tests/test_http.py::test_draft_hidden_from_visitor_and_visible_to_owner": 1,
+        "tests/test_w4_real_gateway_postgres.py::test_section2_scenario_with_the_real_gateway": 1
+      }
+    },
+    {
+      "id": "T02",
+      "title": "Unverified publication",
+      "owners": "Zakaria, Roua",
+      "control": "Products are created Draft-only. P2 checks current database verification before publishing or updating Published stock/content; locked handler rechecks use current rows.",
+      "code": [
+        "marketplace/policy.py",
+        "marketplace/product_routes.py"
+      ],
+      "tests": [
+        "tests/test_policy.py::test_p2_verified_publish_and_unverified_draft",
+        "tests/test_product_api_postgres.py::test_mutation_rechecks_actor_after_a_concurrent_commit",
+        "tests/test_seller_pages.py::test_unverified_drafts_and_action_hints_use_central_configuration"
+      ],
+      "coverage": "PASS: verified/unverified policy branches, real PostgreSQL concurrent actor changes, and UI hints tied to central configuration.",
+      "residual": "No additional residual beyond the assumptions and section 12.",
+      "status": "Tested mitigation",
+      "passing_cases": {
+        "tests/test_policy.py::test_p2_verified_publish_and_unverified_draft": 1,
+        "tests/test_product_api_postgres.py::test_mutation_rechecks_actor_after_a_concurrent_commit": 4,
+        "tests/test_seller_pages.py::test_unverified_drafts_and_action_hints_use_central_configuration": 1
+      }
+    },
+    {
+      "id": "T03",
+      "title": "Self-purchase by a dual-role account",
+      "owners": "Zakaria, Abd Rahman",
+      "control": "P3 rejects buying own or non-Published products. Checkout repeats central policy on fresh locked data; database no-self-purchase constraint is a backstop.",
+      "code": [
+        "marketplace/policy.py",
+        "marketplace/services/checkout.py",
+        "marketplace/models.py"
+      ],
+      "tests": [
+        "tests/test_policy.py::test_p3_dual_role_can_buy_other_seller_but_not_self",
+        "tests/test_checkout.py::test_draft_and_self_purchase_are_denied_by_policy",
+        "tests/test_checkout.py::test_policy_is_rechecked_on_locked_rows"
+      ],
+      "coverage": "PASS: dual-role account may buy another Seller's product but cannot buy its own. Live HTTP self-purchase returned 403.",
+      "residual": "No additional residual beyond the assumptions and section 12.",
+      "status": "Tested mitigation",
+      "passing_cases": {
+        "tests/test_policy.py::test_p3_dual_role_can_buy_other_seller_but_not_self": 1,
+        "tests/test_checkout.py::test_draft_and_self_purchase_are_denied_by_policy": 2,
+        "tests/test_checkout.py::test_policy_is_rechecked_on_locked_rows": 1
+      }
+    },
+    {
+      "id": "T04",
+      "title": "Skipped or repeated order transitions",
+      "owners": "Zakaria, Roua, Nour",
+      "control": "Central P1/P4, fresh actor/order locks and conditional writes permit only Paid \u2192 Shipped by owning Seller and Shipped \u2192 Delivered by owning Buyer.",
+      "code": [
+        "marketplace/policy.py",
+        "marketplace/seller_order_routes.py",
+        "marketplace/buyer_order_routes.py"
+      ],
+      "tests": [
+        "tests/test_seller_orders.py::test_shipping_permits_only_paid_orders",
+        "tests/test_buyer_orders.py::test_delivery_refuses_skipped_or_repeated_transition",
+        "tests/test_buyer_orders_postgres.py::test_concurrent_delivery_commits_once_and_audits_once",
+        "tests/test_gateway_postgres.py::test_real_payment_shipping_and_buyer_delivery"
+      ],
+      "coverage": "PASS: forbidden states and duplicate delivery refused; PostgreSQL commits/audits once; real-payment lifecycle and live shipping/delivery succeed.",
+      "residual": "No additional residual beyond the assumptions and section 12.",
+      "status": "Tested mitigation",
+      "passing_cases": {
+        "tests/test_seller_orders.py::test_shipping_permits_only_paid_orders": 4,
+        "tests/test_buyer_orders.py::test_delivery_refuses_skipped_or_repeated_transition": 3,
+        "tests/test_buyer_orders_postgres.py::test_concurrent_delivery_commits_once_and_audits_once": 1,
+        "tests/test_gateway_postgres.py::test_real_payment_shipping_and_buyer_delivery": 1
+      }
+    },
+    {
+      "id": "T05",
+      "title": "Missing or fail-open authorization",
+      "owners": "Zakaria; all route owners",
+      "control": "Global guard denies routes without @protected. Configuration supplies grants and P1\u2013P4 assignments; RBAC runs first, default deny and deny-overrides apply, policy/configuration errors deny.",
+      "code": [
+        "marketplace/policy.py",
+        "config/authorization.yaml"
+      ],
+      "tests": [
+        "tests/test_contract.py::test_every_marketplace_route_has_contract_and_policy",
+        "tests/test_authorization_matrix.py::test_all_role_action_grants_match_independent_matrix",
+        "tests/test_policy.py::test_rbac_short_circuits_before_abac",
+        "tests/test_policy.py::test_policy_error_fails_closed",
+        "tests/test_policy.py::test_deny_overrides_a_permit"
+      ],
+      "coverage": "PASS: route/contract coverage, complete independent grant matrix, short circuit and error/deny branches. No untested route is inferred from a UI button.",
+      "residual": "No additional residual beyond the assumptions and section 12.",
+      "status": "Tested mitigation",
+      "passing_cases": {
+        "tests/test_contract.py::test_every_marketplace_route_has_contract_and_policy": 1,
+        "tests/test_authorization_matrix.py::test_all_role_action_grants_match_independent_matrix": 198,
+        "tests/test_policy.py::test_rbac_short_circuits_before_abac": 1,
+        "tests/test_policy.py::test_policy_error_fails_closed": 1,
+        "tests/test_policy.py::test_deny_overrides_a_permit": 1
+      }
+    },
+    {
+      "id": "T06",
+      "title": "Client-supplied privileged attributes",
+      "owners": "Zakaria, Joud; all handler owners",
+      "control": "Identity, roles, owner and verification come from signed session identity plus current database rows. Registration and mutations reject uncontracted privileged fields.",
+      "code": [
+        "marketplace/auth.py",
+        "marketplace/policy.py",
+        "marketplace/accounts.py",
+        "marketplace/services/checkout_input.py"
+      ],
+      "tests": [
+        "tests/test_accounts.py::test_registration_rejects_malformed_and_privileged_fields",
+        "tests/test_policy_integration_hardening.py::test_http_recheck_binds_session_to_fresh_actor_and_audits_denial",
+        "tests/test_checkout.py::test_client_money_status_and_identity_fields_are_rejected"
+      ],
+      "coverage": "PASS: registration privilege injection, actor/session mismatch and checkout owner/status/total injection are refused.",
+      "residual": "No additional residual beyond the assumptions and section 12.",
+      "status": "Tested mitigation",
+      "passing_cases": {
+        "tests/test_accounts.py::test_registration_rejects_malformed_and_privileged_fields": 8,
+        "tests/test_policy_integration_hardening.py::test_http_recheck_binds_session_to_fresh_actor_and_audits_denial": 3,
+        "tests/test_checkout.py::test_client_money_status_and_identity_fields_are_rejected": 8
+      }
+    },
+    {
+      "id": "T07",
+      "title": "Stale, stolen or revoked sessions",
+      "owners": "Joud, Zakaria; sensitive-handler owners",
+      "control": "Database session_version, absolute lifetime at most eight hours, logout-all revocation and credential/suspension invalidation. Sensitive writes recheck fresh locked actor/session; checkout rechecks before dispatch.",
+      "code": [
+        "marketplace/auth.py",
+        "marketplace/accounts.py",
+        "marketplace/phone.py",
+        "marketplace/services/checkout.py",
+        "marketplace/seller_order_routes.py",
+        "marketplace/buyer_order_routes.py"
+      ],
+      "tests": [
+        "tests/test_account_hardening.py::test_logout_revokes_copied_cookie_and_other_logins_but_not_other_accounts",
+        "tests/test_account_hardening.py::test_absolute_session_age_is_not_extended_by_reads_or_csrf",
+        "tests/test_checkout_postgres.py::test_session_changes_while_checkout_waits_on_postgres_locks_block_payment",
+        "tests/test_account_denial_audit_postgres.py::test_postgres_account_lock_wait_has_one_final_correlated_denial"
+      ],
+      "coverage": "PASS: copied-cookie logout, absolute expiry, current account mutations and PostgreSQL lock-wait revocation/expiry cases. Live Seller session returned 401 after suspension.",
+      "residual": "OPEN: Finance coupon creation still lacks the final locked actor/session recheck. Passing guard tests do not close that in-flight revocation window. Revocation cannot undo payment already dispatched.",
+      "status": "Partial; Finance follow-up open",
+      "passing_cases": {
+        "tests/test_account_hardening.py::test_logout_revokes_copied_cookie_and_other_logins_but_not_other_accounts": 1,
+        "tests/test_account_hardening.py::test_absolute_session_age_is_not_extended_by_reads_or_csrf": 2,
+        "tests/test_checkout_postgres.py::test_session_changes_while_checkout_waits_on_postgres_locks_block_payment": 2,
+        "tests/test_account_denial_audit_postgres.py::test_postgres_account_lock_wait_has_one_final_correlated_denial": 18
+      }
+    },
+    {
+      "id": "T08",
+      "title": "Client price, quantity or status tampering",
+      "owners": "Abd Rahman",
+      "control": "Strict allowlist; positive integer quantities excluding booleans; bounded lengths and money; server totals from stored product prices. Client payment status is never authoritative.",
+      "code": [
+        "marketplace/services/checkout_input.py",
+        "marketplace/services/pricing.py",
+        "marketplace/services/checkout.py"
+      ],
+      "tests": [
+        "tests/test_checkout.py::test_client_money_status_and_identity_fields_are_rejected",
+        "tests/test_checkout.py::test_item_level_price_is_rejected",
+        "tests/test_checkout.py::test_quantities_must_be_strict_positive_integers",
+        "tests/test_w4_real_gateway_postgres.py::test_section2_scenario_with_the_real_gateway"
+      ],
+      "coverage": "PASS: malformed amounts, status/identity fields and invalid quantities; real-gateway scenario counts no extra HTTP call for rejected tampering. Live totals/status/quantity probes return 422.",
+      "residual": "No additional residual beyond the assumptions and section 12.",
+      "status": "Tested mitigation",
+      "passing_cases": {
+        "tests/test_checkout.py::test_client_money_status_and_identity_fields_are_rejected": 8,
+        "tests/test_checkout.py::test_item_level_price_is_rejected": 1,
+        "tests/test_checkout.py::test_quantities_must_be_strict_positive_integers": 7,
+        "tests/test_w4_real_gateway_postgres.py::test_section2_scenario_with_the_real_gateway": 1
+      }
+    },
+    {
+      "id": "T09",
+      "title": "Overselling and stock-edit races",
+      "owners": "Roua, Abd Rahman",
+      "control": "Ordered product locks and bounded conditional decrements inside checkout's transaction. Seller edits lock compatible rows; metadata-only edits preserve concurrent stock/price changes.",
+      "code": [
+        "marketplace/services/inventory.py",
+        "marketplace/services/checkout.py",
+        "marketplace/product_routes.py",
+        "marketplace/assets/seller.js"
+      ],
+      "tests": [
+        "tests/test_gateway_postgres.py::test_checkout_races_using_real_gateway",
+        "tests/test_product_api_postgres.py::test_stock_edit_before_checkout_is_seen_before_any_charge",
+        "tests/test_product_api_postgres.py::test_metadata_edit_waits_for_inventory_and_preserves_stock_decrement"
+      ],
+      "coverage": "PASS: real-gateway last_unit race has one Paid order/charge, one 409 and stock zero; PostgreSQL stock/edit contention passes. Supplemental live race used a dedicated one-stock product.",
+      "residual": "Absolute stock PATCH deliberately replaces stock under the contract; metadata edits do not silently replace it.",
+      "status": "Tested mitigation",
+      "passing_cases": {
+        "tests/test_gateway_postgres.py::test_checkout_races_using_real_gateway": 4,
+        "tests/test_product_api_postgres.py::test_stock_edit_before_checkout_is_seen_before_any_charge": 1,
+        "tests/test_product_api_postgres.py::test_metadata_edit_waits_for_inventory_and_preserves_stock_decrement": 1
+      }
+    },
+    {
+      "id": "T10",
+      "title": "Coupon reuse, expiry and cap races",
+      "owners": "Mhamad, Abd Rahman",
+      "control": "Server UTC validity, locked quote and redemption, global cap, unique coupon/Buyer use and conditional counter update. Preview does not reserve a use.",
+      "code": [
+        "marketplace/services/coupons.py",
+        "marketplace/coupon_routes.py",
+        "marketplace/models.py"
+      ],
+      "tests": [
+        "tests/test_coupons.py::test_validity_window_is_inclusive_start_exclusive_end_in_utc",
+        "tests/test_coupons.py::test_preview_does_not_reserve_a_use",
+        "tests/test_gateway_postgres.py::test_checkout_races_using_real_gateway",
+        "tests/test_coupons_postgres.py::test_one_buyer_sending_one_code_in_parallel_gets_one_discount"
+      ],
+      "coverage": "PASS: date boundaries and non-reserving preview; real-gateway last_coupon and per_buyer_coupon cases; PostgreSQL parallel reuse. Live reuse returns 409 and expired code 422.",
+      "residual": "Once per Buyer is not once per human; optional verified-phone identity is described under T27.",
+      "status": "Tested mitigation",
+      "passing_cases": {
+        "tests/test_coupons.py::test_validity_window_is_inclusive_start_exclusive_end_in_utc": 6,
+        "tests/test_coupons.py::test_preview_does_not_reserve_a_use": 1,
+        "tests/test_gateway_postgres.py::test_checkout_races_using_real_gateway": 4,
+        "tests/test_coupons_postgres.py::test_one_buyer_sending_one_code_in_parallel_gets_one_discount": 1
+      }
+    },
+    {
+      "id": "T11",
+      "title": "Forged or unauthenticated gateway approval",
+      "owners": "Nour, Abd Rahman",
+      "control": "Private gateway endpoint uses a constant-time bearer comparison. HMAC-SHA256 result is verified before checkout trusts it; invalid or unexpected responses never create a Paid order.",
+      "code": [
+        "gateway/__init__.py",
+        "shared/payments.py",
+        "marketplace/services/gateway_client.py",
+        "marketplace/services/checkout.py"
+      ],
+      "tests": [
+        "tests/test_gateway.py::test_gateway_has_independent_db_and_authenticates_before_parsing",
+        "tests/test_payments.py::test_tampering_and_wrong_key_fail",
+        "tests/test_gateway_postgres.py::test_checkout_rejects_a_modified_response_from_real_gateway"
+      ],
+      "coverage": "PASS: missing/wrong bearer, altered signatures and a modified real HTTP gateway response are rejected. Live host probe cannot reach port 5001.",
+      "residual": "Bearer authentication and HMAC provide authentication/integrity, not transport confidentiality; internal demo HTTP remains T23.",
+      "status": "Tested mitigation",
+      "passing_cases": {
+        "tests/test_gateway.py::test_gateway_has_independent_db_and_authenticates_before_parsing": 1,
+        "tests/test_payments.py::test_tampering_and_wrong_key_fail": 1,
+        "tests/test_gateway_postgres.py::test_checkout_rejects_a_modified_response_from_real_gateway": 1
+      }
+    },
+    {
+      "id": "T12",
+      "title": "Duplicate payment or order on retry",
+      "owners": "Abd Rahman, Nour, Joud",
+      "control": "Buyer-scoped durable request binding, persisted gateway key/hash and unique charge IDs; creator lease, fencing and permanent key retirement. Browser retains unresolved key/payload and needs durable retirement proof before correction.",
+      "code": [
+        "marketplace/services/checkout.py",
+        "gateway/__init__.py",
+        "marketplace/models.py",
+        "marketplace/assets/accounts.js"
+      ],
+      "tests": [
+        "tests/test_gateway_postgres.py::test_checkout_races_using_real_gateway",
+        "tests/test_gateway_postgres.py::test_real_gateway_takeover_fences_retirement_after_peer_charge",
+        "tests/test_checkout_retirement_postgres.py::test_missing_key_retirement_races_checkout_without_losing_a_charge"
+      ],
+      "coverage": "PASS: real-gateway same_key race creates one order and charge; takeover fences old creator; permanent retirement blocks late dispatch. JavaScript recovery/controller suite passed; live duplicate pair returns 201/200 with stock decremented once.",
+      "residual": "Keep retirement tombstones; drain old workers before migration 0005. Unmatched committed charges remain T40.",
+      "status": "Tested mitigation",
+      "passing_cases": {
+        "tests/test_gateway_postgres.py::test_checkout_races_using_real_gateway": 4,
+        "tests/test_gateway_postgres.py::test_real_gateway_takeover_fences_retirement_after_peer_charge": 1,
+        "tests/test_checkout_retirement_postgres.py::test_missing_key_retirement_races_checkout_without_losing_a_charge": 3
+      }
+    },
+    {
+      "id": "T13",
+      "title": "Cross-site request forgery",
+      "owners": "Joud; all route owners",
+      "control": "All browser mutations, including JSON login and business APIs, require session-bound CSRF; token rotates after login. Gateway is service-to-service bearer authenticated, outside browser CSRF.",
+      "code": [
+        "marketplace/__init__.py",
+        "marketplace/auth.py",
+        "marketplace/accounts.py",
+        "marketplace/buyer_order_routes.py",
+        "marketplace/seller_order_routes.py"
+      ],
+      "tests": [
+        "tests/test_http.py::test_csrf_required_for_login",
+        "tests/test_http.py::test_login_logout_and_rotated_csrf",
+        "tests/test_checkout.py::test_checkout_requires_csrf_login_and_buyer_role",
+        "tests/test_buyer_orders.py::test_delivery_requires_valid_csrf",
+        "tests/test_seller_orders.py::test_shipping_requires_csrf"
+      ],
+      "coverage": "PASS: missing/rotated tokens and protected write paths. Live checkout without X-CSRFToken returns 400.",
+      "residual": "No additional residual beyond the assumptions and section 12.",
+      "status": "Tested mitigation",
+      "passing_cases": {
+        "tests/test_http.py::test_csrf_required_for_login": 1,
+        "tests/test_http.py::test_login_logout_and_rotated_csrf": 1,
+        "tests/test_checkout.py::test_checkout_requires_csrf_login_and_buyer_role": 1,
+        "tests/test_buyer_orders.py::test_delivery_requires_valid_csrf": 1,
+        "tests/test_seller_orders.py::test_shipping_requires_csrf": 1
+      }
+    },
+    {
+      "id": "T14",
+      "title": "Injection, stored script and unsafe error disclosure",
+      "owners": "All page and handler owners",
+      "control": "SQLAlchemy bound queries, Jinja autoescaping, safe DOM text insertion, restrictive headers and generic bounded errors. Stored product/history/address/tracking text is escaped.",
+      "code": [
+        "marketplace/routes.py",
+        "marketplace/templates/",
+        "marketplace/assets/",
+        "shared/http.py"
+      ],
+      "tests": [
+        "tests/test_http.py::test_catalog_template_escapes_untrusted_names",
+        "tests/test_account_hardening.py::test_checkout_page_escapes_stored_product_name_and_description",
+        "tests/test_seller_pages.py::test_seller_orders_escape_historical_items_addresses_and_tracking",
+        "tests/test_buyer_orders.py::test_rendered_order_details_escape_stored_text_and_offer_shipped_delivery",
+        "tests/test_policy_integration_hardening.py::test_loader_validation_error_cannot_expose_internal_exception_text"
+      ],
+      "coverage": "PASS: stored-text rendering on catalog, checkout, Buyer/Seller pages and safe context errors; browser-controller tests also pass.",
+      "residual": "These are named rendering/input regressions, not an exhaustive injection scanner or manual browser exploit review.",
+      "status": "Tested mitigation",
+      "passing_cases": {
+        "tests/test_http.py::test_catalog_template_escapes_untrusted_names": 1,
+        "tests/test_account_hardening.py::test_checkout_page_escapes_stored_product_name_and_description": 1,
+        "tests/test_seller_pages.py::test_seller_orders_escape_historical_items_addresses_and_tracking": 1,
+        "tests/test_buyer_orders.py::test_rendered_order_details_escape_stored_text_and_offer_shipped_delivery": 1,
+        "tests/test_policy_integration_hardening.py::test_loader_validation_error_cannot_expose_internal_exception_text": 1
+      }
+    },
+    {
+      "id": "T15",
+      "title": "Password guessing and coupon brute force",
+      "owners": "Joud, Mhamad, Zakaria",
+      "control": "Scrypt password hashes, generic login failure, bounded credential inputs; login IP/account and Buyer/IP coupon/checkout limits. Early ingress budgets count requests before route authorization.",
+      "code": [
+        "marketplace/auth.py",
+        "marketplace/__init__.py",
+        "marketplace/coupon_routes.py",
+        "marketplace/accounts.py",
+        "marketplace/phone.py"
+      ],
+      "tests": [
+        "tests/test_account_hardening.py::test_login_account_limit_survives_ip_rotation_and_switching_login_routes",
+        "tests/test_account_hardening.py::test_buyer_rate_limit_survives_ip_rotation",
+        "tests/test_coupons.py::test_preview_limit_follows_the_buyer_across_ip_addresses",
+        "tests/test_section2_limiter.py::test_checkout_rate_limit_counts_guard_rejections"
+      ],
+      "coverage": "PASS: IP/account key independence and guard-rejected checkout budget; live bad logins and checkout reach 429.",
+      "residual": "Shared IPs can affect each other. memory:// limits are per process; configure shared storage before scaling.",
+      "status": "Tested mitigation",
+      "passing_cases": {
+        "tests/test_account_hardening.py::test_login_account_limit_survives_ip_rotation_and_switching_login_routes": 2,
+        "tests/test_account_hardening.py::test_buyer_rate_limit_survives_ip_rotation": 2,
+        "tests/test_coupons.py::test_preview_limit_follows_the_buyer_across_ip_addresses": 1,
+        "tests/test_section2_limiter.py::test_checkout_rate_limit_counts_guard_rejections": 4
+      }
+    },
+    {
+      "id": "T16",
+      "title": "Missing, sensitive or erasable audit evidence",
+      "owners": "Zakaria; all event producers",
+      "control": "Allowlisted typed events, request IDs and central authorization audit; business events after commit; final locked account denials are correlated and emitted once.",
+      "code": [
+        "marketplace/audit.py",
+        "marketplace/policy.py",
+        "marketplace/accounts.py",
+        "marketplace/auth.py",
+        "marketplace/services/checkout.py"
+      ],
+      "tests": [
+        "tests/test_audit.py::test_sensitive_payload_shapes_and_invalid_values_never_reach_sink",
+        "tests/test_account_denial_audit.py::test_locked_account_session_denials_are_audited_once",
+        "tests/test_account_denial_audit_postgres.py::test_postgres_account_lock_wait_has_one_final_correlated_denial",
+        "tests/test_w4_real_gateway_postgres.py::test_section2_scenario_with_the_real_gateway"
+      ],
+      "coverage": "PASS: allowlisted payloads, exactly one locked denial and real charge-linked payment events. Captured live logs: 300 authorization decisions, no tested demo password/address/card labels.",
+      "residual": "OPEN: log reader/retention decision and durable tamper resistance. Finance final locked session-denial evidence remains open. Early 429 is a throttle event before policy, not an authorization decision.",
+      "status": "Partial; operational decisions open",
+      "passing_cases": {
+        "tests/test_audit.py::test_sensitive_payload_shapes_and_invalid_values_never_reach_sink": 16,
+        "tests/test_account_denial_audit.py::test_locked_account_session_denials_are_audited_once": 27,
+        "tests/test_account_denial_audit_postgres.py::test_postgres_account_lock_wait_has_one_final_correlated_denial": 18,
+        "tests/test_w4_real_gateway_postgres.py::test_section2_scenario_with_the_real_gateway": 1
+      }
+    },
+    {
+      "id": "T17",
+      "title": "Default Admin abuse and separation of duties",
+      "owners": "Joud, Zakaria",
+      "control": "Default Admin must replace both email and password before operations; repeat seed preserves identity. Central grants and role constraints keep Admin/Finance apart from each other and customer roles; no own-role mutation API.",
+      "code": [
+        "marketplace/accounts.py",
+        "marketplace/policy.py",
+        "marketplace/seed.py",
+        "marketplace/models.py"
+      ],
+      "tests": [
+        "tests/test_accounts.py::test_bootstrap_unlocks_admin_revokes_sessions_and_seed_preserves",
+        "tests/test_accounts.py::test_password_change_alone_does_not_clear_admin_bootstrap",
+        "tests/test_http.py::test_seed_does_not_recreate_default_admin_after_email_reset",
+        "tests/test_coupons.py::test_admin_is_denied_coupon_creation_by_rbac",
+        "tests/test_constraints.py::test_database_enforces_role_constraints"
+      ],
+      "coverage": "PASS: both-credential gate, seed preservation, role constraints and wrong-role API denials. Live default Admin is gated and cannot access Finance payments.",
+      "residual": "Published fixture credentials are for synthetic local coursework only; do not expose the seeded stack as a production account system.",
+      "status": "Tested mitigation",
+      "passing_cases": {
+        "tests/test_accounts.py::test_bootstrap_unlocks_admin_revokes_sessions_and_seed_preserves": 1,
+        "tests/test_accounts.py::test_password_change_alone_does_not_clear_admin_bootstrap": 1,
+        "tests/test_http.py::test_seed_does_not_recreate_default_admin_after_email_reset": 1,
+        "tests/test_coupons.py::test_admin_is_denied_coupon_creation_by_rbac": 1,
+        "tests/test_constraints.py::test_database_enforces_role_constraints": 4
+      }
+    },
+    {
+      "id": "T18",
+      "title": "Signed result replay with wrong bindings or reused charge",
+      "owners": "Nour, Abd Rahman",
+      "control": "Signature binds version, charge ID, status, amount, currency, gateway key and request hash; client verifies bindings and coordinator rechecks trusted fields; charge ID unique per marketplace order.",
+      "code": [
+        "shared/payments.py",
+        "marketplace/services/gateway_client.py",
+        "marketplace/services/checkout.py",
+        "marketplace/models.py"
+      ],
+      "tests": [
+        "tests/test_payments.py::test_signed_but_wrong_bindings_still_fail",
+        "tests/test_gateway_client.py::test_client_rejects_signed_but_invalid_bindings",
+        "tests/test_checkout.py::test_coordinator_rechecks_payment_bindings",
+        "tests/test_checkout.py::test_a_charge_id_can_be_bound_to_only_one_order",
+        "tests/test_gateway_postgres.py::test_checkout_rejects_a_modified_response_from_real_gateway"
+      ],
+      "coverage": "PASS: wrong amount/currency/key/hash, altered HTTP result and duplicate charge attachment never produce a second valid Paid order.",
+      "residual": "No additional residual beyond the assumptions and section 12.",
+      "status": "Tested mitigation",
+      "passing_cases": {
+        "tests/test_payments.py::test_signed_but_wrong_bindings_still_fail": 10,
+        "tests/test_gateway_client.py::test_client_rejects_signed_but_invalid_bindings": 8,
+        "tests/test_checkout.py::test_coordinator_rechecks_payment_bindings": 9,
+        "tests/test_checkout.py::test_a_charge_id_can_be_bound_to_only_one_order": 1,
+        "tests/test_gateway_postgres.py::test_checkout_rejects_a_modified_response_from_real_gateway": 1
+      }
+    },
+    {
+      "id": "T19",
+      "title": "Discount rounding or negative totals",
+      "owners": "Abd Rahman, Mhamad",
+      "control": "All amounts are bounded integer cents or Decimal; percentage rounds half-up to the cent; discounts capped at subtotal; floats and booleans rejected.",
+      "code": [
+        "marketplace/services/pricing.py",
+        "marketplace/services/coupons.py",
+        "marketplace/services/checkout_input.py"
+      ],
+      "tests": [
+        "tests/test_coupons.py::test_percentage_discount_rounds_half_up_to_the_cent",
+        "tests/test_coupons.py::test_fixed_discount_is_capped_at_the_subtotal",
+        "tests/test_checkout.py::test_fixed_coupon_never_makes_total_negative",
+        "tests/test_w4_real_gateway_postgres.py::test_section2_scenario_with_the_real_gateway"
+      ],
+      "coverage": "PASS: half-cent and over-subtotal boundaries; real gateway/order agree on server-calculated discounted amount; live coupon amount check passes.",
+      "residual": "No additional residual beyond the assumptions and section 12.",
+      "status": "Tested mitigation",
+      "passing_cases": {
+        "tests/test_coupons.py::test_percentage_discount_rounds_half_up_to_the_cent": 6,
+        "tests/test_coupons.py::test_fixed_discount_is_capped_at_the_subtotal": 4,
+        "tests/test_checkout.py::test_fixed_coupon_never_makes_total_negative": 1,
+        "tests/test_w4_real_gateway_postgres.py::test_section2_scenario_with_the_real_gateway": 1
+      }
+    },
+    {
+      "id": "T20",
+      "title": "Mixed Sellers or decline consuming resources",
+      "owners": "Abd Rahman, Roua, Mhamad, Nour",
+      "control": "Checkout requires exactly one Seller and commits stock/coupon use only after a verified approval. Verified decline creates Failed history/payment without stock or usage consumption.",
+      "code": [
+        "marketplace/services/checkout.py",
+        "marketplace/services/inventory.py",
+        "marketplace/services/coupons.py"
+      ],
+      "tests": [
+        "tests/test_checkout.py::test_products_from_two_sellers_are_rejected",
+        "tests/test_gateway_postgres.py::test_checkout_persists_signed_outcome_over_http",
+        "tests/test_w4_real_gateway_postgres.py::test_section2_scenario_with_the_real_gateway"
+      ],
+      "coverage": "PASS: mixed-Seller rejection; real gateway Declined with coupon gives Failed, unchanged stock and coupon use, and that Buyer can later use the coupon successfully. Do not infer coupon conservation merely from the live no-coupon decline.",
+      "residual": "No additional residual beyond the assumptions and section 12.",
+      "status": "Tested mitigation",
+      "passing_cases": {
+        "tests/test_checkout.py::test_products_from_two_sellers_are_rejected": 1,
+        "tests/test_gateway_postgres.py::test_checkout_persists_signed_outcome_over_http": 2,
+        "tests/test_w4_real_gateway_postgres.py::test_section2_scenario_with_the_real_gateway": 1
+      }
+    },
+    {
+      "id": "T21",
+      "title": "Helper commit/rollback breaks atomic checkout",
+      "owners": "Abd Rahman; inventory/coupon owners",
+      "control": "Checkout owns the only marketplace commit, prevents helper commits, detects rollback and refreshes rows to verify exact stock/coupon effects.",
+      "code": [
+        "marketplace/services/checkout.py",
+        "marketplace/services/inventory.py",
+        "marketplace/services/coupons.py"
+      ],
+      "tests": [
+        "tests/test_checkout.py::test_helper_that_commits_is_detected_and_no_order_is_created",
+        "tests/test_checkout.py::test_helper_that_swallows_the_refusal_still_aborts_checkout",
+        "tests/test_checkout.py::test_failure_after_real_inventory_decrement_rolls_back_checkout",
+        "tests/test_gateway_postgres.py::test_checkout_retry_after_marketplace_rollback"
+      ],
+      "coverage": "PASS: deliberate bad-helper fault injection cannot partially commit marketplace state; real-gateway rollback/retry cases preserve request binding.",
+      "residual": "One marketplace transaction does not include gateway commit; that separate failure boundary is T40.",
+      "status": "Tested mitigation",
+      "passing_cases": {
+        "tests/test_checkout.py::test_helper_that_commits_is_detected_and_no_order_is_created": 1,
+        "tests/test_checkout.py::test_helper_that_swallows_the_refusal_still_aborts_checkout": 1,
+        "tests/test_checkout.py::test_failure_after_real_inventory_decrement_rolls_back_checkout": 1,
+        "tests/test_gateway_postgres.py::test_checkout_retry_after_marketplace_rollback": 4
+      }
+    },
+    {
+      "id": "T22",
+      "title": "Compromised service has database-owner powers",
+      "owners": "Zakaria, Nour",
+      "control": "Separate databases, credentials and migration histories constrain cross-service reach; no database port published. Runtime still connects as its database owner.",
+      "code": [
+        "compose.yaml",
+        "marketplace/__init__.py",
+        "gateway/__init__.py"
+      ],
+      "tests": [
+        "tests/test_postgres.py::test_postgres_schema_is_migrated_and_separate"
+      ],
+      "coverage": "PASS for independent migrated schemas and source/Compose isolation inspection only. No least-privilege runtime-role test or control is claimed.",
+      "residual": "OPEN: team must decide on the proposed coursework risk acceptance or implement separate least-privilege runtime roles. Database isolation does not prevent a service dropping its own tables.",
+      "status": "Partial; decision open",
+      "passing_cases": {
+        "tests/test_postgres.py::test_postgres_schema_is_migrated_and_separate": 1
+      }
+    },
+    {
+      "id": "T23",
+      "title": "Secret exposure and insecure transport",
+      "owners": "Zakaria, Joud, Nour",
+      "control": "Independent generated secrets, minimum key lengths, no secret serialization, ignored .env; configurable Secure cookie flag. Demo browser/internal service transport remains HTTP.",
+      "code": [
+        "scripts/dev.py",
+        ".gitignore",
+        "marketplace/__init__.py",
+        "gateway/__init__.py",
+        "shared/payments.py"
+      ],
+      "tests": [
+        "tests/test_gateway.py::test_gateway_rejects_reused_or_missing_secrets",
+        "tests/test_account_hardening.py::test_marketplace_rejects_reused_configured_secrets",
+        "tests/test_account_hardening.py::test_https_cookie_flags_and_minimized_user_response",
+        "tests/test_checkout.py::test_gateway_signature_key_is_never_exposed"
+      ],
+      "coverage": "PASS: invalid/reused key rejection, configured cookie flags and no response secret. Focused scan found no generated local .env secret in tracked baseline files.",
+      "residual": "TLS was not deployed/tested; Secure=false on the HTTP demo is not production transport protection. Team deployment statement/acceptance remains unrecorded.",
+      "status": "Partial; deployment control open",
+      "passing_cases": {
+        "tests/test_gateway.py::test_gateway_rejects_reused_or_missing_secrets": 1,
+        "tests/test_account_hardening.py::test_marketplace_rejects_reused_configured_secrets": 3,
+        "tests/test_account_hardening.py::test_https_cookie_flags_and_minimized_user_response": 1,
+        "tests/test_checkout.py::test_gateway_signature_key_is_never_exposed": 1
+      }
+    },
+    {
+      "id": "T24",
+      "title": "Compromised dependency, image or CI step",
+      "owners": "Zakaria",
+      "control": "Pinned Python dependencies and CI action commit IDs; pip check validates installed dependency consistency. Container base/database images still use mutable tags.",
+      "code": [
+        "requirements.txt",
+        "requirements-dev.txt",
+        ".github/workflows/ci.yml",
+        "Dockerfile",
+        "compose.yaml"
+      ],
+      "tests": [],
+      "coverage": "PASS: recorded pip check and quality commands. Source inspection confirms pins. These checks do not test malicious packages or known-vulnerability absence.",
+      "residual": "OPEN: digest pinning and team residual-risk decision. No live dependency advisory scan or exact-head remote CI rerun occurred in this evidence run.",
+      "status": "Partial; supply-chain residual open",
+      "passing_cases": {}
+    },
+    {
+      "id": "T25",
+      "title": "Excess personal data in responses, logs or retention",
+      "owners": "All handler owners; Zakaria for audit",
+      "control": "Owner-scoped explicit response fields; Finance exposes only IDs/amounts/status/currency/time; Seller sees shipping data needed to fulfill its order. Audit excludes raw personal text and secrets.",
+      "code": [
+        "marketplace/buyer_order_routes.py",
+        "marketplace/seller_order_routes.py",
+        "marketplace/coupon_routes.py",
+        "marketplace/audit.py"
+      ],
+      "tests": [
+        "tests/test_coupons.py::test_finance_lists_payments_with_amounts_and_ids_only",
+        "tests/test_buyer_orders.py::test_detail_and_delivery_preserve_snapshots_and_exclude_payment_fields",
+        "tests/test_audit.py::test_sensitive_payload_shapes_and_invalid_values_never_reach_sink",
+        "tests/test_w4_real_gateway_postgres.py::test_section2_scenario_with_the_real_gateway"
+      ],
+      "coverage": "PASS: response schemas, ownership and real-gateway Finance/audit privacy assertions; live log sample excludes tested sensitive values.",
+      "residual": "OPEN: data/log access and retention decision. No account deletion, automatic retention purge or external-provider deletion guarantee; pseudonymous phone HMACs remain personal data.",
+      "status": "Partial; retention decision open",
+      "passing_cases": {
+        "tests/test_coupons.py::test_finance_lists_payments_with_amounts_and_ids_only": 1,
+        "tests/test_buyer_orders.py::test_detail_and_delivery_preserve_snapshots_and_exclude_payment_fields": 1,
+        "tests/test_audit.py::test_sensitive_payload_shapes_and_invalid_values_never_reach_sink": 16,
+        "tests/test_w4_real_gateway_postgres.py::test_section2_scenario_with_the_real_gateway": 1
+      }
+    },
+    {
+      "id": "T26",
+      "title": "Request, lock and storage exhaustion",
+      "owners": "Zakaria, Joud, Abd Rahman, Mhamad",
+      "control": "Early ingress budgets plus handler/account limits, 64 KiB request cap, 100-row lists, bounded duplicate-attempt wait and bounded gateway response size. No per-host scaling claim.",
+      "code": [
+        "marketplace/__init__.py",
+        "marketplace/auth.py",
+        "marketplace/services/checkout.py",
+        "marketplace/services/gateway_client.py",
+        "shared/http.py"
+      ],
+      "tests": [
+        "tests/test_section2_limiter.py::test_checkout_rate_limit_counts_guard_rejections",
+        "tests/test_account_hardening.py::test_buyer_rate_limit_survives_ip_rotation",
+        "tests/test_checkout_postgres.py::test_duplicate_wait_on_a_busy_attempt_is_bounded",
+        "tests/test_gateway_postgres.py::test_checkout_rejects_redirect_over_http_without_reading_its_body"
+      ],
+      "coverage": "PASS: early budget includes rejected requests, account limits survive IP rotation, PostgreSQL duplicate wait bounded, redirect body not read; live 429 enforcement.",
+      "residual": "Single-process memory limiter, checkout locks held during gateway calls, no global wall-clock deadline, growing log/idempotency storage and no load-test capacity claim.",
+      "status": "Partial; demo capacity only",
+      "passing_cases": {
+        "tests/test_section2_limiter.py::test_checkout_rate_limit_counts_guard_rejections": 4,
+        "tests/test_account_hardening.py::test_buyer_rate_limit_survives_ip_rotation": 2,
+        "tests/test_checkout_postgres.py::test_duplicate_wait_on_a_busy_attempt_is_bounded": 1,
+        "tests/test_gateway_postgres.py::test_checkout_rejects_redirect_over_http_without_reading_its_body": 1
+      }
+    },
+    {
+      "id": "T27",
+      "title": "Many accounts farm a once-per-Buyer coupon",
+      "owners": "Mhamad, Joud",
+      "control": "Global cap always bounds campaign use. Optional verified-phone HMAC identity, when configured/enforced for a new campaign, prevents multiple accounts sharing one verified number redeeming that coupon twice.",
+      "code": [
+        "marketplace/phone.py",
+        "marketplace/services/coupons.py",
+        "marketplace/models.py"
+      ],
+      "tests": [
+        "tests/test_phone_verification.py::test_same_verified_phone_cannot_redeem_across_accounts",
+        "tests/test_phone_verification.py::test_provider_bindings_are_checked",
+        "tests/test_phone_verification.py::test_send_budget_survives_ip_rotation",
+        "tests/test_coupons_postgres.py::test_accounts_sharing_a_verified_phone_race_for_only_one_redemption"
+      ],
+      "coverage": "PASS: controlled-provider binding/identity/rate tests and real PostgreSQL shared-phone redemption race. External SMS delivery was disabled in the live stack.",
+      "residual": "NOT CLOSED: demo defaults phone enforcement off. Multiple SIMs, shared/recycled numbers and older identity-less uses remain. Team acceptance of unique-human fraud risk is not recorded.",
+      "status": "Partial; identity risk decision open",
+      "passing_cases": {
+        "tests/test_phone_verification.py::test_same_verified_phone_cannot_redeem_across_accounts": 2,
+        "tests/test_phone_verification.py::test_provider_bindings_are_checked": 5,
+        "tests/test_phone_verification.py::test_send_budget_survives_ip_rotation": 1,
+        "tests/test_coupons_postgres.py::test_accounts_sharing_a_verified_phone_race_for_only_one_redemption": 1
+      }
+    },
+    {
+      "id": "T40",
+      "title": "Approved gateway charge without a marketplace order",
+      "owners": "Abd Rahman, Nour, Joud",
+      "control": "Durable payload-bound gateway replay and same-key recovery; creator fencing and retirement proof preserve uncertain charge bindings. UI retains unresolved request/key and never treats an empty order list as proof of no charge.",
+      "code": [
+        "marketplace/services/checkout.py",
+        "gateway/__init__.py",
+        "marketplace/services/gateway_client.py",
+        "marketplace/assets/accounts.js"
+      ],
+      "tests": [
+        "tests/test_gateway_postgres.py::test_checkout_retry_after_marketplace_rollback",
+        "tests/test_gateway_postgres.py::test_failed_retirement_leaves_real_gateway_retry_recoverable",
+        "tests/test_gateway_postgres.py::test_real_gateway_takeover_fences_retirement_after_peer_charge"
+      ],
+      "coverage": "PASS: real HTTP gateway plus both PostgreSQL databases exercise unchanged/changed/concurrent/price retry, failed retirement and creator fencing without duplicate charge.",
+      "residual": "NOT ELIMINATED: gateway commits independently. A charge whose order can never complete requires manual reconciliation; no refund/reconciliation service is implemented.",
+      "status": "Tested recovery; manual residual",
+      "passing_cases": {
+        "tests/test_gateway_postgres.py::test_checkout_retry_after_marketplace_rollback": 4,
+        "tests/test_gateway_postgres.py::test_failed_retirement_leaves_real_gateway_retry_recoverable": 1,
+        "tests/test_gateway_postgres.py::test_real_gateway_takeover_fences_retirement_after_peer_charge": 1
+      }
+    },
+    {
+      "id": "T41",
+      "title": "Only Admin suspends its own account",
+      "owners": "Joud",
+      "control": "After central authorization and locked actor recheck, Admin self-suspension returns 409 without changing suspension/version; denial is audited.",
+      "code": [
+        "marketplace/accounts.py"
+      ],
+      "tests": [
+        "tests/test_account_hardening.py::test_admin_self_suspension_is_rejected_without_revoking_the_session"
+      ],
+      "coverage": "PASS: self-suspension leaves Admin state/session usable; live probe returns 409. C1 is implemented rather than risk-accepted.",
+      "residual": "No additional residual beyond the assumptions and section 12.",
+      "status": "Tested mitigation",
+      "passing_cases": {
+        "tests/test_account_hardening.py::test_admin_self_suspension_is_rejected_without_revoking_the_session": 1
+      }
+    },
+    {
+      "id": "T42",
+      "title": "Suspended Seller products remain for sale",
+      "owners": "Roua (visibility), Abd Rahman (checkout)",
+      "control": "Current-DB Seller filter before catalog/search limit and checkout selection; public product detail 404. Checkout locks Buyer/Seller rows in sorted ID order and reads current Seller suspension before quote/charge/resources.",
+      "code": [
+        "marketplace/routes.py::public_products_query",
+        "marketplace/routes.py::product_context",
+        "marketplace/services/checkout.py::_lock_buyer_and_sellers",
+        "marketplace/services/checkout.py::_require_active_seller"
+      ],
+      "tests": [
+        "tests/test_catalog_seller_suspension.py::test_admin_suspend_reactivate_changes_visibility_without_publication_mutation",
+        "tests/test_checkout_seller_suspension.py::test_suspension_committed_after_the_route_gate_is_seen_on_the_locked_row",
+        "tests/test_checkout_postgres.py::test_t42_suspension_committed_while_checkout_waits_rejects_the_checkout",
+        "tests/test_checkout_postgres.py::test_t42_checkout_holding_the_seller_lock_completes_before_admin_suspension"
+      ],
+      "coverage": "PASS: current/stale listing and both PostgreSQL lock orderings. Live suspended stale cart is 403 with no payment/order/stock change; reactivation restores visibility and fresh-key purchase.",
+      "residual": "A checkout that already owns the Seller share lock completes before suspension can commit; later purchases are refused. Existing completed-order replay is not a new purchase. T40 uncertainty remains separate.",
+      "status": "Tested mitigation",
+      "passing_cases": {
+        "tests/test_catalog_seller_suspension.py::test_admin_suspend_reactivate_changes_visibility_without_publication_mutation": 1,
+        "tests/test_checkout_seller_suspension.py::test_suspension_committed_after_the_route_gate_is_seen_on_the_locked_row": 1,
+        "tests/test_checkout_postgres.py::test_t42_suspension_committed_while_checkout_waits_rejects_the_checkout": 1,
+        "tests/test_checkout_postgres.py::test_t42_checkout_holding_the_seller_lock_completes_before_admin_suspension": 1
+      }
+    }
+  ]
+}

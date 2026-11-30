@@ -2,8 +2,19 @@
 
 Read [Marketplace Threat Model v2](Marketplace_Threat_Model_v2.pdf) before coding.
 This handoff points into that PDF; it adds no separate register or risk decisions.
-Section 9 gives threat owners; section 12A lists required open work W1-W6.
+The November 30 revision's section 9 gives actual code/tests, evidence layers and
+threat owners; section 12A records completed and still-open W1-W6 items.
 Ownership remains as assigned in [OWNERSHIP.md](../OWNERSHIP.md).
+
+The shared full-main rerun is captured in
+[the evidence archive](evidence/2026-11-30/RUN.txt) and
+[acceptance evidence](../ACCEPTANCE.md#november-30-full-main-security-rerun-and-threat-model-revision).
+It does not imply each owner executed or approved that rerun. W1/W2/W4/W5/W6
+have current passing evidence. W3 remains partial because Mhamad's Finance
+coupon-create locked actor/session recheck and final denial evidence are open.
+T41/T42 are implemented mitigations. Section 12B operational decisions and
+irrecoverable T40 reconciliation remain explicit; older dated handoffs below
+retain their original execution scope.
 
 | Member | Required focus from the PDF |
 | --- | --- |

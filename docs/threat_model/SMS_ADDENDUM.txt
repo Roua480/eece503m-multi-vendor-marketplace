@@ -1,6 +1,13 @@
 SMS AND CHECKOUT IMPLEMENTATION ADDENDUM
 23 November 2026
 
+HISTORICAL SOURCE NOTICE (30 November 2026): The revised agreed PDF integrates
+current SMS architecture and evidence. The original page numbers and snapshot
+statements below describe the former PDF only. In particular, the older key-
+release wording below is superseded: payment_attempted=false alone does not
+release an unresolved dispatched key; durable checkout_retired proof or a
+validated confirmed order is required. See current PDF appendix H and CONTRACTS.
+
 Source for the dated pages appended to Marketplace_Threat_Model_v2.pdf.
 The PDF remains the agreed model. This source does not create a second threat
 register. Original pages 1-31 retain the November 19 implementation snapshot.

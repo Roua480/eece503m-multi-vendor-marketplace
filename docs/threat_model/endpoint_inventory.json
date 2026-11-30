@@ -1,0 +1,461 @@
+{
+  "baseline": "7be5fba9d83b25b58ea1de41f00dfdcc6d52c876",
+  "operations": [
+    {
+      "method": "GET",
+      "path": "/api/auth/phone",
+      "service": "marketplace",
+      "action": "auth.phone",
+      "policies": [],
+      "owner": "Joud",
+      "status": "implemented"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/phone/verification",
+      "service": "marketplace",
+      "action": "auth.phone",
+      "policies": [],
+      "owner": "Joud",
+      "status": "implemented"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/phone/verification/check",
+      "service": "marketplace",
+      "action": "auth.phone",
+      "policies": [],
+      "owner": "Joud",
+      "status": "implemented"
+    },
+    {
+      "method": "GET",
+      "path": "/register",
+      "service": "marketplace",
+      "action": "auth.register",
+      "policies": [],
+      "owner": "Joud",
+      "status": "implemented"
+    },
+    {
+      "method": "GET",
+      "path": "/checkout",
+      "service": "marketplace",
+      "action": "checkout.page",
+      "policies": [],
+      "owner": "Joud",
+      "status": "implemented"
+    },
+    {
+      "method": "GET",
+      "path": "/account",
+      "service": "marketplace",
+      "action": "account.page",
+      "policies": [],
+      "owner": "Joud",
+      "status": "implemented"
+    },
+    {
+      "method": "GET",
+      "path": "/seller",
+      "service": "marketplace",
+      "action": "product.list_own",
+      "policies": [],
+      "owner": "Roua",
+      "status": "implemented"
+    },
+    {
+      "method": "GET",
+      "path": "/seller/orders",
+      "service": "marketplace",
+      "action": "order.list_seller",
+      "policies": [],
+      "owner": "Roua",
+      "status": "implemented"
+    },
+    {
+      "method": "GET",
+      "path": "/orders",
+      "service": "marketplace",
+      "action": "order.list_buyer",
+      "policies": [],
+      "owner": "Nour",
+      "status": "implemented"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/register",
+      "service": "marketplace",
+      "action": "auth.register",
+      "policies": [],
+      "owner": "Joud",
+      "status": "implemented"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/auth/password",
+      "service": "marketplace",
+      "action": "auth.password",
+      "policies": [],
+      "owner": "Joud",
+      "status": "implemented"
+    },
+    {
+      "method": "POST",
+      "path": "/api/seller/application",
+      "service": "marketplace",
+      "action": "seller.apply",
+      "policies": [],
+      "owner": "Joud",
+      "status": "implemented"
+    },
+    {
+      "method": "GET",
+      "path": "/api/seller/products",
+      "service": "marketplace",
+      "action": "product.list_own",
+      "policies": [],
+      "owner": "Roua",
+      "status": "implemented"
+    },
+    {
+      "method": "POST",
+      "path": "/api/seller/products",
+      "service": "marketplace",
+      "action": "product.create",
+      "policies": [
+        "P2"
+      ],
+      "owner": "Roua",
+      "status": "implemented"
+    },
+    {
+      "method": "PATCH",
+      "path": "/api/seller/products/{product_id}",
+      "service": "marketplace",
+      "action": "product.update",
+      "policies": [
+        "P1",
+        "P2"
+      ],
+      "owner": "Roua",
+      "status": "implemented"
+    },
+    {
+      "method": "POST",
+      "path": "/api/seller/products/{product_id}/publish",
+      "service": "marketplace",
+      "action": "product.publish",
+      "policies": [
+        "P1",
+        "P2"
+      ],
+      "owner": "Roua",
+      "status": "implemented"
+    },
+    {
+      "method": "POST",
+      "path": "/api/checkout/retire",
+      "service": "marketplace",
+      "action": "checkout.retire",
+      "policies": [],
+      "owner": "Abd Rahman",
+      "status": "implemented"
+    },
+    {
+      "method": "POST",
+      "path": "/api/checkout",
+      "service": "marketplace",
+      "action": "checkout.create",
+      "policies": [
+        "P3"
+      ],
+      "owner": "Abd Rahman",
+      "status": "implemented"
+    },
+    {
+      "method": "POST",
+      "path": "/api/coupons/preview",
+      "service": "marketplace",
+      "action": "coupon.preview",
+      "policies": [
+        "P3"
+      ],
+      "owner": "Mhamad",
+      "status": "implemented"
+    },
+    {
+      "method": "GET",
+      "path": "/api/buyer/orders",
+      "service": "marketplace",
+      "action": "order.list_buyer",
+      "policies": [],
+      "owner": "Nour",
+      "status": "implemented"
+    },
+    {
+      "method": "GET",
+      "path": "/api/buyer/orders/{order_id}",
+      "service": "marketplace",
+      "action": "order.view_buyer",
+      "policies": [
+        "P1"
+      ],
+      "owner": "Nour",
+      "status": "implemented"
+    },
+    {
+      "method": "POST",
+      "path": "/api/buyer/orders/{order_id}/deliver",
+      "service": "marketplace",
+      "action": "order.deliver",
+      "policies": [
+        "P1",
+        "P4"
+      ],
+      "owner": "Nour",
+      "status": "implemented"
+    },
+    {
+      "method": "GET",
+      "path": "/api/seller/orders",
+      "service": "marketplace",
+      "action": "order.list_seller",
+      "policies": [],
+      "owner": "Roua",
+      "status": "implemented"
+    },
+    {
+      "method": "GET",
+      "path": "/api/seller/orders/{order_id}",
+      "service": "marketplace",
+      "action": "order.view_seller",
+      "policies": [
+        "P1"
+      ],
+      "owner": "Roua",
+      "status": "implemented"
+    },
+    {
+      "method": "POST",
+      "path": "/api/seller/orders/{order_id}/ship",
+      "service": "marketplace",
+      "action": "order.ship",
+      "policies": [
+        "P1",
+        "P4"
+      ],
+      "owner": "Roua",
+      "status": "implemented"
+    },
+    {
+      "method": "POST",
+      "path": "/api/finance/coupons",
+      "service": "marketplace",
+      "action": "coupon.create",
+      "policies": [],
+      "owner": "Mhamad",
+      "status": "implemented"
+    },
+    {
+      "method": "GET",
+      "path": "/api/finance/payments",
+      "service": "marketplace",
+      "action": "payment.list",
+      "policies": [],
+      "owner": "Mhamad",
+      "status": "implemented"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/bootstrap",
+      "service": "marketplace",
+      "action": "admin.bootstrap",
+      "policies": [],
+      "owner": "Joud",
+      "status": "implemented"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/sellers/{user_id}/verify",
+      "service": "marketplace",
+      "action": "admin.verify_seller",
+      "policies": [],
+      "owner": "Joud",
+      "status": "implemented"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/accounts/{user_id}/suspend",
+      "service": "marketplace",
+      "action": "admin.suspend",
+      "policies": [],
+      "owner": "Joud",
+      "status": "implemented"
+    },
+    {
+      "method": "POST",
+      "path": "/api/admin/accounts/{user_id}/reactivate",
+      "service": "marketplace",
+      "action": "admin.reactivate",
+      "policies": [],
+      "owner": "Joud",
+      "status": "implemented"
+    },
+    {
+      "method": "GET",
+      "path": "/",
+      "service": "marketplace",
+      "action": "catalog.browse",
+      "policies": [],
+      "owner": "Roua",
+      "status": "implemented"
+    },
+    {
+      "method": "GET",
+      "path": "/login",
+      "service": "marketplace",
+      "action": "auth.login",
+      "policies": [],
+      "owner": "Joud",
+      "status": "implemented"
+    },
+    {
+      "method": "POST",
+      "path": "/login",
+      "service": "marketplace",
+      "action": "auth.login",
+      "policies": [],
+      "owner": "Joud",
+      "status": "implemented"
+    },
+    {
+      "method": "GET",
+      "path": "/api/products",
+      "service": "marketplace",
+      "action": "catalog.browse",
+      "policies": [],
+      "owner": "Roua",
+      "status": "implemented"
+    },
+    {
+      "method": "GET",
+      "path": "/api/products/{product_id}",
+      "service": "marketplace",
+      "action": "product.view",
+      "policies": [
+        "P1"
+      ],
+      "owner": "Roua",
+      "status": "implemented"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/csrf",
+      "service": "marketplace",
+      "action": "auth.csrf",
+      "policies": [],
+      "owner": "Joud",
+      "status": "implemented"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/login",
+      "service": "marketplace",
+      "action": "auth.login",
+      "policies": [],
+      "owner": "Joud",
+      "status": "implemented"
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/logout",
+      "service": "marketplace",
+      "action": "auth.logout",
+      "policies": [],
+      "owner": "Joud",
+      "status": "implemented"
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "service": "marketplace",
+      "action": "auth.me",
+      "policies": [],
+      "owner": "Joud",
+      "status": "implemented"
+    },
+    {
+      "method": "GET",
+      "path": "/api/docs",
+      "service": "marketplace",
+      "action": "docs.view",
+      "policies": [],
+      "owner": "Zakaria",
+      "status": "implemented"
+    },
+    {
+      "method": "GET",
+      "path": "/api/openapi.yaml",
+      "service": "marketplace",
+      "action": "docs.view",
+      "policies": [],
+      "owner": "Zakaria",
+      "status": "implemented"
+    },
+    {
+      "method": "GET",
+      "path": "/assets/site.css",
+      "service": "marketplace",
+      "action": "catalog.browse",
+      "policies": [],
+      "owner": "Zakaria",
+      "status": "implemented"
+    },
+    {
+      "method": "GET",
+      "path": "/healthz",
+      "service": "both",
+      "action": "system.health",
+      "policies": [],
+      "owner": "Zakaria",
+      "status": "implemented"
+    },
+    {
+      "method": "POST",
+      "path": "/api/charges",
+      "service": "gateway",
+      "action": "\u2014",
+      "policies": [],
+      "owner": "Nour",
+      "status": "implemented"
+    },
+    {
+      "method": "GET",
+      "path": "/assets/accounts.js",
+      "service": "marketplace",
+      "action": "catalog.browse",
+      "policies": [],
+      "owner": "Joud",
+      "status": "implemented"
+    },
+    {
+      "method": "GET",
+      "path": "/assets/buyer-orders.js",
+      "service": "marketplace",
+      "action": "catalog.browse",
+      "policies": [],
+      "owner": "Nour",
+      "status": "implemented"
+    },
+    {
+      "method": "GET",
+      "path": "/assets/seller.js",
+      "service": "marketplace",
+      "action": "catalog.browse",
+      "policies": [],
+      "owner": "Roua",
+      "status": "implemented"
+    }
+  ]
+}

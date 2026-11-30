@@ -1,0 +1,104 @@
+import json
+import os
+import runpy
+from pathlib import Path
+
+os.environ['MARKETPLACE_URL'] = 'http://127.0.0.1:5500'
+a = runpy.run_path('.local/main-full-20261130/source/scripts/attack_checkout.py')
+Session = a['Session']
+results = []
+def check(name, ok):
+    results.append(ok)
+    print(('PASS' if ok else 'FAIL') + ': ' + name, flush=True)
+
+buyer = Session('buyer@demo.local')
+seller = Session('seller@demo.local')
+other = Session('unverified@demo.local')
+# A dedicated fixture avoids depending on which seeded item smoke purchased.
+import threading
+status, created=seller.call('/api/seller/products', {'name':'Full-run single-stock race', 'description':'Disposable test fixture', 'price_cents':100, 'stock':1})
+check('Seller creates dedicated race product',status==201)
+race_id=created['product']['id']
+token=seller.call('/api/auth/csrf')[1]['csrf_token']
+status, _=seller._json(f'/api/seller/products/{race_id}/publish', b'', {'X-CSRFToken':token})
+check('Verified seller publishes dedicated race product',status==200)
+barrier=threading.Barrier(2)
+answers=[]
+failures=[]
+def race(client):
+    try:
+        payload=a['body'](race_id)
+        barrier.wait(timeout=15)
+        answers.append(client.call('/api/checkout',payload)[0])
+    except BaseException as exc:
+        failures.append(type(exc).__name__)
+threads=[threading.Thread(target=race,args=(client,)) for client in (buyer,other)]
+for thread in threads: thread.start()
+for thread in threads: thread.join(timeout=40)
+check('Live last-unit race: one 201 and one 409',not failures and sorted(answers)==[201,409] and all(not t.is_alive() for t in threads))
+check('Live last-unit race: stock ends at zero',buyer.call(f'/api/products/{race_id}')[1]['product']['stock']==0)
+
+status, listing = buyer.call('/api/buyer/orders')
+order = next(o for o in listing['items'] if o['status'] == 'Paid')
+order_id = order['id']
+product_id = a['product'](buyer, 'Demo Notebook')['id']
+status, _ = other.call(f'/api/buyer/orders/{order_id}')
+check('Another buyer cannot read the order', status == 403)
+status, _ = buyer.call(f'/api/buyer/orders/{order_id}/deliver', {})
+check('Buyer cannot skip shipping and deliver a Paid order', status == 403)
+status, _ = buyer.call(f'/api/seller/orders/{order_id}/ship', {'tracking_number': 'FORGED'})
+check('Buyer cannot invoke seller shipping', status == 403)
+status, shipped = seller.call(f'/api/seller/orders/{order_id}/ship', {'tracking_number': 'SECURITY-E2E-20261130'})
+check('Owning seller ships Paid order', status == 200 and shipped['order']['status'] == 'Shipped')
+status, _ = seller.call(f'/api/seller/orders/{order_id}/ship', {'tracking_number': 'OVERWRITE'})
+check('Repeated shipping cannot overwrite tracking', status == 403)
+status, delivered = buyer.call(f'/api/buyer/orders/{order_id}/deliver', {})
+check('Owning buyer confirms delivery', status == 200 and delivered['order']['status'] == 'Delivered' and delivered['order']['tracking_number'] == 'SECURITY-E2E-20261130')
+status, _ = buyer.call(f'/api/buyer/orders/{order_id}/deliver', {})
+check('Repeated delivery is rejected', status == 403)
+status, final = buyer.call(f'/api/buyer/orders/{order_id}')
+check('Delivered order persists and is readable by its buyer', status == 200 and final['order']['status'] == 'Delivered')
+print(f'{sum(results)}/{len(results)} checks passed', flush=True)
+# Additional live Admin boundaries and the documented T42 residual.
+import secrets
+admin = Session('admin@demo.local')
+check('Default Admin is blocked before bootstrap', admin.call('/api/docs')[0] == 403)
+status, boot = admin.call('/api/admin/bootstrap', {
+    'current_password': a['PASSWORD'],
+    'new_email': 'security-operator@example.invalid',
+    'new_password': secrets.token_urlsafe(32),
+})
+check('Admin bootstrap replaces default credentials', status == 200)
+check('Admin cannot access Finance payments', admin.call('/api/finance/payments')[0] == 403)
+admin_id = boot['user']['id']
+check('Admin cannot suspend itself', admin.call(f'/api/admin/accounts/{admin_id}/suspend', {})[0] == 409)
+seller_id = seller.call('/api/auth/me')[1]['user']['id']
+check('Admin can suspend seller', admin.call(f'/api/admin/accounts/{seller_id}/suspend', {})[0] == 200)
+check('Suspension invalidates existing seller session', seller.call('/api/auth/me')[0] == 401)
+# Retrieve the suspended seller's product through the Admin exception.
+notebook = admin.call(f'/api/products/{product_id}')[1]['product']
+for suffix in ['', '?q=Notebook']:
+    status, listed = buyer.call('/api/products'+suffix)
+    check('T42: catalog/search hides suspended product '+suffix, status == 200 and product_id not in [p['id'] for p in listed['items']])
+check('T42: direct product access returns 404', buyer.call(f'/api/products/{product_id}')[0] == 404)
+for path in ['/', '/?q=Notebook', '/checkout']:
+    with buyer.opener.open(a['BASE']+path, timeout=15) as response:
+        page=response.read().decode()
+    check('T42: HTML hides suspended listing '+path, 'Demo Notebook' not in page)
+payload=a['body'](product_id, coupon_code='WELCOME10')
+orders_before=buyer.call('/api/buyer/orders')[1]['items']
+status, outcome=buyer.call('/api/checkout', payload)
+check('T42: stale cart refused while seller suspended', status == 403)
+details=outcome.get('error',{}).get('details',{})
+check('T42: no payment attempted and key retired', details.get('payment_attempted') is False and details.get('checkout_retired') is True)
+check('T42: no new order', buyer.call('/api/buyer/orders')[1]['items'] == orders_before)
+check('T42: stock unchanged', admin.call(f'/api/products/{product_id}')[1]['product']['stock'] == notebook['stock'])
+check('Admin can reactivate seller', admin.call(f'/api/admin/accounts/{seller_id}/reactivate', {})[0] == 200)
+check('T42: reactivation restores listing', product_id in [p['id'] for p in buyer.call('/api/products')[1]['items']])
+check('T42: reactivation restores direct product detail', buyer.call(f'/api/products/{product_id}')[0] == 200)
+status, retired=buyer.call('/api/checkout',payload)
+check('T42: retired key cannot pay after reactivation', status == 409 and retired['error']['code'] == 'checkout_retired')
+status, paid=buyer.call('/api/checkout',a['body'](product_id,coupon_code='WELCOME10'))
+check('T42: fresh checkout after reactivation succeeds with coupon', status == 201 and paid['order']['status'] == 'Paid' and paid['order']['total_cents'] == 1800)
+print(f'{sum(results)}/{len(results)} lifecycle/Admin control checks passed', flush=True)
+raise SystemExit(not all(results))
