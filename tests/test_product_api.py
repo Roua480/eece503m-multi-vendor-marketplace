@@ -24,6 +24,7 @@ PRODUCT_FIELDS = {
     "stock",
     "status",
     "currency",
+    "image_url",
 }
 OPERATIONS = [("GET", ""), ("POST", ""), ("PATCH", "/{id}"), ("POST", "/{id}/publish")]
 
@@ -62,7 +63,7 @@ def audit(app):
 def snapshot(app, pid):
     with app.app_context():
         p = db.session.get(Product, pid)
-        return {field: getattr(p, field) for field in PRODUCT_FIELDS - {"currency"}}
+        return {field: getattr(p, field) for field in PRODUCT_FIELDS - {"currency", "image_url"}}
 
 
 def mutate(client, method, path, payload=DEFINITION):
@@ -88,6 +89,7 @@ def test_creation_is_draft_and_uses_server_identity(client, account, audit):
         "seller_id": actor["id"],
         "status": "Draft",
         "currency": "USD",
+        "image_url": None,
     }
     events = [r for r in audit if r["event"] == "product_created"]
     assert len(events) == 1 and events[0]["actor_id"] == actor["id"]

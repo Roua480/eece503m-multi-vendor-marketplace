@@ -2327,6 +2327,152 @@ paths:
           $ref: '#/components/responses/Error'
       security: []
 
+  /api/products/{product_id}/image:
+    get:
+      operationId: getProductImage
+      summary: Read a visible product image
+      description: Images follow product visibility including Draft and suspended
+        Seller restrictions; no-store JPEG response.
+      x-action: product.view
+      x-owner: Joud
+      x-service: marketplace
+      x-status: implemented
+      parameters:
+      - name: product_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      security:
+      - {}
+      responses:
+        '200':
+          description: Normalized image
+          content:
+            image/jpeg:
+              schema:
+                type: string
+                format: binary
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /api/seller/products/{product_id}/image:
+    put:
+      operationId: uploadProductImage
+      summary: Upload or replace the owning Seller product image
+      description: Central Seller P1/P2 with CSRF and fresh locked actor/product recheck.
+        No filename or remote URL accepted. One normalized JPEG per product; up to
+        100 per Seller.
+      x-action: product.image_update
+      x-owner: Joud
+      x-service: marketplace
+      x-status: implemented
+      parameters:
+      - name: product_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      security:
+      - cookieAuth: []
+        csrfToken: []
+      responses:
+        '200':
+          description: Saved product
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductResponse'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
+      requestBody:
+        required: true
+        description: Raw still-image bytes, up to 3145728 bytes, 4096 px/side and
+          8 MP; detected format must match Content-Type. Server resizes to 1024 px
+          and strips metadata, stores JPEG <=524288 bytes. Animated/SVG/GIF/invalid
+          inputs rejected. Existing JSON endpoints stay capped at 64 KiB.
+        content:
+          image/jpeg:
+            schema:
+              type: string
+              format: binary
+              maxLength: 3145728
+          image/png:
+            schema:
+              type: string
+              format: binary
+              maxLength: 3145728
+          image/webp:
+            schema:
+              type: string
+              format: binary
+              maxLength: 3145728
+    delete:
+      operationId: deleteProductImage
+      summary: Remove the owning Seller product image
+      description: Central Seller P1/P2 with CSRF and fresh locked actor/product recheck.
+        No filename or remote URL accepted. One normalized JPEG per product; up to
+        100 per Seller.
+      x-action: product.image_update
+      x-owner: Joud
+      x-service: marketplace
+      x-status: implemented
+      parameters:
+      - name: product_id
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+      security:
+      - cookieAuth: []
+        csrfToken: []
+      responses:
+        '200':
+          description: Saved product
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProductResponse'
+        '400':
+          $ref: '#/components/responses/Error'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '500':
+          $ref: '#/components/responses/Error'
 components:
   securitySchemes:
     cookieAuth:
@@ -2578,6 +2724,11 @@ components:
       type: object
       additionalProperties: false
       properties:
+        image_url:
+          type: string
+          nullable: true
+          readOnly: true
+          description: Same-origin protected image URL, or null for the generic illustration.
         id: *id001
         seller_id: *id001
         name:
@@ -2606,6 +2757,7 @@ components:
           enum:
           - USD
       required:
+      - image_url
       - id
       - seller_id
       - name

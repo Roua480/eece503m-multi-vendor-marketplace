@@ -15,6 +15,7 @@ actions:
   product.list_own: {roles: [Seller], policies: []}
   product.create: {roles: [Seller], policies: [P2]}
   product.update: {roles: [Seller], policies: [P1, P2]}
+  product.image_update: {roles: [Seller], policies: [P1, P2]}
   product.publish: {roles: [Seller], policies: [P1, P2]}
   checkout.create: {roles: [Buyer], policies: [P3]}
   checkout.page: {roles: [Buyer], policies: []}

@@ -18,6 +18,13 @@ their separate PostgreSQL databases, applies both migration histories, adds demo
 fixtures, and waits for readiness. It does not overwrite an existing `.env`.
 Open **http://127.0.0.1:5000**. First image downloads can take several minutes.
 
+Sellers can optionally choose a product photo while creating a draft, or add,
+replace or remove it under **My products**. Without a photo, the existing
+illustration remains. Supported files: still JPEG, PNG or WebP, up to 3 MiB,
+4096 pixels per side and 8 megapixels. Removing a photo restores the illustration.
+After updating this branch, rerun `python scripts/dev.py` to rebuild and apply
+the product-image migration; images persist in the marketplace database.
+
 ```sh
 python scripts/smoke.py
 docker compose ps

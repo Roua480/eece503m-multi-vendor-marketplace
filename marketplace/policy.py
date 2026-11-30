@@ -62,7 +62,7 @@ def verification(user, action, context):
     if user is None or "Seller" not in user.roles:
         return False
     # Creation is draft-only; general updates cannot change status.
-    if action in {"product.create", "product.update"}:
+    if action in {"product.create", "product.update", "product.image_update"}:
         resource = context.get("resource")
         return action == "product.create" or resource.status == "Draft" or user.seller_verified
     return action == "product.publish" and user.seller_verified

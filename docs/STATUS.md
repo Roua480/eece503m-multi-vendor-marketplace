@@ -1,5 +1,16 @@
 # Implementation status
 
+## Optional product image extension (December 1, 2026)
+
+Implemented on `codex/secure-product-images` at the user's request: optional
+Seller create/add/replace/remove controls; catalog/checkout/Seller thumbnails;
+generic illustration when absent; protected image reads, central P1/P2 writes,
+strict real-image decoding/re-encoding, metadata removal, size/pixel/rate/quota
+limits and atomic database storage in migration 0006. Existing product JSON
+writes, stock, checkout/payment and gateway behavior remain unchanged.
+See CONTRACTS.md for the image contract and ACCEPTANCE.md for exact validation
+and remaining limits. This feature is local and not a claim of merged main/CI.
+
 This repository is a tested STARTER, not the finished coursework application.
 OpenAPI describes the complete planned HTTP surface. `x-status: stub` means the
 route returns 501 after permission checks; validation/auth failures can occur first.

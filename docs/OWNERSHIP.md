@@ -11,6 +11,14 @@
 
 ## Shared code coordination
 
+User-authorized extension on December 1: Joud implements optional product images
+on `codex/secure-product-images`, touching shared product/Seller presentation
+owned by Roua, central P2/action configuration owned by Zakaria and marketplace
+migration head coordination owned by Abd Rahman. Existing component ownership
+above is unchanged. The contract, migration, policy matrix, tests and security
+model change together; this note is the repository handoff, not a claim that an
+external teammate notification or approval occurred.
+
 - Zakaria coordinates skeleton, startup, authorization configuration, audit helper and CI.
 - Abd Rahman coordinates marketplace migrations and transaction boundaries. Other members
   write their own migrations, check current head and resolve conflicts before merging.

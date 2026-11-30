@@ -21,6 +21,13 @@ not imply teammate approval or acceptance of the remaining risks.
 
 ## Individual contributions
 
+December 1 user-authorized image extension (Joud, AI-assisted, local branch):
+optional product-image upload/replace/remove UI, bounded canonical JPEG storage
+and serving, real decoder validation/metadata removal, P1/P2/session/CSRF checks,
+quota/rate limits, migration 0006 and security/concurrency/browser regressions.
+Roua's product/Seller ownership and previous contributions remain unchanged;
+this is not a claim that the branch has been merged or reviewed independently.
+
 | Member | Actual contribution recorded so far | Evidence |
 | --- | --- | --- |
 | Zakaria | Coordinated the AI-assisted starter and Section 2 policy/audit work; prepared the earlier shared lecture-based model and handoff (merged in PR #6, superseded by the agreed v2 PDF), preserving feature-owner contributions. November 23: central configuration/audit/session-recheck hardening and actual merged-feature policy/audit integration evidence, including PostgreSQL expiry lock waits | Bootstrap PR #1; docs/VALIDATION.md; docs/AUTHORIZATION_AUDIT.md; docs/SECTION2_INTEGRATION.md; PR #6 (historical model) |

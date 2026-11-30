@@ -42,6 +42,15 @@ def install_rate_limits(app):
                 exempt_when=lambda path=path: request.method != "POST" or request.path != path,
             )
             for path, limit in routes.items()
+        ]
+        + [
+            ApplicationLimit(
+                limit_provider="10 per minute",
+                scope="before-policy:product-images",
+                exempt_when=lambda: (
+                    request.endpoint not in {"product.image_upload", "product.image_delete"}
+                ),
+            )
         ],
     )
 
@@ -92,6 +101,15 @@ def create_app(config=None):
     db.init_app(app)
     login_manager.init_app(app)
     install_http(app)
+
+    @app.before_request
+    def image_upload_body_limit():
+        # Only raw raster uploads receive a larger cap; every existing JSON and
+        # browser form route retains the global 64 KiB limit, including DELETE.
+        if request.endpoint == "product.image_upload":
+            from marketplace.product_images import MAX_UPLOAD_BYTES
+
+            request.max_content_length = MAX_UPLOAD_BYTES
 
     from marketplace.audit import configure_audit
     from marketplace.auth import load_user, register_auth

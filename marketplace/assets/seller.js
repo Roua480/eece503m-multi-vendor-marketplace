@@ -14,7 +14,7 @@
 
   function payload(form) {
     const kind = form.dataset.sellerForm;
-    if (kind === "publish") return undefined;
+    if (["publish", "image", "remove-image"].includes(kind)) return undefined;
     if (kind === "ship") {
       const tracking = form.elements.tracking_number.value.trim();
       if (!tracking || tracking.length > 120) throw new Error("Enter a tracking number of 1 to 120 characters.");
@@ -33,14 +33,38 @@
     return { name, description, price_cents: cents, stock: Number(stock) };
   }
 
+  function chosenImage(form) {
+    const files = form.elements.image?.files;
+    if (!files?.length) {
+      if (form.dataset.sellerForm === "image") throw new Error("Choose an image first.");
+      return undefined;
+    }
+    const file = files[0];
+    if (files.length !== 1 || !["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      throw new Error("Choose one JPEG, PNG, or WebP image.");
+    }
+    if (!file.size || file.size > 3 * 1024 * 1024) throw new Error("Choose an image up to 3 MB.");
+    return file;
+  }
+
+  function sendImage(url, file) {
+    // Send only the file bytes. Neither filename nor a remote image URL is sent.
+    return fetch(url, {
+      method: "PUT", credentials: "same-origin", redirect: "error",
+      headers: { "X-CSRFToken": token, "Content-Type": file.type }, body: file,
+    });
+  }
+
   for (const form of forms) {
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       if (busy) return;
       const feedback = form.querySelector("[data-feedback]");
       let data;
+      let file;
       try {
         data = payload(form);
+        file = chosenImage(form);
         if (initial.has(form)) {
           // PATCH only deliberate edits; an unrelated edit must not restore stale stock.
           data = Object.fromEntries(Object.entries(data).filter(([key]) =>
@@ -58,7 +82,8 @@
       try {
         const headers = { "X-CSRFToken": token };
         if (data !== undefined) headers["Content-Type"] = "application/json";
-        const response = await fetch(form.action, {
+        const kind = form.dataset.sellerForm;
+        const response = kind === "image" ? await sendImage(form.action, file) : await fetch(form.action, {
           method: form.dataset.method || "POST",
           credentials: "same-origin",
           redirect: "error",
@@ -67,10 +92,26 @@
         });
         if (response.ok) {
           const result = await response.json();
-          const kind = form.dataset.sellerForm;
           const saved = kind === "ship" ? result.order?.status === "Shipped" :
-            typeof result.product?.id === "string" && (kind !== "publish" || result.product.status === "Published");
+            typeof result.product?.id === "string" && (kind !== "publish" || result.product.status === "Published") &&
+            (kind !== "image" || typeof result.product.image_url === "string") &&
+            (kind !== "remove-image" || result.product.image_url === null);
           if (!saved) throw new Error("Unexpected response");
+          if (kind === "create" && file) {
+            // The draft is already saved. A failed/lost image upload must never
+            // enable another create submission or automatically create a duplicate.
+            feedback.textContent = "Draft saved. Uploading image...";
+            try {
+              const image = await sendImage(`/api/seller/products/${encodeURIComponent(result.product.id)}/image`, file);
+              const uploaded = image.ok && await image.json();
+              if (!uploaded || uploaded.product?.id !== result.product.id || typeof uploaded.product.image_url !== "string") {
+                throw new Error("Image not confirmed");
+              }
+            } catch {
+              feedback.textContent = "Your draft was saved. Its image could not be confirmed. Reload and add or change its image from your listings.";
+              return;
+            }
+          }
           feedback.textContent = "Saved. Reloading...";
           window.location.reload();
           return;
@@ -82,13 +123,15 @@
           403: "This action is no longer permitted. Reload to check verification, permissions and order state.",
           404: "This product or order is unavailable. Reload this page.",
           409: "The saved state changed. Reload this page before trying again.",
+          413: "Choose an image up to 3 MB.",
+          415: "Choose a JPEG, PNG, or WebP image.",
           422: "Check the fields and their limits before trying again.",
           429: "Too many requests. Wait before trying again.",
         };
         if (!messages[response.status]) throw new Error("Uncertain result");
         feedback.textContent = messages[response.status];
         // Only validation/rate-limit failures can be corrected without a fresh page.
-        if (response.status === 422 || response.status === 429) {
+        if ([413, 415, 422, 429].includes(response.status)) {
           busy = false;
           enable(true);
         }
