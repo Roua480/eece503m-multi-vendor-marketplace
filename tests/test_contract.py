@@ -6,6 +6,7 @@ from openapi_spec_validator import validate
 
 from gateway import create_app as gateway_factory
 from marketplace.routes import FEATURE_ROUTES
+from tests.conftest import login
 
 
 def specification():
@@ -89,3 +90,23 @@ def test_gateway_contract_matches_its_routes():
 def test_declared_actions_are_all_used(app):
     used = {getattr(view, "policy_action", None) for view in app.view_functions.values()}
     assert set(app.extensions["policy_engine"].actions) == used
+
+
+def test_every_operation_is_documented_for_readers():
+    """Swagger and Postman show the summary, description and tag of each operation."""
+    for path, methods in specification()["paths"].items():
+        for method, operation in methods.items():
+            where = f"{method.upper()} {path}"
+            assert len(operation["summary"]) >= 8, where
+            assert len(operation["description"]) >= 40, where
+            assert "See shared business rules" not in operation["description"], where
+            assert operation["tags"] == [operation["x-owner"]], where
+
+
+def test_phone_status_matches_its_documented_response(client):
+    login(client)
+    response = client.get("/api/auth/phone")
+    documented = specification()["paths"]["/api/auth/phone"]["get"]["responses"]["200"]
+    schema = documented["content"]["application/json"]["schema"]
+    assert response.status_code == 200
+    assert set(response.json) == set(schema["required"]) == set(schema["properties"])

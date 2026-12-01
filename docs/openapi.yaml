@@ -2,22 +2,50 @@ openapi: 3.0.3
 info:
   title: EECE 503M Multi-vendor Marketplace Contract
   version: 1.0.0
-  description: Complete planned HTTP contract for six feature owners. Foundation endpoints
-    work; x-status=stub endpoints are deliberately unimplemented and return 501 after
-    authorization. See CONTRACTS.md and STATUS.md. Amounts are integer USD cents.
-    Separate gateway service uses operation-level servers. HEAD/OPTIONS are Flask-generated
-    transport methods, not additional feature endpoints.
-    Central authorization rechecks also validate the current actor's signed session.
-    Context-loader validation errors use generic text; statuses and payload schemas
-    are unchanged. See docs/SECTION2_INTEGRATION.md for current evidence and limits.
+  description: 'HTTP contract for both services: the marketplace at http://127.0.0.1:5000 and
+    the internal payment gateway simulator, whose single business endpoint POST /api/charges
+    is reachable only inside the Compose network. Every operation listed here is implemented
+    (x-status: implemented); tests/test_contract.py fails if a runtime route is missing from
+    this file or the file lists a route that does not exist. Calling the API: (1) GET /api/auth/csrf
+    with a cookie jar; (2) POST /api/auth/login with the token in X-CSRFToken; (3) GET /api/auth/csrf
+    again, then send that token and the session cookie on every POST, PUT, PATCH or DELETE.
+    Finance Officer and Admin features are API-only. Amounts are integer USD cents. Errors use
+    one envelope (components.responses.Error). x-action is the central authorization action
+    from config/authorization.yaml, x-abac-policies the ABAC policies it must pass, and x-owner
+    and the tag the team member who owns the operation. HEAD/OPTIONS are Flask-generated transport
+    methods, not additional feature endpoints. Central authorization rechecks also validate
+    the current actor''s signed session. Context-loader validation errors use generic text.
+    See CONTRACTS.md for transaction and protocol rules and docs/SECTION2_INTEGRATION.md for
+    evidence and limits.'
 servers:
 - url: http://127.0.0.1:5000
   description: Local marketplace, loopback only
+tags:
+- name: Joud
+  description: Accounts and sessions, registration, password and phone verification, Seller
+    application, Admin operations, Buyer checkout and account pages, product images.
+- name: Zakaria
+  description: Central authorization and audit infrastructure, API documentation, static assets
+    and readiness.
+- name: Roua
+  description: Public catalog and search, Seller products, Seller orders and shipping, Seller
+    pages.
+- name: Abd Rahman
+  description: Checkout, payment coordination and checkout-key retirement.
+- name: Mhamad
+  description: Finance coupons and payments, Buyer coupon preview.
+- name: Nour
+  description: Payment gateway simulator, Buyer orders and delivery confirmation.
 paths:
   /api/auth/phone:
     get:
       operationId: phoneStatus
-      summary: Own phone verification
+      summary: Get own phone verification status
+      description: Buyer only. Returns the caller's stored phone number, whether it is verified,
+        whether an SMS provider is configured (available) and whether coupons currently require
+        a verified phone (required_for_coupons). Read-only.
+      tags:
+      - Joud
       x-action: auth.phone
       x-owner: Joud
       x-service: marketplace
@@ -26,7 +54,28 @@ paths:
       - cookieAuth: []
       responses:
         '200':
-          description: Own phone status or verification result
+          description: Own phone status
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - phone
+                - verified
+                - available
+                - required_for_coupons
+                properties:
+                  phone:
+                    type: string
+                    description: Phone number stored on the account.
+                  verified:
+                    type: boolean
+                  available:
+                    type: boolean
+                    description: Whether an SMS provider is configured.
+                  required_for_coupons:
+                    type: boolean
         '400':
           $ref: '#/components/responses/Error'
         '401':
@@ -44,13 +93,22 @@ paths:
   /api/auth/phone/verification:
     post:
       operationId: phoneStart
-      summary: Own phone verification
+      summary: Send a phone verification code
+      description: 'Buyer only; requires CSRF and the current password (a wrong password is 401).
+        Sends a six-digit SMS code to an international number such as +96170123456 through the configured
+        provider; the code is valid for 10 minutes. Changing the number clears any earlier verification
+        and revokes the account''s other sessions. Returns 503 verification_unavailable when no
+        SMS provider is configured, which is the default demo setup. Limits: 10 per hour per IP,
+        3 per hour per account and 5 per hour per destination number.'
+      tags:
+      - Joud
       x-action: auth.phone
       x-owner: Joud
       x-service: marketplace
       x-status: implemented
       security:
       - cookieAuth: []
+        csrfToken: []
       requestBody:
         required: true
         content:
@@ -70,7 +128,19 @@ paths:
                   maxLength: 128
       responses:
         '200':
-          description: Own phone status or verification result
+          description: Code sent; verification pending
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - status
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - pending
         '400':
           $ref: '#/components/responses/Error'
         '401':
@@ -88,13 +158,21 @@ paths:
   /api/auth/phone/verification/check:
     post:
       operationId: phoneCheck
-      summary: Own phone verification
+      summary: Confirm a phone verification code
+      description: 'Buyer only; requires CSRF. Submits the six-digit code of the pending verification.
+        The code must belong to the current phone number and session and be unexpired, otherwise
+        422. On success the phone is marked verified and stored as a keyed HMAC; when COUPON_REQUIRE_VERIFIED_PHONE
+        is on, a coupon can then be redeemed once per verified phone across accounts. Limits: 20
+        per 10 minutes per IP, 5 per 10 minutes per account and 10 per 10 minutes per phone.'
+      tags:
+      - Joud
       x-action: auth.phone
       x-owner: Joud
       x-service: marketplace
       x-status: implemented
       security:
       - cookieAuth: []
+        csrfToken: []
       requestBody:
         required: true
         content:
@@ -110,7 +188,19 @@ paths:
                   pattern: ^[0-9]{6}$
       responses:
         '200':
-          description: Own phone status or verification result
+          description: Phone verified
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                - status
+                properties:
+                  status:
+                    type: string
+                    enum:
+                    - verified
         '400':
           $ref: '#/components/responses/Error'
         '401':
@@ -128,8 +218,10 @@ paths:
   /register:
     get:
       operationId: auth_register_GET__register
-      summary: auth.register
-      description: See shared business rules in CONTRACTS.md.
+      summary: Registration page
+      description: HTML registration form for visitors. It submits to POST /api/auth/register and
+        always creates a Buyer account. The auth.register action is granted to Visitor only, so
+        a signed-in user receives 403.
       tags:
       - Joud
       x-owner: Joud
@@ -169,7 +261,7 @@ paths:
   /checkout:
     get:
       operationId: checkout_page_GET__checkout
-      summary: checkout.page
+      summary: Buyer checkout page
       description: >-
         Buyer checkout UI validates the returned order ID, status and integer-cent
         total before saving completion or enabling a new purchase. Malformed success
@@ -215,7 +307,7 @@ paths:
   /account:
     get:
       operationId: account_page_GET__account
-      summary: account.page
+      summary: Account settings page
       description: Buyer and Buyer-Seller account settings, moved from checkout. Existing account APIs and CSRF handling are unchanged.
       tags:
       - Joud
@@ -257,7 +349,7 @@ paths:
   /seller:
     get:
       operationId: product_list_own_GET__seller
-      summary: product.list_own
+      summary: Seller products page
       description: Own Draft and Published products, draft creation, editing and publishing through the existing JSON APIs. Central policy supplies action availability; browser mutations require CSRF.
       tags:
       - Roua
@@ -306,7 +398,7 @@ paths:
   /seller/orders:
     get:
       operationId: order_list_seller_GET__seller_orders
-      summary: order.list_seller
+      summary: Seller orders page
       description: Own orders and historical item details, shipping address and tracking; shipping uses the existing CSRF-protected JSON API with a fresh policy/state recheck.
       tags:
       - Roua
@@ -379,7 +471,7 @@ paths:
   /orders:
     get:
       operationId: order_list_buyer_GET__orders
-      summary: order.list_buyer
+      summary: Buyer orders page
       description: Buyer order history and details with tracking and delivery confirmation.
       tags:
       - Nour
@@ -452,7 +544,7 @@ paths:
   /api/auth/register:
     post:
       operationId: auth_register_POST__api_auth_register
-      summary: auth.register
+      summary: Register a Buyer account
       description: Accept only the documented Buyer fields. Passwords are 12-128 characters and hashed with scrypt. Registration is limited to 10 per hour per IP.
       tags:
       - Joud
@@ -502,7 +594,7 @@ paths:
   /api/auth/password:
     patch:
       operationId: auth_password_PATCH__api_auth_password
-      summary: auth.password
+      summary: Change own password
       description: Require the current password and only documented fields. Limited to 5 attempts per 15 minutes per account. Changes revoke other sessions and reauthenticate the caller for up to eight hours.
       tags:
       - Joud
@@ -553,8 +645,12 @@ paths:
   /api/seller/application:
     post:
       operationId: seller_apply_POST__api_seller_application
-      summary: seller.apply
-      description: See shared business rules in CONTRACTS.md.
+      summary: Apply to become a Seller
+      description: 'Buyer only; staff accounts are denied by RBAC. Send exactly store_name (1-120
+        characters after trimming). Adds the Seller role to the caller''s own account, keeps the
+        Buyer role and starts Unverified: an Admin must verify the Seller before they can publish.
+        A second application returns 409. The actor row is locked and the session rechecked before
+        the change; seller_applied is audited after commit.'
       tags:
       - Joud
       x-owner: Joud
@@ -604,8 +700,9 @@ paths:
   /api/seller/products:
     get:
       operationId: product_list_own_GET__api_seller_products
-      summary: product.list_own
-      description: See shared business rules in CONTRACTS.md.
+      summary: List own products
+      description: Seller only. Returns the caller's own Draft and Published products, filtered
+        by owner in the SQL query, ordered by ID and capped at 100.
       tags:
       - Roua
       x-owner: Roua
@@ -645,8 +742,13 @@ paths:
       - cookieAuth: []
     post:
       operationId: product_create_POST__api_seller_products
-      summary: product.create
-      description: See shared business rules in CONTRACTS.md.
+      summary: Create a Draft product
+      description: 'Seller only; an Unverified Seller may create Drafts (P2). Send exactly name
+        (1-160 characters), description (up to 5000), integer price_cents (0-9,000,000,000,000)
+        and integer stock (0-1,000,000). The product is always created as Draft and owned by the
+        caller: id, seller_id and status cannot be supplied. Unknown fields, floats, booleans and
+        numeric strings are rejected with 422. The actor row is locked and authorization repeated
+        before the insert; product_created is audited after commit.'
       tags:
       - Roua
       x-owner: Roua
@@ -698,8 +800,14 @@ paths:
   /api/seller/products/{product_id}:
     patch:
       operationId: product_update_PATCH__api_seller_products_product_id
-      summary: product.update
-      description: See shared business rules in CONTRACTS.md.
+      summary: Edit own product
+      description: Seller only, own product only (P1). Send one or more of name, description, price_cents
+        and stock; any other field, including status and seller_id, is rejected with 422. The owner
+        can always edit a Draft; editing a Published product also requires the Seller to be currently
+        Verified (P2). The actor and product rows are locked and authorization is repeated on the
+        fresh rows before the write. A stock edit replaces the current quantity. Another Seller's
+        product is 403 and an unknown ID is 404. product_updated is audited after commit when a
+        value changed.
       tags:
       - Roua
       x-owner: Roua
@@ -759,8 +867,12 @@ paths:
   /api/seller/products/{product_id}/publish:
     post:
       operationId: product_publish_POST__api_seller_products_product_id_publish
-      summary: product.publish
-      description: See shared business rules in CONTRACTS.md.
+      summary: Publish own Draft product
+      description: 'Seller only, own product only (P1), and only while the Seller is Verified (P2):
+        an Unverified Seller receives 403. Send no request body (a body is 422). Changes the product
+        from Draft to Published under row locks, with authorization repeated on the fresh rows.
+        Publishing an already Published product returns it unchanged. product_published is audited
+        after commit.'
       tags:
       - Roua
       x-owner: Roua
@@ -872,7 +984,7 @@ paths:
   /api/checkout:
     post:
       operationId: checkout_create_POST__api_checkout
-      summary: checkout.create
+      summary: Check out and pay
       description: 'New Paid or Failed order: 201. Same buyer/key and identical payload: 200 with
         replayed=true. Different payload under same key: 409. Gateway verification failure: 502.
         Never trust client price/status. Duplicate product IDs are rejected. Implemented by Abd
@@ -963,7 +1075,7 @@ paths:
   /api/coupons/preview:
     post:
       operationId: coupon_preview_POST__api_coupons_preview
-      summary: coupon.preview
+      summary: Preview a coupon discount
       description: 'Read-only discounted total for a cart and coupon code, computed on
         the server from database prices with the same rules as checkout (one seller,
         stock, valid_from <= now < valid_until in UTC, global cap, once per Buyer,
@@ -1029,7 +1141,7 @@ paths:
   /api/buyer/orders:
     get:
       operationId: order_list_buyer_GET__api_buyer_orders
-      summary: order.list_buyer
+      summary: List own orders (Buyer)
       description: Returns the authenticated Buyer's orders, ordered by ID, one page of at most 100 at a time. Send the previous page's next_after as after; next_after is null on the last page.
       tags:
       - Nour
@@ -1091,7 +1203,7 @@ paths:
   /api/buyer/orders/{order_id}:
     get:
       operationId: order_view_buyer_GET__api_buyer_orders_order_id
-      summary: order.view_buyer
+      summary: Get own order (Buyer)
       description: Returns the authenticated Buyer's order with historical item snapshots. Missing and inaccessible orders receive the same 403.
       tags:
       - Nour
@@ -1140,7 +1252,7 @@ paths:
   /api/buyer/orders/{order_id}/deliver:
     post:
       operationId: order_deliver_POST__api_buyer_orders_order_id_deliver
-      summary: order.deliver
+      summary: Confirm delivery of a Shipped order
       description: Confirms delivery of the authenticated Buyer's Shipped order. Send no request body. Missing, inaccessible, or ineligible orders receive 403.
       tags:
       - Nour
@@ -1193,8 +1305,10 @@ paths:
   /api/seller/orders:
     get:
       operationId: order_list_seller_GET__api_seller_orders
-      summary: order.list_seller
-      description: See shared business rules in CONTRACTS.md.
+      summary: List orders for own products (Seller)
+      description: Seller only. Returns the orders placed with the caller as Seller, filtered by
+        seller in the SQL query, ordered by ID and capped at 100. Each order carries its historical
+        item snapshots, the shipping address needed to fulfill it and the tracking number once shipped.
       tags:
       - Roua
       x-owner: Roua
@@ -1255,8 +1369,10 @@ paths:
   /api/seller/orders/{order_id}:
     get:
       operationId: order_view_seller_GET__api_seller_orders_order_id
-      summary: order.view_seller
-      description: See shared business rules in CONTRACTS.md.
+      summary: Get an order for own products (Seller)
+      description: Seller only, own orders only (P1). Returns one order with its historical item
+        snapshots. A missing order and another Seller's order receive the same generic 403, so ownership
+        is not revealed.
       tags:
       - Roua
       x-owner: Roua
@@ -1304,8 +1420,13 @@ paths:
   /api/seller/orders/{order_id}/ship:
     post:
       operationId: order_ship_POST__api_seller_orders_order_id_ship
-      summary: order.ship
-      description: See shared business rules in CONTRACTS.md.
+      summary: Mark a Paid order as Shipped
+      description: Seller only, own order (P1) and only while the order is Paid (P4). Send exactly
+        tracking_number (1-120 characters, not blank). The actor and order rows are locked, the
+        session and policies are rechecked on the fresh rows, and a conditional write moves Paid
+        to Shipped. Shipping a Failed order, shipping twice or replacing the tracking number is
+        refused with 403, including the loser of two concurrent requests. The order state change
+        is audited after commit.
       tags:
       - Roua
       x-owner: Roua
@@ -1363,7 +1484,7 @@ paths:
   /api/finance/coupons:
     post:
       operationId: coupon_create_POST__api_finance_coupons
-      summary: coupon.create
+      summary: Create a platform coupon
       description: 'Finance Officer only (Admin is denied by RBAC). Send exactly the six
         CouponInput fields; id, uses_count and created_by are set by the server and
         are rejected if sent. The code is stripped and uppercased; a code that already
@@ -1432,7 +1553,7 @@ paths:
   /api/finance/payments:
     get:
       operationId: payment_list_GET__api_finance_payments
-      summary: payment.list
+      summary: List all payments (Finance)
       description: 'Finance Officer only (Admin is denied by RBAC). All recorded payments,
         Approved and Declined, ordered by ID, one page of at most 100 at a time. To read
         the next page, send the previous page''s next_after as after; next_after is null
@@ -1498,7 +1619,7 @@ paths:
   /api/admin/bootstrap:
     post:
       operationId: admin_bootstrap_POST__api_admin_bootstrap
-      summary: admin.bootstrap
+      summary: Replace the default Admin credentials
       description: Replace both default credentials after verifying the current password. Limited to 5 attempts per 15 minutes per account. Revoke older sessions and start a fresh eight-hour session. Bootstrap cannot run twice.
       tags:
       - Joud
@@ -1549,8 +1670,11 @@ paths:
   /api/admin/sellers/{user_id}/verify:
     post:
       operationId: admin_verify_seller_POST__api_admin_sellers_user_id_verify
-      summary: admin.verify_seller
-      description: See shared business rules in CONTRACTS.md.
+      summary: Verify a Seller
+      description: Admin only, after the default credentials were replaced. Send no fields. Marks
+        an active Seller as Verified so they can publish. Returns 404 for an unknown account and
+        409 when the target is not a Seller or is suspended. Both user rows are locked and the Admin's
+        session is rechecked before the change; the operation is audited.
       tags:
       - Joud
       x-owner: Joud
@@ -1599,7 +1723,7 @@ paths:
   /api/admin/accounts/{user_id}/suspend:
     post:
       operationId: admin_suspend_POST__api_admin_accounts_user_id_suspend
-      summary: admin.suspend
+      summary: Suspend an account
       description: Suspend an account and revoke its sessions. Self-suspension returns 409 without changing the account, preventing Admin lockout. The rejection is audited.
       tags:
       - Joud
@@ -1649,8 +1773,10 @@ paths:
   /api/admin/accounts/{user_id}/reactivate:
     post:
       operationId: admin_reactivate_POST__api_admin_accounts_user_id_reactivate
-      summary: admin.reactivate
-      description: See shared business rules in CONTRACTS.md.
+      summary: Reactivate an account
+      description: Admin only, after the default credentials were replaced. Send no fields. Clears
+        the suspension so the account can sign in again; sessions revoked by the suspension stay
+        revoked. Returns 404 for an unknown account. The operation is audited.
       tags:
       - Joud
       x-owner: Joud
@@ -1699,7 +1825,7 @@ paths:
   /:
     get:
       operationId: catalog_browse_GET__
-      summary: catalog.browse
+      summary: Catalog home page
       description: Public catalog/search excludes currently suspended Sellers using database state (T42); filter before the list cap.
       tags:
       - Roua
@@ -1750,8 +1876,9 @@ paths:
   /login:
     get:
       operationId: auth_login_GET__login
-      summary: auth.login
-      description: See shared business rules in CONTRACTS.md.
+      summary: Sign-in page
+      description: HTML sign-in form with a hidden CSRF token; it posts to POST /login. The auth.login
+        action is granted to Visitor only, so a signed-in user receives 403.
       tags:
       - Joud
       x-owner: Joud
@@ -1790,7 +1917,7 @@ paths:
       security: []
     post:
       operationId: auth_login_POST__login
-      summary: auth.login
+      summary: Sign in (HTML form)
       description: Form login with hidden CSRF token. Successful browser login redirects to the storefront at /, except an Admin awaiting credential bootstrap retains /api/auth/me. Invalid credentials re-render HTML with 401. Login is limited
         to 5 per minute per IP and 10 per 15 minutes per normalized email shared
         with JSON login. Sessions expire absolutely after eight hours.
@@ -1865,7 +1992,7 @@ paths:
   /api/products:
     get:
       operationId: catalog_browse_GET__api_products
-      summary: catalog.browse
+      summary: Browse and search Published products
       description: Published products from currently active Sellers only (T42); filter before the list cap.
       tags:
       - Roua
@@ -1916,7 +2043,7 @@ paths:
   /api/products/{product_id}:
     get:
       operationId: product_view_GET__api_products_product_id
-      summary: product.view
+      summary: Get a product
       description: Suspended Seller products return 404 to public/Buyer readers (T42). Owning Seller access and existing Admin Published access remain subject to central policy.
       tags:
       - Roua
@@ -1964,8 +2091,11 @@ paths:
   /api/auth/csrf:
     get:
       operationId: auth_csrf_GET__api_auth_csrf
-      summary: auth.csrf
-      description: See shared business rules in CONTRACTS.md.
+      summary: Get a CSRF token
+      description: Returns a CSRF token bound to the caller's session cookie. Every POST, PUT, PATCH
+        and DELETE on the marketplace, including the JSON APIs, must send it in the X-CSRFToken
+        header with the same cookie jar. Fetch a new token after login, because login starts a new
+        session.
       tags:
       - Joud
       x-owner: Joud
@@ -2005,7 +2135,7 @@ paths:
   /api/auth/login:
     post:
       operationId: auth_login_POST__api_auth_login
-      summary: auth.login
+      summary: Sign in (JSON)
       description: Login is limited to 5 per minute per IP on this endpoint plus 10 per 15 minutes per normalized email shared with form login. Successful login starts an absolute eight-hour session.
       tags:
       - Joud
@@ -2055,7 +2185,7 @@ paths:
   /api/auth/logout:
     post:
       operationId: auth_logout_POST__api_auth_logout
-      summary: auth.logout
+      summary: Sign out of all sessions
       description: Logout revokes every session for the current account, including copied cookies, before clearing the browser cookie. Other accounts are unaffected.
       tags:
       - Joud
@@ -2096,8 +2226,11 @@ paths:
   /api/auth/me:
     get:
       operationId: auth_me_GET__api_auth_me
-      summary: auth.me
-      description: See shared business rules in CONTRACTS.md.
+      summary: Get the current user
+      description: Returns the signed-in user's ID, name, email, roles, Seller verification status
+        and whether the default Admin credentials must still be replaced. Roles and status are read
+        from the database on every request. 401 when not signed in or when the session was revoked,
+        suspended or expired.
       tags:
       - Joud
       x-owner: Joud
@@ -2138,8 +2271,10 @@ paths:
   /api/docs:
     get:
       operationId: docs_view_GET__api_docs
-      summary: docs.view
-      description: See shared business rules in CONTRACTS.md.
+      summary: API documentation page
+      description: Signed-in users only (the default Admin only after replacing its credentials).
+        HTML page that links to this OpenAPI file for import into Swagger Editor, Swagger UI or
+        Postman. The application does not embed Swagger UI.
       tags:
       - Zakaria
       x-owner: Zakaria
@@ -2180,8 +2315,9 @@ paths:
   /api/openapi.yaml:
     get:
       operationId: docs_view_GET__api_openapi_yaml
-      summary: docs.view
-      description: See shared business rules in CONTRACTS.md.
+      summary: Download this OpenAPI specification
+      description: Signed-in users only (the default Admin only after replacing its credentials).
+        Serves docs/openapi.yaml exactly as stored in the repository, as application/yaml.
       tags:
       - Zakaria
       x-owner: Zakaria
@@ -2222,8 +2358,9 @@ paths:
   /assets/site.css:
     get:
       operationId: catalog_browse_GET__assets_site_css
-      summary: catalog.browse
-      description: See shared business rules in CONTRACTS.md.
+      summary: Storefront stylesheet
+      description: Public stylesheet for the storefront pages. A static file with no user data;
+        it is still authorized by the central guard as catalog.browse.
       tags:
       - Zakaria
       x-owner: Zakaria
@@ -2263,7 +2400,7 @@ paths:
   /healthz:
     get:
       operationId: system_health_GET__healthz
-      summary: system.health
+      summary: Readiness probe
       description: Infrastructure-only readiness probe in each service, no business
         data. Marketplace still uses the central guard.
       tags:
@@ -2396,7 +2533,9 @@ paths:
     get:
       operationId: buyer_orders_script_GET
       summary: Buyer orders browser script
-      description: Local delivery confirmation script.
+      description: Public static script behind the Confirm delivery button on /orders. It contains
+        no credentials or user data; the delivery request itself is authorized and CSRF-checked
+        by POST /api/buyer/orders/{order_id}/deliver.
       tags:
       - Nour
       x-owner: Nour
@@ -2446,10 +2585,14 @@ paths:
       summary: Read a visible product image
       description: Images follow product visibility including Draft and suspended
         Seller restrictions; no-store JPEG response.
+      tags:
+      - Joud
       x-action: product.view
       x-owner: Joud
       x-service: marketplace
       x-status: implemented
+      x-abac-policies:
+      - P1
       parameters:
       - name: product_id
         in: path
@@ -2480,10 +2623,15 @@ paths:
       description: Central Seller P1/P2 with CSRF and fresh locked actor/product recheck.
         No filename or remote URL accepted. One normalized JPEG per product; up to
         100 per Seller.
+      tags:
+      - Joud
       x-action: product.image_update
       x-owner: Joud
       x-service: marketplace
       x-status: implemented
+      x-abac-policies:
+      - P1
+      - P2
       parameters:
       - name: product_id
         in: path
@@ -2554,10 +2702,15 @@ paths:
       description: Central Seller P1/P2 with CSRF and fresh locked actor/product recheck.
         No filename or remote URL accepted. One normalized JPEG per product; up to
         100 per Seller.
+      tags:
+      - Joud
       x-action: product.image_update
       x-owner: Joud
       x-service: marketplace
       x-status: implemented
+      x-abac-policies:
+      - P1
+      - P2
       parameters:
       - name: product_id
         in: path
