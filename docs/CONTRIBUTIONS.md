@@ -1,43 +1,214 @@
-# Contribution record
+# Team contributions
 
-Keep actual contributions distinct from planned assignments in OWNERSHIP.md. Each
-member updates their row with merged PRs, implemented features, tests and security
-documentation. Everyone must be able to explain their code and the overall system.
+This file records what each of the six members actually built, as merged into `main`.
+Planned assignments are in [OWNERSHIP.md](OWNERSHIP.md); test evidence per feature is in
+[ACCEPTANCE.md](ACCEPTANCE.md). Pull request numbers refer to
+`github.com/Roua480/eece503m-multi-vendor-marketplace`.
 
-## Shared team contribution
+## Summary
 
-The agreed [Marketplace Threat Model v2](threat_model/Marketplace_Threat_Model_v2.pdf)
-is shared work by Roua, Mhamad and Joud. Its threat
-analysis, controls and implementation guidance are their joint contribution, separate
-from the individual implementation contributions below. Uploading the agreed
-document on behalf of the team does not imply sole authorship.
+| Member | Area | Main code | Merged pull requests |
+| --- | --- | --- | --- |
+| Joud | Accounts, sessions, Admin operations, Buyer checkout and account pages, phone verification, product images | `marketplace/accounts.py`, `auth.py`, `phone.py`, `product_images.py`, `assets/accounts.js` | #12, #14, #19, #22, #28, #36 |
+| Zakaria | Project starter (including the public catalog routes, session foundation and signed payment protocol), central RBAC + ABAC policy, audit logging, startup, CI, cross-feature integration | `marketplace/policy.py`, `audit.py`, `config/authorization.yaml`, `shared/payments.py`, `scripts/dev.py`, `.github/workflows/ci.yml` | #1, #2, #3, #6, #13, #27, #30, #32 |
+| Roua | Seller products, Seller orders and shipping, inventory, Seller pages, storefront design, catalog visibility for suspended Sellers | `marketplace/product_routes.py`, `seller_order_routes.py`, `seller_pages.py`, `services/inventory.py`, templates | #7, #9, #10, #11, #20, #24, #25, #31, #38, #39 |
+| Abd Rahman | Checkout transaction, pricing, idempotency and recovery, marketplace migrations, final integration | `marketplace/services/checkout.py`, `checkout_input.py`, `pricing.py`, `checkout_routes.py` | #4, #15, #18, #21, #23, #26, #29 |
+| Mhamad | Coupons, Finance APIs, Buyer coupon preview | `marketplace/services/coupons.py`, `coupon_routes.py` | #8, #34, #37 |
+| Nour | Payment gateway charge handling, verified gateway client, Buyer orders and delivery | `gateway/__init__.py` (charge endpoint), `marketplace/services/gateway_client.py`, `buyer_order_routes.py` | #16, #17, #33 |
 
-November 30: Joud requested an AI-assisted final threat-model reconciliation.
-The PDF/source now link the shared full-main rerun to actual control code,
-named passing tests and owners, with corrected transport flows, decision states
-and final references. This evidence/documentation work preserves the shared
-authorship above and each member's implementation contributions below; it does
-not imply teammate approval or acceptance of the remaining risks.
+## Joud — accounts, sessions, Admin and Buyer checkout interface
 
-## Individual contributions
+- **Accounts and Admin API (PR #12).** Buyer-only registration with a strict field
+  allow-list, password change, Seller application, and the Admin operations: replacing
+  the default credentials, verifying Sellers, suspending and reactivating accounts.
+  An Admin cannot suspend their own account (T41).
+- **Session security (PR #12).** Sessions expire after eight hours, logout revokes every
+  session of the account including copied cookies, and password change, Admin bootstrap
+  and suspension invalidate older sessions. Login is limited per IP and per account.
+- **Buyer checkout interface (PRs #12, #19, #22).** The checkout page and its browser
+  controller: product selection, coupon check, payment, and a recovery flow that keeps an
+  unresolved payment key, allows a correction only after the server proves the key was
+  retired, and validates the returned order before enabling a new purchase. PR #19 also
+  added the server endpoint `POST /api/checkout/retire`, which permanently closes an
+  unused checkout key, built on Abd Rahman's lease and retirement work.
+- **Final denial audit (PR #14).** A shared helper rechecks the locked account and
+  session before every account write and logs exactly one final denial.
+- **Optional phone verification (PR #12).** SMS verification and a one-redemption-per-
+  verified-phone coupon rule, off by default, as a partial mitigation of multi-account
+  coupon farming (T27).
+- **Product images (PR #36).** Optional product photos: uploads are decoded and
+  re-encoded to a bounded JPEG with metadata removed, size, pixel, rate and per-Seller
+  quota limits apply, and reads follow product visibility (T43, migration 0006).
+- **Tests.** `tests/test_accounts.py`, `test_account_hardening.py`,
+  `test_account_review_regressions.py`, `test_account_denial_audit.py` and its PostgreSQL
+  variant, `test_phone_verification.py`, `test_product_images.py` and its PostgreSQL
+  variant, `test_checkout_retirement_postgres.py`, `test_checkout_retirement_ui_contract.py`,
+  `test_checkout_review_regressions.py`, `test_startup_limits.py`, `account_ui.test.cjs`,
+  and the shared-phone race case in `test_coupons_postgres.py`.
+- **Security document.** Co-author of the threat model; requested its 30 November
+  reconciliation against the code and test results (AI-assisted). Threats covered: T06,
+  T07, T13, T15, T17, T27, T41, T43.
 
-December 1 user-authorized image extension (Joud, AI-assisted, local branch):
-optional product-image upload/replace/remove UI, bounded canonical JPEG storage
-and serving, real decoder validation/metadata removal, P1/P2/session/CSRF checks,
-quota/rate limits, migration 0006 and security/concurrency/browser regressions.
-Roua's product/Seller ownership and previous contributions remain unchanged;
-this is not a claim that the branch has been merged or reviewed independently.
+## Zakaria — central authorization, audit, startup and integration
 
-| Member | Actual contribution recorded so far | Evidence |
-| --- | --- | --- |
-| Zakaria | Coordinated the AI-assisted starter and Section 2 policy/audit work; prepared the earlier shared lecture-based model and handoff (merged in PR #6, superseded by the agreed v2 PDF), preserving feature-owner contributions. November 23: central configuration/audit/session-recheck hardening and actual merged-feature policy/audit integration evidence, including PostgreSQL expiry lock waits | Bootstrap PR #1; docs/VALIDATION.md; docs/AUTHORIZATION_AUDIT.md; docs/SECTION2_INTEGRATION.md; PR #6 (historical model) |
-| Joud | Accounts, Admin, sessions and Buyer checkout UI, including optional SMS/phone eligibility and the shared threat-model addendum (AI-assisted), merged in PR #12. Final locked account/session denial audit merged in PR #14. Buyer recovery retains dispatched keys through uncertainty/reload, permits correction only after durable retirement proof, and offers unused-key closure for guard rejections (PR #19, using Abd Rahman's lease/retirement work). Successful and stored checkout order fields are validated before enabling a new purchase (PR #22). Existing Admin self-suspension safeguard has T41 evidence. | [PR #12](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/12); [PR #14](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/14); [PR #19](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/19); [PR #22](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/22); [final evidence index](ACCEPTANCE.md#joud-final-accountsession-and-checkout-evidence-november-29-2026) |
-| Roua | Product APIs, inventory helpers and Seller order/shipping backend, with ownership, verification, validation, row-lock and audit tests; existing backend evidence is recorded in ACCEPTANCE.md. Seller products and orders pages, safe draft/edit/publish/shipping forms, escaping and controller tests merged in PR #20; Souq integration and storefront polish in #24/#25. November 29: T42 current-DB catalog/search/direct-product visibility and checkout selection, visibility tests and integration documentation in [PR #31](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/31) (AI-assisted; fresh independent Codex review found no actionable findings). Abd Rahman owns checkout enforcement and original checkout tests, merged separately in PR #29. | `marketplace/product_routes.py`, `marketplace/services/inventory.py`, `marketplace/seller_order_routes.py`, `marketplace/seller_pages.py`; `tests/test_seller_pages.py`, `tests/seller_ui.test.cjs`; ACCEPTANCE.md |
-| Abd Rahman | Checkout coordinator (strict input, server pricing/discount math, buyer-scoped idempotency, locked P3 recheck, payment binding checks, Paid/Failed orders, single-commit transaction, post-commit audit), checkout route, marketplace migration coordination, integration and PostgreSQL concurrency tests, checkout/inventory/order-workflow threat model and live attack script. T12/T40 charge-without-order recovery with durable request binding (after Nour's review); creator lease, fencing token and permanent key retirement (after Nour's November 27 cross-owner finding and two independent reviews); deployment rule for migration 0005; final W4 verification with all real modules (real-gateway Section 2 test, 27/27 live attack checks, browser check), which found the rate-limit ordering issue fixed in #27; T42 checkout protection for suspended Sellers, agreed with Roua (AI-assisted) | PRs #4, #15, #18, #21, #23, #26 and the T42 checkout PR; migrations 0004/0005; `marketplace/services/checkout.py`, `marketplace/checkout_routes.py`, `tests/test_checkout*.py`, `tests/test_w4_real_gateway_postgres.py`, `scripts/attack_checkout.py`; ACCEPTANCE.md sections "Checkout recovery after a rolled-back charge", "Checkout attempt lease and key retirement", "W4 final verification with all real modules", "T42 checkout protection for suspended Sellers"; docs/threat_model/checkout_member4.md |
-| Mhamad | Coupon service (`quote_coupon`/`redeem_coupon` used by checkout: UTC validity window, global cap, once-per-Buyer, half-up percentage and capped discounts, conditional redemption, audit after commit), Finance coupon creation and payment list APIs, Buyer coupon preview with per-IP and per-Buyer limits, SQLite and PostgreSQL concurrency tests, switched checkout's coupon port from fakes to the real module (AI-assisted). Section 2 follow-up: Finance coupon creation rechecks the freshly locked actor's session, suspension and Finance role before writing, with a revoked-session regression test and PostgreSQL lock-wait tests (AI-assisted; separate AI review found no blockers). December 1: shared list pagination (`marketplace/pagination.py`) for Finance payments, and, at the team's request, Buyer order history (Nour's list) and Seller order history and page (Roua's list), with tests past 100 rows (AI-assisted) | PR #8, [PR #34](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/34); `tests/test_coupons.py`, `tests/test_coupons_postgres.py` |
-| Nour | **W3/W5, merged in PR #16 (AI-assisted).** Implemented Buyer-scoped order history and details, the rendered orders page, and audited Shipped-to-Delivered confirmation. Added HTTP, rendering, browser-controller and PostgreSQL delivery tests. The separate review and follow-up found no blockers, and PR CI passed. | [PR #16](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/16), [Buyer feature and delivery tests](ACCEPTANCE.md#buyer-orders-and-delivery-evidence-nour-w3w5), [review and final validation](ACCEPTANCE.md#nour-final-submission-evidence) |
-| Nour | **W1/W2, merged in PR #17 (AI-assisted).** Implemented authenticated charging, persisted approvals and declines, signed responses, payload-bound retries, and the marketplace client that verifies signatures and request bindings. Added real HTTP/PostgreSQL coverage for contention, recovery, retirement fencing and the payment-to-delivery lifecycle. The independent combined review confirmed resolution of the duplicate-charge blocker, and latest-head and post-merge CI passed. Abd Rahman owns checkout and W4. Joud owns the recovery UI. | [PR #17](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/17), [gateway tests](ACCEPTANCE.md#nour-payment-gateway-and-client), [review and final validation](ACCEPTANCE.md#nour-final-submission-evidence), [Abd Rahman's W4 PR #26](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/26) |
+- **Project starter (PRs #1, #2).** The two Flask application factories, Docker Compose
+  with separate databases, the one-command `scripts/dev.py`, start, migrate and smoke
+  scripts, the initial schema with its role-separation constraints, both Alembic
+  histories, the demo seed, the CI workflow (`quality`, `postgres`, `compose-smoke`),
+  the foundation tests, and the first version of the shared contracts and the OpenAPI
+  file. The starter also contained the public catalog, search and product-view routes,
+  the login, logout, CSRF and current-user session foundation, the authenticated gateway
+  skeleton, and the signed payment-result protocol (`shared/payments.py`: canonical
+  request hash, HMAC-SHA256 signing and verification) that the gateway and checkout use.
+- **Central policy module (PRs #1, #3).** `marketplace/policy.py` evaluates RBAC and then the
+  ABAC policies P1 to P4 for every route through one guard. The permission matrix and
+  the policy assignments are in `config/authorization.yaml`. Unknown routes are denied,
+  a denial overrides a permit, and a policy error denies.
+- **Audit logging (PRs #1, #3).** `marketplace/audit.py`: allow-listed JSON events with
+  a request ID, extended in PR #3 with typed, validated event helpers; every
+  authorization decision is logged with the policy that decided it.
+- **Hardening across merged features (PR #13).** Rechecks bind the signed session to the
+  freshly loaded actor, the configuration loader rejects ambiguous files, and PostgreSQL
+  tests cover session expiry during lock waits on the merged features.
+- **Rate limits before policy (PR #27).** Login, checkout and coupon-check budgets also
+  count requests that the guard or CSRF check rejects.
+- **Tests.** `tests/test_policy.py`, `test_authorization_matrix.py`,
+  `test_authorization_routes.py`, `test_authorization_postgres.py`, `test_audit.py`,
+  `test_policy_integration_hardening.py`, `test_section2_real_features.py`,
+  `test_section2_integration_postgres.py`, `test_section2_limiter.py`, `test_contract.py`,
+  `test_http.py`, `test_constraints.py`, `test_payments.py`, `test_postgres.py`.
+- **Security document.** The earlier lecture-based threat model (PR #6, replaced by the
+  agreed v2), the Section 2 integration evidence (PR #30) and the combined T42 rehearsal
+  record (PR #32). Threats covered: T01 to T06, T16, T17, and the limiter side of T15
+  and T26.
 
-The supplied planning documents are retained as sources. Record their author's
-planning contribution before final submission. AI assistance is permitted by the
-brief, and the team remains responsible for correctness and interview understanding.
+## Roua — Seller features, inventory and storefront
+
+- **Inventory service (PR #9).** `load_checkout_products` and `decrement_stock`: product
+  rows are locked in sorted order and stock is decremented conditionally, so two buyers
+  cannot both take the last item (T09).
+- **Seller product API (PR #10).** List, create, edit and publish own products with
+  strict fields. Creation always stores a Draft; publishing requires a verified Seller
+  (P2); every write rechecks ownership (P1) on locked rows and is audited.
+- **Seller order API (PR #11).** Own-order list and detail, and an atomic Paid to Shipped
+  transition with a tracking number that cannot be repeated (P4).
+- **Seller pages (PR #20).** `/seller` and `/seller/orders` with their browser controller:
+  draft creation, editing, publishing and shipping forms, with stored text escaped.
+- **Storefront design (PRs #24, #25).** The Souq redesign shared by all pages: layout,
+  catalog, sign-in, registration, checkout, account and order templates, with styles
+  served locally and no CDN.
+- **Suspended Sellers (PR #31).** Products of a suspended Seller disappear from the
+  catalog, search, product views and the checkout page's product selection (the catalog
+  half of T42).
+- **Tests.** `tests/test_inventory.py` (including its PostgreSQL race cases),
+  `test_product_api.py` and `test_seller_orders.py` with their PostgreSQL variants,
+  `test_seller_pages.py`, `test_catalog_seller_suspension.py`, `test_souq_presentation.py`,
+  `test_souq_review_corrections.py`, `test_account_page.py`, `seller_ui.test.cjs`,
+  `souq_theme.test.cjs`.
+- **Security document.** Co-author of the threat model v2 (PR #7), its final PDF build
+  (PR #38), and the submission status and Docker validation record (PR #39). Threats
+  covered: T01, T02, T04, T09, T14, T20, T25, T42.
+
+## Abd Rahman — checkout and payment transaction
+
+- **Checkout coordinator (PR #4).** Strict request parsing, server-side prices, discounts
+  and totals in integer cents, one seller per order, a second P3 check on locked rows,
+  verification of the gateway result against the server's own amount, currency, key and
+  request hash, Paid and Failed orders, and one commit for the whole checkout. Stock and
+  coupon use change only when the payment is approved.
+- **Idempotency and recovery (PRs #15, #18, #21).** Checkout keys are scoped to the
+  buyer and bound to the request, so a retry returns the same order without a second
+  charge. A charge that succeeded before a marketplace failure is recovered on retry.
+  A creator lease, a fencing token and permanent key retirement prevent a concurrent
+  duplicate from charging (T12, T40; migrations 0004 and 0005, deployment rule in PR #23).
+- **Final integration (PR #26).** Verification with all real modules: the real-gateway
+  scenario test, the live attack script and a browser check. This run found the
+  rate-limit ordering issue that PR #27 fixed.
+- **Suspended Sellers at checkout (PR #29).** Checkout refuses products of a Seller
+  suspended after the page was loaded (the checkout half of T42).
+- **Marketplace migrations.** Wrote migrations 0004 and 0005 and was the team's
+  coordinator for the marketplace migration history.
+- **Tests and tools.** `tests/test_checkout.py`, `test_checkout_money_and_input.py`,
+  `test_checkout_postgres.py`, `test_checkout_recovery.py`,
+  `test_checkout_seller_suspension.py`, `test_w4_real_gateway_postgres.py`;
+  `scripts/attack_checkout.py`.
+- **Security document.** The checkout, inventory and order-workflow analysis in
+  `docs/threat_model/checkout_member4.md`. Threats covered: T03, T08 to T12, T18 to T21,
+  T40, T42.
+
+## Mhamad — coupons and Finance
+
+- **Coupon service (PR #8).** `quote_coupon` and `redeem_coupon`, called by checkout: the
+  validity window in UTC, the global usage cap, one use per Buyer, percentage discounts
+  rounded half up to the cent, and discounts capped at the subtotal. Eligibility is
+  decided under a row lock before the charge, and a use is recorded only for an approved
+  payment, so two checkouts cannot both take a coupon's last use (T10, T19, T20). The
+  same PR switched checkout and its tests from the coupon test fakes to this module.
+- **Finance API (PR #8).** Coupon creation with strict input and UTC timestamps, and the
+  payment list, which returns amounts and IDs only, with no buyer contact data (T25).
+  Only the Finance Officer role is granted these actions.
+- **Coupon preview (PR #8).** Buyers see the discounted total before paying. The preview
+  uses checkout's rules, never reserves a use, and is rate-limited per IP and per Buyer
+  against code guessing (T15).
+- **Finance actor recheck (PR #34).** Coupon creation locks the Finance Officer's account
+  row and repeats the session and role check before writing, so a suspension or session
+  revocation that lands mid-request is honoured and logged once (T06, T07, T16).
+- **List pagination (PR #40).** The shared page format (`marketplace/pagination.py`:
+  `?limit=` and `?after=`, answered with `next_after`) so the Finance Officer can view all
+  payments, not only the first 100. At the team's request the same change paginated
+  Nour's Buyer order history and Roua's Seller order history and pages. Each page is still
+  capped at 100, the owner filter applies on every page, and a foreign cursor reveals
+  nothing (T01, T25).
+- **Tests.** `tests/test_coupons.py` and `tests/test_coupons_postgres.py`, including
+  eight-way PostgreSQL races for the last coupon use and real lock-wait cases.
+- **Security document.** Co-author of the threat model v2; corrected its Finance status
+  after PR #34 (PR #37). Threats covered: T10, T15, T16, T19, T20, T25, T27.
+
+## Nour — payment gateway and Buyer orders
+
+- **Payment gateway charge handling (PR #17).** Implemented the gateway's business
+  endpoint on the starter's authenticated skeleton and signed-result protocol: it
+  approves `TEST-APPROVE` and declines `TEST-DECLINE`, stores both outcomes under a
+  unique idempotency key bound to the request hash, returns the same signed result for a
+  repeated identical request, refuses a repeated key with a different request, and
+  parses its JSON input strictly.
+- **Verified gateway client (PR #17).** The marketplace side of the exchange
+  (`marketplace/services/gateway_client.py`): it sends the charge and accepts the result
+  only after the signature and the request bindings verify, so a forged or replayed
+  approval cannot produce a Paid order (T11, T18).
+- **Buyer orders and delivery (PR #16).** Buyer order history and detail through the API
+  and the `/orders` page, and delivery confirmation, which moves an order from Shipped
+  to Delivered under row locks with ownership (P1) and state (P4) checks and an audit
+  event.
+- **Cross-owner review.** Nour's 27 November finding on checkout retries led to the
+  creator-lease and key-retirement work in PRs #18 and #21.
+- **Tests.** `tests/test_gateway.py`, `test_gateway_client.py`, `test_gateway_postgres.py`
+  (real HTTP between the services, contention and recovery), `test_buyer_orders.py`,
+  `test_buyer_orders_postgres.py`, `buyer_orders_ui.test.cjs`.
+- **Security document.** Final gateway and Buyer-order evidence (PR #33). Threats
+  covered: T01, T04, T11, T12, T16, T18, T25, T40.
+
+## Shared work
+
+- **Threat model.** The agreed [Marketplace Threat Model v2](threat_model/Marketplace_Threat_Model_v2.pdf)
+  is joint work by Roua, Mhamad and Joud: the threat analysis, controls and guidance are
+  theirs together, and uploading or rebuilding the document does not imply sole
+  authorship. Every member supplied the code, tests and evidence for the threats in
+  their own area, and the traceability section names the owner of each control.
+- **Integration.** The features meet at agreed interfaces in
+  [CONTRACTS.md](CONTRACTS.md): checkout (Abd Rahman) calls the inventory service (Roua),
+  the coupon service (Mhamad) and the gateway client (Nour) inside one transaction; every
+  route goes through the policy and audit modules (Zakaria); and the account and session
+  helpers (Joud) are reused by the other members' handlers for their locked rechecks.
+- **Reviews.** The team's workflow was a self-review plus a separate AI diff review of
+  each feature pull request; the outcomes are recorded in the pull requests and in
+  [ACCEPTANCE.md](ACCEPTANCE.md).
+- **Planning documents.** `Pre-Implementation_Agreements.docx` (its file properties name
+  Roua as the author) and `EECE503M_Marketplace_Team_Plan_Updated.docx` were added with
+  the starter in PR #1 and are kept as the team's planning sources.
+
+## AI assistance
+
+The assignment permits AI tools. Members used AI coding assistants for implementation,
+tests and documentation. Each member reviewed and tested the work in their area, is
+responsible for its correctness, and can explain it and the overall system.
