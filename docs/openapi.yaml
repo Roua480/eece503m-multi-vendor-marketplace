@@ -1284,7 +1284,10 @@ paths:
         RFC 3339 timestamps WITH an offset and an uppercase T and Z (naive times are
         rejected), in the years 2000-9000, stored and returned in UTC, and valid_until
         must be later than valid_from. Emits the coupon_created audit event after
-        commit. Implemented by Mhamad.'
+        commit. Locks and reloads the Finance account, then rechecks the current
+        session and central authorization before writing; a denial after a lock wait
+        returns 403 without creating a coupon. Implemented by Mhamad; revocation
+        hardening added at the user request on December 1.'
       tags:
       - Mhamad
       x-owner: Mhamad

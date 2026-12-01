@@ -10,7 +10,8 @@ from flask_login import current_user
 from sqlalchemy import select
 
 from marketplace.audit import emit
-from marketplace.models import Payment, db
+from marketplace.auth import authorize_account
+from marketplace.models import Payment, User, db
 from marketplace.policy import protected
 from marketplace.services.coupons import (
     as_utc,
@@ -78,6 +79,19 @@ def register_coupons(app, checkout_context):
         actor_id = current_user.id  # Server session identity; never a client-sent creator.
         try:
             definition = parse_coupon_definition(request.get_json())
+            # Serialize with suspension, logout and credential changes. Refresh the
+            # identity-map row after any lock wait before central authorization.
+            # PostgreSQL NO KEY UPDATE still blocks revocation updates, while
+            # allowing foreign-key key-share checks on the creator account.
+            actor = db.session.scalar(
+                select(User)
+                .where(User.id == actor_id)
+                .with_for_update(key_share=True)
+                .execution_options(populate_existing=True)
+            )
+            if not authorize_account(actor, "coupon.create"):
+                db.session.rollback()
+                return error("forbidden", "This action is not permitted.", 403)
             coupon = create_coupon(db.session(), definition, actor_id)
             db.session.commit()
         except ValidationError as exc:

@@ -1,0 +1,5 @@
+{
+  "marketplace/coupon_routes.py": "6f36f71e8d0461257a361670766e952b5906fd3567ad4a2e7833c36ba7726b68",
+  "marketplace/auth.py": "2e9cdbc338acf87b702750de4fbe0a6f89eb4dfc223f7ccd9a0e5f94b9303543",
+  "tests/test_coupons_postgres.py": "35168c0a679d7332023829e56e9480812194be885c44c3cd5317016eabbdc4e1"
+}

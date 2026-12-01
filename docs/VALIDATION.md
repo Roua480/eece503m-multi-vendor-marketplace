@@ -50,3 +50,41 @@ Passing foundation tests does not prove those unfinished features are secure.
 The independent reviewer did not rerun Docker/PostgreSQL itself; those checks were
 run by the authoring agent and CI. Repository WRITE access cannot enforce branch
 protection; an owner/admin must apply the documented PR/check rules if supported.
+
+## December 1 PR preparation and independent security review
+
+Reviewed `codex/secure-product-images` against last-known `origin/main` 7be5fba,
+including the image/transport commits and the Finance correction. GitHub fetch
+could not authenticate, so current-main freshness and latest-head CI are not
+verified. No PR publication or remote approval is implied by this local record.
+
+Self-review covered the full source diff, the assignment/contracts/OpenAPI and
+central policy, image decoding/MIME/pixel/metadata limits, P1/P2/session/CSRF,
+rate/quota serialization, atomic persistence, migration compatibility, Seller
+retry behavior, transport limits and Finance revocation/foreign-key lock ordering.
+No actionable blocker was found. A bounded scan found none of five actual local
+secret values in tracked files or new evidence; secret values were not printed.
+
+Separate reviewer: Codex agent `independent_pr_security_review`, December 1, 2026,
+in a separate review context with actual diff, source, contracts and unchanged
+callers. Review was read-only. No actionable correctness/security blockers found.
+The reviewer independently executed `tests/test_product_images.py` and
+`tests/test_startup_limits.py`: **42 passed in 23.95 seconds**. It did not
+independently rerun full Python, PostgreSQL or browser suites; those results remain
+attributed to the authoring run and captured evidence. Review basis was HEAD
+4bd5ab6 plus the working-tree Finance fix, whose source SHA-256 values match the
+archive. Later changes for PR preparation are documentation/evidence only.
+
+Fresh PR-preparation validation: Ruff lint/format and threat-model reference
+validation pass; all **108 Node controller tests passed**. Earlier final-code
+full validation: **1,395 backend + 133 PostgreSQL = 1,528 Python tests passed**,
+both migration histories passed, and all four new Finance regressions failed
+against the original implementation and passed with the correction. New Node
+output is archived with the Finance evidence. This is 1,636 distinct automated
+Python/Node cases; the independent focused 42 are a repeat subset.
+
+Residual boundaries remain documented: native image decoder trust, per-Seller
+rather than global storage limits, single-process rate-limit storage, local HTTP
+settings and T40 manual reconciliation. These are not newly discovered blockers
+or risks silently accepted by this review. No merge is authorized by this record;
+latest-head quality/postgres/compose-smoke CI must pass before any future merge.

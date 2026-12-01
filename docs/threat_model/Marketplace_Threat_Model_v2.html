@@ -7,6 +7,20 @@
 <p class="note">This replaces the November 19 implementation snapshot and the dated November 23 SMS/recovery status statements in the earlier PDF. Threat IDs T01–T27/T40–T42 and their original inherent-risk scores are preserved. T43 adds the newly requested raster-upload boundary; its provisional inherent score is 4 × 5 = 20, not a residual-risk or team-acceptance decision.</p>
 <p class="">There is one threat register: section 8 of this model. The HTML is the editable source of this PDF; traceability JSON and captured test outputs are supporting evidence, not competing risk registers.</p>
 <div class="toc"><p><a href="#s1">1. Scope and evidence</a></p><p><a href="#s2">2. System model</a></p><p><a href="#s3">3. Data flows and trust boundaries</a></p><p><a href="#s4">4. Assets, actors and assumptions</a></p><p><a href="#s5">5. STRIDE per flow</a></p><p><a href="#s6">6. Privacy: LINDDUN</a></p><p><a href="#s7">7. Attack trees and abuse cases</a></p><p><a href="#s8">8. Risk scoring and register</a></p><p><a href="#s9">9. Final traceability</a></p><p><a href="#s10">10. Assignment coverage</a></p><p><a href="#s11">11. Attack checklist and shared checkout results</a></p><p><a href="#s12">12. Work, decisions and recommendations</a></p></div></div>
+<div class="note"><b>December 1 Finance correction after the baseline below (T07/T16, W3).</b>
+At the user's request, <code>marketplace/coupon_routes.py</code> now takes a PostgreSQL
+<code>FOR NO KEY UPDATE</code> actor lock, refreshes account state and calls
+<code>authorize_account</code> before coupon creation, holding the lock through commit.
+The final PostgreSQL suite passed 133 cases, including all four cases of
+<code>tests/test_coupons_postgres.py::test_finance_create_rechecks_after_actor_lock_wait</code>:
+suspension, version revocation, Finance-role removal and absolute expiry after a real lock wait.
+Each rejected POST returns 403, stores no coupon and emits a final denial without a creation event.
+All four new tests fail against the original route. Existing duplicate-code races still pass.
+This closes the Finance locked-recheck/denial-evidence item locally; the Finance-open labels in the
+historical baseline rows below predate this correction. A creation holding the lock first finishes
+before a waiting revocation. No independent review, merged-main CI, global security guarantee or
+closure of log-retention/T40 decisions is implied. Evidence and source hashes:
+<code>docs/threat_model/evidence/2026-12-01-finance/</code>; see ACCEPTANCE.md for full-run results.</div>
 <h2 id="s1">1. Scope, method and evidence rules</h2>
 <p class="">The model covers the marketplace Flask application, the separately built gateway simulator, independent PostgreSQL databases, audit output, startup/seed configuration and optional phone verification. Method: data-flow analysis, STRIDE, LINDDUN for personal data, attacker-goal trees and abuse cases, inherent-risk scoring, then traceability to code and named tests.</p>
 <table class=""><thead><tr><th>Boundary of assessment</th><th>Meaning</th></tr></thead><tbody><tr><td>In scope</td><td>Business logic, sessions, central RBAC/ABAC, catalog, checkout, coupons, payment integrity, order transitions, audit and provider-bound phone identity.</td></tr><tr><td>Out of scope by the assignment</td><td>Real card data; gateway timeouts/network failures under A1. Fault-injection recovery evidence is still recorded for the independently committed gateway boundary (T40).</td></tr><tr><td>Trusted assumptions, not proven controls</td><td>Docker host/operator and synthetic coursework data. Compromise of the host is not tested away by an application policy.</td></tr><tr><td>Not applicable to current runtime surface</td><td>No user-selected URL fetch or runtime shell command. Raster-only product upload is now in scope under T43; A6 has been reopened. Operator/build scripts are a separate F9 concern.</td></tr></tbody></table>

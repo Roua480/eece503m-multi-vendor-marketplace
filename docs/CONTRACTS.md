@@ -144,6 +144,13 @@ is disabled; the explicit CSS route is guarded too.
 Route-level authorization is necessary but cannot prevent a concurrent state change.
 For sensitive writes, reload/lock resources inside the transaction and call `authorize`
 again with those current database objects. No endpoint duplicates policy logic.
+Finance coupon creation takes a PostgreSQL `FOR NO KEY UPDATE` actor lock and refreshes its database
+state before `authorize_account`, holding that lock through commit. Suspension,
+session-version changes and role changes that commit first are observed; absolute
+expiry is checked after the wait. Final denials are audited and return 403 with
+no coupon write. If creation acquires the lock first, revocation waits for that
+transaction to finish. This adds no permission or HTTP payload change.
+
 List endpoints filter by the current owner in the SQL query; do not fetch all orders
 and return them because RBAC passed.
 

@@ -1,5 +1,12 @@
 # Implementing the agreed threat model
 
+December 1 Finance follow-up: the user requested correction of the confirmed
+in-flight revocation race. `coupon_routes.py` now locks/reloads the actor and
+uses `authorize_account` before creation. Current validation is recorded in
+ACCEPTANCE.md. Earlier W3/Finance-open labels refer to their dated baselines.
+Mhamad retains component ownership.
+
+
 Read [Marketplace Threat Model v2](Marketplace_Threat_Model_v2.pdf) before coding.
 This handoff points into that PDF; it adds no separate register or risk decisions.
 The November 30 revision's section 9 gives actual code/tests, evidence layers and

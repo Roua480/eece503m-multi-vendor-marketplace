@@ -2212,3 +2212,39 @@ automated passes and 75 live/browser/persistence/transport checks**. The final
 code baseline is recorded in the model and archive. Gateway/application body
 limits, non-spilling accepted-input thresholds, header/connection bounds and
 idle settings are now explicit in `scripts/start.py`.
+
+## December 1 Finance coupon-create revocation correction
+
+The user requested correction of the confirmed in-flight Finance revocation gap
+on `codex/secure-product-images`. `marketplace/coupon_routes.py` now locks and
+refreshes the current actor with PostgreSQL `FOR NO KEY UPDATE`, then uses the
+existing `authorize_account` session/central-policy helper before creation. The
+lock is held through commit; if revocation commits first, the POST returns 403
+and writes no coupon. If creation holds the lock first, revocation waits for its
+transaction. This ordering is the security boundary; it does not undo a committed
+coupon. No schema, permission grant or payload change is introduced.
+
+Real PostgreSQL evidence: **133 passed**, including four new parameterized cases
+of `tests/test_coupons_postgres.py::test_finance_create_rechecks_after_actor_lock_wait`:
+suspension, session-version revocation, Finance-role removal and absolute expiry
+while blocked on an independently held account lock. Each proves an actual lock
+wait, initial allow/final deny, correct actor ID, 403, no coupon and no
+`coupon_created` event. Existing same-account duplicate creates and the unique-index
+race remain passing. Both marketplace/gateway migration histories pass upgrade,
+drift check and empty-test downgrade/upgrade on disposable databases.
+
+All four new regressions **fail against the original route** (missing actor lock),
+and pass with the correction. During development the initial `FOR UPDATE` variant
+exposed a foreign-key lock interaction; the final `FOR NO KEY UPDATE` mode preserves
+revocation serialization while allowing foreign-key key-share checks. A test
+fixture was also corrected to retain a valid role when removing Finance.
+These intermediate failures are excluded from the final passing result.
+
+Evidence: `docs/threat_model/evidence/2026-12-01-finance/`, including passing
+PostgreSQL JUnit, expected-failing baseline JUnit and source SHA-256 values.
+The threat-model follow-up supplements its historical image baseline; it does not
+rewrite earlier captured results or imply independent review/latest-head CI.
+No destructive test used the running demo databases; no external notification
+was sent. Mhamad retains Finance ownership.
+
+Final full backend run: **1,395 passed**, 133 PostgreSQL cases deselected, in 552.47 seconds. Together with the separate 133 passing PostgreSQL cases, **1,528 Python tests passed** on the final application code. CSS generation, dependency consistency, Ruff lint/format and threat-model validation passed. UI code was unchanged; the earlier 108 UI passes are historical, not a fresh run here.

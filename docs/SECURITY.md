@@ -37,6 +37,15 @@ completed controls from remaining work and unapproved proposals. T41/C1 is an
 implemented safeguard; the team chose mitigation for T42/C2 and both halves are
 merged. Other section 12B proposals remain open until the team records a decision.
 
+## Finance revocation follow-up (December 1)
+
+The user-requested Finance coupon-create correction supplements the model's
+recorded image-feature baseline. The model now carries a dated follow-up notice;
+T07/T16/W3 historical Finance-open labels predate this change. The refreshed
+actor/session recheck and final denial audit passed all four real PostgreSQL
+lock-wait regressions; see ACCEPTANCE.md and the finance evidence archive.
+Independent review and latest-head CI remain separate requirements.
+
 ## Evidence and current status
 
 Section 9 now names actual code, passing tests, coverage, owners and residual

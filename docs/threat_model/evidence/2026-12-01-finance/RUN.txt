@@ -1,0 +1,13 @@
+Finance revocation correction - 2026-12-01
+Branch: codex/secure-product-images; local working-tree correction after 4bd5ab6.
+Source hashes: source-sha256.json.
+
+Final PostgreSQL suite: 133 passed, 1395 deselected, 95.65 seconds.
+Command: python -m pytest -m postgres -q --junitxml=/reports/postgres.xml
+Both migration histories: upgrade head, alembic check, downgrade base and upgrade head passed on disposable test databases.
+Four new real PostgreSQL lock-wait cases prove suspension, version revocation, role removal and absolute expiry deny an already-authorized coupon POST with 403, no coupon, initial allow/final denial audit and no creation event.
+Original-code comparison: all four new cases failed as expected; no actor-lock wait was observed. red.xml records expected failures, not a passing security suite.
+
+The initial exclusive FOR UPDATE implementation interacted with FK key-share locks; final code uses FOR NO KEY UPDATE. Early development failures are not final evidence. No test data touched the original Compose stack. No independent review, latest-head CI, merge, or deployment claimed.
+
+Final full backend: 1395 passed, 133 deselected, 552.47 seconds; backend.xml. Total final Python checks: 1528 passed. CSS generation, pip check, Ruff lint/format and threat-model validation passed. No UI changes or fresh UI run.

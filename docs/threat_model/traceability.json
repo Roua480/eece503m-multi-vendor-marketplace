@@ -84,7 +84,7 @@
       "id": "T04",
       "title": "Skipped or repeated order transitions",
       "owners": "Zakaria, Roua, Nour",
-      "control": "Central P1/P4, fresh actor/order locks and conditional writes permit only Paid \u2192 Shipped by owning Seller and Shipped \u2192 Delivered by owning Buyer.",
+      "control": "Central P1/P4, fresh actor/order locks and conditional writes permit only Paid → Shipped by owning Seller and Shipped → Delivered by owning Buyer.",
       "code": [
         "marketplace/policy.py",
         "marketplace/seller_order_routes.py",
@@ -110,7 +110,7 @@
       "id": "T05",
       "title": "Missing or fail-open authorization",
       "owners": "Zakaria; all route owners",
-      "control": "Global guard denies routes without @protected. Configuration supplies grants and P1\u2013P4 assignments; RBAC runs first, default deny and deny-overrides apply, policy/configuration errors deny.",
+      "control": "Global guard denies routes without @protected. Configuration supplies grants and P1–P4 assignments; RBAC runs first, default deny and deny-overrides apply, policy/configuration errors deny.",
       "code": [
         "marketplace/policy.py",
         "config/authorization.yaml"
@@ -843,5 +843,25 @@
     "backend.xml": 1392,
     "postgres.xml": 129,
     "startup.xml": 3
-  }
+  },
+  "followups": [
+    {
+      "date": "2026-12-01",
+      "scope": "User-requested Finance coupon-create revocation correction; supplements the recorded image-feature baseline.",
+      "threats": [
+        "T07",
+        "T16"
+      ],
+      "code": [
+        "marketplace/coupon_routes.py::register_coupons",
+        "marketplace/auth.py::authorize_account"
+      ],
+      "tests": [
+        "tests/test_coupons_postgres.py::test_finance_create_rechecks_after_actor_lock_wait"
+      ],
+      "evidence": "evidence/2026-12-01-finance/",
+      "control": "PostgreSQL FOR NO KEY UPDATE refreshes the actor before session/central authorization and holds the lock through coupon commit. Final rejection is audited and writes no coupon.",
+      "boundary": "A revocation that commits first is observed. If creation takes the lock first, the revocation waits. Historical Finance-open residuals in the baseline rows predate this follow-up. Independent review and latest-head CI are not implied."
+    }
+  ]
 }

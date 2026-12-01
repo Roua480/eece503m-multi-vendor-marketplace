@@ -1,5 +1,16 @@
 # Implementation status
 
+## Finance revocation correction (December 1, 2026)
+
+User-requested follow-up on `codex/secure-product-images`: coupon creation now
+locks/reloads the Finance actor and rechecks session and central authorization
+inside the write transaction. Rejection is audited before returning 403 without
+creating a coupon. See ACCEPTANCE.md for current test evidence. The older
+threat-model baseline below predates this correction; its Finance-open labels
+are historical. Mhamad retains Finance ownership; this is a repository handoff,
+not a claim of external notification, independent review or merged-main CI.
+
+
 ## Optional product image extension (December 1, 2026)
 
 Implemented on `codex/secure-product-images` at the user's request: optional
