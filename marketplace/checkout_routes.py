@@ -142,7 +142,7 @@ def register_checkout(app, checkout_context):
             return error(
                 "not_implemented",
                 "Checkout is implemented; inventory, coupon or gateway services are not "
-                "merged yet. See docs/STATUS.md.",
+                "merged yet.",
                 501,
             )
         body = {"order": order_json(result.order), "replayed": result.replayed}
