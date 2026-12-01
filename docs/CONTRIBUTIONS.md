@@ -1,8 +1,7 @@
 # Team contributions
 
 This file records what each of the six members actually built, as merged into `main`.
-Planned assignments are in [OWNERSHIP.md](OWNERSHIP.md); test evidence per feature is in
-[ACCEPTANCE.md](ACCEPTANCE.md). Pull request numbers refer to
+Test evidence per feature is in [ACCEPTANCE.md](ACCEPTANCE.md). Pull request numbers refer to
 `github.com/Roua480/eece503m-multi-vendor-marketplace`.
 
 ## Summary
@@ -132,8 +131,9 @@ Planned assignments are in [OWNERSHIP.md](OWNERSHIP.md); test evidence per featu
   `test_checkout_postgres.py`, `test_checkout_recovery.py`,
   `test_checkout_seller_suspension.py`, `test_w4_real_gateway_postgres.py`;
   `scripts/attack_checkout.py`.
-- **Security document.** The checkout, inventory and order-workflow analysis in
-  `docs/threat_model/checkout_member4.md`. Threats covered: T03, T08 to T12, T18 to T21,
+- **Security document.** The checkout, inventory and order-workflow threat analysis
+  (PR #4), integrated into the threat model; the original report is in git history.
+  Threats covered: T03, T08 to T12, T18 to T21,
   T40, T42.
 
 ## Mhamad — coupons and Finance
@@ -205,7 +205,8 @@ Planned assignments are in [OWNERSHIP.md](OWNERSHIP.md); test evidence per featu
   [ACCEPTANCE.md](ACCEPTANCE.md).
 - **Planning documents.** `Pre-Implementation_Agreements.docx` (its file properties name
   Roua as the author) and `EECE503M_Marketplace_Team_Plan_Updated.docx` were added with
-  the starter in PR #1 and are kept as the team's planning sources.
+  the starter in PR #1 as the team's planning sources. They are not part of the final
+  tree and remain in git history.
 
 ## AI assistance
 

@@ -211,7 +211,7 @@ gateway uses a separate server-only bearer token that never reaches the browser.
   (`docker compose logs marketplace`): logins, authorization decisions, payments, order
   state changes and Admin operations, with no passwords, tokens or addresses.
 
-Known limits are recorded in [docs/STATUS.md](docs/STATUS.md) and the threat model: product
+Known limits are recorded in the threat model (section 12) and [docs/SECURITY.md](docs/SECURITY.md): product
 lists return at most 100 entries (the Finance payment list and Buyer and Seller order
 history are paginated, 100 per page, with `?after=`), a charge whose order can never complete needs
 manual reconciliation, the demo runs over HTTP on localhost, and some operational
@@ -236,8 +236,8 @@ the demo databases. GitHub CI runs lint, both suites, migration checks and a Com
 smoke test (`quality`, `postgres`, `compose-smoke`). `scripts/attack_checkout.py` runs
 the business-logic attacks against a running stack; run it only on a fresh stack
 (`docker compose down -v`, then `python scripts/dev.py`), because it uses up demo stock
-and coupons and waits for rate-limit windows. The latest full local run is
-recorded in [docs/SUBMISSION_VALIDATION_2026-12-01.md](docs/SUBMISSION_VALIDATION_2026-12-01.md).
+and coupons and waits for rate-limit windows. Test evidence per feature
+and threat is in [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md).
 
 ## Documentation map
 
@@ -247,14 +247,11 @@ recorded in [docs/SUBMISSION_VALIDATION_2026-12-01.md](docs/SUBMISSION_VALIDATIO
 | [Threat model v2 (PDF)](docs/threat_model/Marketplace_Threat_Model_v2.pdf) | The security document: threats, controls and traceability to code and tests |
 | [docs/SECURITY.md](docs/SECURITY.md) | Entry point to the threat model and its evidence rules |
 | [docs/CONTRIBUTIONS.md](docs/CONTRIBUTIONS.md) | What each of the six members built |
-| [docs/STATUS.md](docs/STATUS.md) | What is implemented and the remaining limitations |
 | [docs/CONTRACTS.md](docs/CONTRACTS.md) | Architecture, transaction rules and internal interfaces |
 | [config/authorization.yaml](config/authorization.yaml) | Role grants and P1–P4 assignments used at runtime |
 | [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md) | Test evidence per feature and threat |
-| [docs/OWNERSHIP.md](docs/OWNERSHIP.md), [docs/REVIEW_CHECKLIST.md](docs/REVIEW_CHECKLIST.md), [AGENTS.md](AGENTS.md) | Planned ownership and the team's review workflow |
 
-The assignment is `Project_2026.pdf`; the two Word files are the team's planning
-documents. The PDF governs requirements and the contract files record the team's
+The assignment brief governs the requirements; the contract files record the team's
 implementation choices.
 
 ## Team and contributions
@@ -297,7 +294,7 @@ Runtime pins are in `requirements.txt` and test tools in
 
 Work on a feature branch, open a pull request, review the actual diff
 yourself and in a separate AI review, and merge when `quality`, `postgres` and
-`compose-smoke` pass. See [docs/REVIEW_CHECKLIST.md](docs/REVIEW_CHECKLIST.md).
+`compose-smoke` pass.
 
 ### Optional SMS verification
 
@@ -305,4 +302,4 @@ Phone verification and the one-coupon-per-verified-phone
 rule are off by default. Verification needs the three Twilio settings and
 `PHONE_IDENTITY_HMAC_KEY` shown in `.env.example`; the coupon rule also needs
 `COUPON_REQUIRE_VERIFIED_PHONE=true`. See [docs/CONTRACTS.md](docs/CONTRACTS.md) and
-[docs/threat_model/SMS_ADDENDUM.txt](docs/threat_model/SMS_ADDENDUM.txt).
+appendix C of the threat model.

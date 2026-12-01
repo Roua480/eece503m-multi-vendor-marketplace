@@ -15,8 +15,8 @@ info:
     and the tag the team member who owns the operation. HEAD/OPTIONS are Flask-generated transport
     methods, not additional feature endpoints. Central authorization rechecks also validate
     the current actor''s signed session. Context-loader validation errors use generic text.
-    See CONTRACTS.md for transaction and protocol rules and docs/SECTION2_INTEGRATION.md for
-    evidence and limits.'
+    See CONTRACTS.md for transaction and protocol rules and ACCEPTANCE.md for evidence
+    and limits.'
 servers:
 - url: http://127.0.0.1:5000
   description: Local marketplace, loopback only

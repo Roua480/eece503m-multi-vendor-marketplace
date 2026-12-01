@@ -1,4 +1,4 @@
-"""Working catalog + protected feature stubs. See docs/STATUS.md before claiming completion."""
+"""Catalog, search and product pages, and protected stubs for unassigned routes."""
 
 from pathlib import Path
 from uuid import UUID
@@ -237,9 +237,7 @@ def register_routes(app):
     for method, path, action, owner, context in FEATURE_ROUTES:
 
         def unfinished(owner=owner, **kwargs):
-            return error(
-                "not_implemented", f"Foundation stub; assigned to {owner}. See docs/STATUS.md.", 501
-            )
+            return error("not_implemented", f"Foundation stub; assigned to {owner}.", 501)
 
         # Limiter identifies decorated callables by name. Give each stub its own
         # identity so preview and checkout cannot accidentally share counters.

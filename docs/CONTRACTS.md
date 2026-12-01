@@ -1,9 +1,8 @@
 # Shared project contracts
 
 Version 1.0.0. This is the starting agreement for all six members and coding agents.
-Section 2 adds compatible audit helpers documented in [AUTHORIZATION_AUDIT.md](AUTHORIZATION_AUDIT.md);
-the HTTP contract, permission grants and database schema remain unchanged.
-Read [STATUS.md](STATUS.md) before assuming a feature works. The PDF is the assignment
+Section 2 adds compatible typed audit helpers (`marketplace/audit.py`); the HTTP
+contract, permission grants and database schema remain unchanged. The brief is the assignment
 authority; these documents resolve implementation choices within it. If a contract
 conflicts with the PDF, fix the contract and affected code together.
 
@@ -15,8 +14,8 @@ conflicts with the PDF, fix the contract and affected code together.
 | Database fields and constraints | `marketplace/models.py`, `gateway/models.py`, frozen Alembic revisions |
 | RBAC grants and ABAC assignments | `config/authorization.yaml` |
 | Transaction, workflow, protocol, internal interface semantics | This file |
-| Feature completion | [STATUS.md](STATUS.md) |
-| Individual responsibility | [OWNERSHIP.md](OWNERSHIP.md) |
+| Test evidence | [ACCEPTANCE.md](ACCEPTANCE.md) |
+| Individual contributions | [CONTRIBUTIONS.md](CONTRIBUTIONS.md) |
 
 Do not copy an alternative permission matrix into a route. Do not maintain a second
 API document with different payloads. Contract changes belong in the same PR as all
@@ -626,7 +625,7 @@ insecure defaults.
 ## Changes and acceptance
 
 Before self-merging: run lint, format check, tests, contract checks, PostgreSQL migration
-checks, and the Compose smoke job. Follow [REVIEW_CHECKLIST.md](REVIEW_CHECKLIST.md).
+checks, and the Compose smoke job, plus a self-review and a separate diff review.
 Tests must verify behavior rather than just repeat implementation. Add at least one
 allow and deny per policy plus bypass/config/error/dual-role cases. Add actual
 PostgreSQL concurrency tests when checkout/coupon/gateway implementations land.

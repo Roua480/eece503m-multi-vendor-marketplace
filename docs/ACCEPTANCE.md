@@ -1,6 +1,9 @@
 # Acceptance backlog
 
-Current local Docker/demo evidence: [December 1 submission validation](SUBMISSION_VALIDATION_2026-12-01.md).
+This is the team's running evidence log. Earlier review and validation records that it
+cites by file name (for example SOUQ_REDESIGN.md, SECTION2_INTEGRATION.md, STATUS.md and the
+December 1 submission validation) were removed from the final submission tree and remain
+in git history.
 This is separate from remote CI and the final submission-commit check.
 
 `Foundation` checks run now. `Feature` checks are required before final submission
@@ -692,7 +695,7 @@ That baseline run does not substitute for CI on the new guard correction.
 
 Zakaria's follow-up changes only the central policy module and its evidence/tests.
 The agreed v2 PDF remains the single threat register. See
-[SECTION2_INTEGRATION.md](SECTION2_INTEGRATION.md) for T01-T07/T14/T16/T17/T25
+SECTION2_INTEGRATION.md for T01-T07/T14/T16/T17/T25
 traceability, safe input/metadata/configuration corrections and precise owner gaps.
 
 New focused integration: 17 cases passed with actual account, Admin, product,
@@ -702,7 +705,7 @@ events; original sentinel tests still prove only the gate. Dedicated PostgreSQL:
 64 passed, including four real Seller lock-wait expiry/valid-control cases, after
 both migration histories and schema checks. Browser controller: 36 passed.
 Full-suite, separate review and latest-head CI evidence is maintained in
-[SECTION2_VALIDATION.md](SECTION2_VALIDATION.md) and the PR.
+SECTION2_VALIDATION.md and the PR.
 
 At this Section 2 snapshot, Joud's short-circuited session denials needed a final
 denial audit, Mhamad's Finance-create path needed a fresh locked actor recheck,
@@ -1362,7 +1365,7 @@ message or risk acceptance is claimed.
 
 November 27, 2026: Codex reviewed the pre-existing complete patch and actual tracked
 and new files against the assignment/contracts/security baseline in a separate
-user-requested review session. [Review record](SELLER_UI_REVIEW.md) includes scope,
+user-requested review session. Review record includes scope,
 severity, original file/line references, reproduction, suggested/applied corrections
 and remaining limits. No second reviewer of the corrections is claimed.
 
@@ -1408,7 +1411,7 @@ direct message to either owner is claimed. No transaction or migration changes.
 ## Souq presentation preservation evidence (November 28, 2026)
 
 `ui/souq-redesign` is a local presentation-only proposal on PR #20's merged base.
-[SOUQ_REDESIGN.md](SOUQ_REDESIGN.md) records baseline/after results, full file inventory,
+SOUQ_REDESIGN.md records baseline/after results, full file inventory,
 form/controller preservation, original art provenance and explicit manual-browser limits.
 `tests/test_souq_presentation.py` compares 21 pre-redesign role/page inventories and
 checks safe search/art; `tests/souq_theme.test.cjs` checks theme persistence, system
@@ -1432,7 +1435,7 @@ upgrade/drift and downgrade/upgrade checks. JavaScript: 74 passed. Documented Co
 and the complete smoke script passed. Final CSS HTTP response matched the working bundle
 with unchanged CSP. F06 remains the permitted favicon-serving limitation; F07 manual
 rendering/visual acceptance is unverified because browser access is unavailable. See
-[SOUQ_REDESIGN.md](SOUQ_REDESIGN.md) for exact commands, files and evidence distinctions.
+SOUQ_REDESIGN.md for exact commands, files and evidence distinctions.
 No remote CI, commit, push, publication, PR or merge is claimed.
 
 
@@ -1941,7 +1944,7 @@ real-module integration notes; earlier test counts retain their original scope.
 
 | Joud contribution | Merged PR | Code and recorded evidence |
 | --- | --- | --- |
-| Accounts/Admin/session and Buyer checkout UI; CSRF, session revocation/expiry, throttling and strict account fields (T06/T07/T13/T15/T17) | [#12](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/12), `65708e6` | `marketplace/accounts.py`, `marketplace/auth.py`; `tests/test_accounts.py`, `tests/test_account_hardening.py`; [historical security review](ACCOUNT_SECURITY_REVIEW.md) |
+| Accounts/Admin/session and Buyer checkout UI; CSRF, session revocation/expiry, throttling and strict account fields (T06/T07/T13/T15/T17) | [#12](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/12), `65708e6` | `marketplace/accounts.py`, `marketplace/auth.py`; `tests/test_accounts.py`, `tests/test_account_hardening.py`; historical security review |
 | Final account/session denial logging after locked rechecks (T07/T16) | [#14](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/14), `af11d47` | [Denial-audit evidence](#joud-section-2-handoff-final-accountsession-denial-audit-t07t16): 39 local cases and 18 dedicated PostgreSQL lock-wait cases, with their execution scope recorded there; `tests/test_account_denial_audit.py`, `tests/test_account_denial_audit_postgres.py` |
 | Buyer checkout recovery, explicit durable retirement proof and unused-key closure after guard denial (T12/T40) | [#19](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/19), `d659595` | [Retirement correction](#pr-19-review-fix-correct-invalid-checkouts-after-durable-retirement), [guard-level recovery](#pr-19-second-review-fix-close-keys-rejected-before-checkout-t12t40); `tests/account_ui.test.cjs`, `tests/test_checkout_retirement_ui_contract.py`, `tests/test_checkout_retirement_postgres.py`. Uses Abd Rahman's PR #18 lease/retirement and PR #21 fencing follow-up; those remain his contributions. |
 | Validate successful and stored order summaries before allowing a new purchase (T12/T40) | [#22](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/22), `0703205` | [Response-validation evidence](#joud-validate-successful-checkout-order-fields-november-28-2026); `marketplace/assets/accounts.js`, `tests/account_ui.test.cjs` |
@@ -2094,7 +2097,7 @@ to the revision and execution scope recorded here.
 | Nour W3/W5 | [PR #16](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/16) merged at `b5cdb17`. The [Buyer feature record](#buyer-orders-and-delivery-evidence-nour-w3w5) includes author-run HTTP, rendering, browser and PostgreSQL coverage, including 1,245 Python passes with 89 PostgreSQL cases. It starts the lifecycle from a Paid fixture. The [independent review](#separate-independent-w3w5-review) reported 1,156 non-PostgreSQL Python and 38 Node passes, plus static checks. It inspected PostgreSQL and Compose, and a separate follow-up executed eight focused Python checks. [PR CI #59](https://github.com/Roua480/eece503m-multi-vendor-marketplace/actions/runs/45626495444) passed all three jobs on `909e18c`. |
 | Nour W1/W2 | [PR #17](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/17) merged at `25df149`. The [independent combined review](#independent-review-of-the-combined-gateway-and-retirement-flow) at `a4f84df` confirmed resolution of the duplicate-charge blocker. Independent results were 1,388 Python passes, including 120 PostgreSQL cases, plus 69 frontend passes, Ruff and both migration histories. The [author's full integration](#w1w2-integration-with-merged-prs-2224) at `d216b6a` passed 1,444 Python tests, 102 frontend tests, Compose smoke and the live payment-to-delivery lifecycle. The [author's targeted checks](#w1w2-integration-with-storefront-polish-pr-25) at `6a116eb` passed 257 focused Python tests, a separate 26-test PostgreSQL run, 102 frontend tests and static checks. |
 | W1/W2 GitHub CI | [Push CI #108](https://github.com/Roua480/eece503m-multi-vendor-marketplace/actions/runs/46230520687) and [PR CI #109](https://github.com/Roua480/eece503m-multi-vendor-marketplace/actions/runs/46230523856) each passed `quality`, `postgres` and `compose-smoke` on `6a116eb`. [Main CI #110](https://github.com/Roua480/eece503m-multi-vendor-marketplace/actions/runs/46231392584) passed the same three jobs on `25df149`. |
-| Abd Rahman W4 and final delivery | [PR #26](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/26) merged at `6e6022c`. The [W4 record](#w4-final-verification-with-all-real-modules-abd-rahman-november-29-2026) documents the [real-gateway Section 2 PostgreSQL scenario](../tests/test_w4_real_gateway_postgres.py), including real payment, Seller shipping and Buyer delivery. Abd Rahman recorded 27/27 live attack checks and seven browser checks, and corrected the gateway-conflict message to direct the Buyer to My orders. [PR CI #113](https://github.com/Roua480/eece503m-multi-vendor-marketplace/actions/runs/46262631261) passed all three jobs on `d07e401`. See also [Zakaria's Section 2 submission checklist](SECTION2_INTEGRATION.md#submission-evidence-and-demo-checklist). |
+| Abd Rahman W4 and final delivery | [PR #26](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/26) merged at `6e6022c`. The [W4 record](#w4-final-verification-with-all-real-modules-abd-rahman-november-29-2026) documents the [real-gateway Section 2 PostgreSQL scenario](../tests/test_w4_real_gateway_postgres.py), including real payment, Seller shipping and Buyer delivery. Abd Rahman recorded 27/27 live attack checks and seven browser checks, and corrected the gateway-conflict message to direct the Buyer to My orders. [PR CI #113](https://github.com/Roua480/eece503m-multi-vendor-marketplace/actions/runs/46262631261) passed all three jobs on `d07e401`. See also Zakaria's Section 2 submission checklist. |
 
 Nour owns the gateway, its verified client and Buyer orders. Abd Rahman owns
 checkout coordination, lease fencing and W4. Joud owns Buyer checkout and
