@@ -861,7 +861,8 @@
       ],
       "evidence": "evidence/2026-12-01-finance/",
       "control": "PostgreSQL FOR NO KEY UPDATE refreshes the actor before session/central authorization and holds the lock through coupon commit. Final rejection is audited and writes no coupon.",
-      "boundary": "A revocation that commits first is observed. If creation takes the lock first, the revocation waits. Historical Finance-open residuals in the baseline rows predate this follow-up. Independent review and latest-head CI are not implied."
+      "boundary": "A revocation that commits first is observed. If creation takes the lock first, the revocation waits. Historical Finance-open residuals in the baseline rows predate this follow-up. Independent review and latest-head CI are not implied.",
+      "integration": "Main PR #34 at 6c52fa7 supersedes the earlier local Finance implementation; preserve its FOR SHARE actor lock, central authorization and SQLAlchemy-error rollback. Original follow-up evidence is historical; current PR CI validates the combined branch."
     }
   ]
 }

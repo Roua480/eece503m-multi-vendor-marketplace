@@ -88,3 +88,15 @@ rather than global storage limits, single-process rate-limit storage, local HTTP
 settings and T40 manual reconciliation. These are not newly discovered blockers
 or risks silently accepted by this review. No merge is authorized by this record;
 latest-head quality/postgres/compose-smoke CI must pass before any future merge.
+
+## December 1 authenticated main integration
+
+After GitHub sign-in, fetched `origin/main` at 6c52fa7 (merged Finance PR #34).
+Resolved overlap by preserving Mhamad's current Finance route exactly: `FOR SHARE`
+actor lock, refreshed central session authorization, final denial and database-error
+rollback. Retained both his tests and the four additional local lock-wait cases.
+The earlier local `FOR NO KEY UPDATE` implementation and source hashes remain
+historical evidence; they do not describe the integrated Finance route. The PR's
+current scope is optional secure product images/transport hardening and the
+updated model/evidence, plus supplemental Finance tests. Current-head CI and the
+follow-up independent review determine integrated validation.

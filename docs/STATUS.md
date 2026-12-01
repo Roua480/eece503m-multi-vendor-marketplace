@@ -70,7 +70,9 @@ ambiguous YAML mappings, preserves denial audit under malformed context metadata
 sanitizes loader-error text and checks signed session identity/version/expiry on
 HTTP `authorize` rechecks. See [current evidence and owner gaps](SECTION2_INTEGRATION.md).
 See the account final-denial and Buyer orders entries below for the owner
-follow-ups. Mhamad's Finance-create actor recheck remains an integration task.
+follow-ups. Mhamad's Finance-create actor recheck is implemented in
+[PR #34](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/34) (locked actor plus central `authorize`; see the
+Coupons and Finance evidence in ACCEPTANCE.md).
 
 ## Remaining feature work
 
@@ -79,7 +81,7 @@ follow-ups. Mhamad's Finance-create actor recheck remains an integration task.
 | Joud | Account/Admin/session and Buyer checkout UI merged in PR #12; final locked-denial audit in PR #14; durable-retirement recovery in PR #19; checkout response validation in PR #22. Includes logout revocation, absolute session age, account-aware throttling, Admin self-suspension protection and injection/tampering tests. [Final evidence index](ACCEPTANCE.md#joud-final-accountsession-and-checkout-evidence-november-29-2026) links merged work and later real-module integration results. CI must still be checked on the exact submission commit. |
 | Roua | **Product backend implemented**: own-product list/create/PATCH/publish JSON APIs in `marketplace/product_routes.py`, with strict fields, Draft creation, refreshed user/product locks, central policy rechecks, structured locked-session denial audit and post-commit operation audit (tests: `tests/test_product_api.py`, `tests/test_product_api_postgres.py`). **Seller order backend implemented** in `marketplace/seller_order_routes.py`: own-order list/detail and atomic Paid-to-Shipped with refreshed central rechecks, conditional write and post-commit state audit. Tests: `tests/test_seller_orders.py`, `tests/test_seller_orders_postgres.py`. **Seller HTML/UI implemented** in PR #20: `/seller` lists own drafts/published products and supports create/edit/publish; `/seller/orders` shows historical details and tracking with shipping forms. Both reuse the existing JSON mutation handlers and central policy for action hints. Escaping/owner/session tests: `tests/test_seller_pages.py`; browser-controller tests: `tests/seller_ui.test.cjs`. See Seller pages W5 evidence in ACCEPTANCE.md for executed checks and limits. **Inventory implemented** in `marketplace/services/inventory.py`; caller-owned Session/transaction, sorted row locks, refreshed reads and conditional stock decrement. Direct SQLite/PostgreSQL tests in `tests/test_inventory.py`; checkout integration uses real inventory and coupons. PostgreSQL execution status is recorded in ACCEPTANCE.md |
 | Abd Rahman | Checkout uses real inventory, coupons and the verified gateway client. PR #15 adds durable request binding and unrecorded-charge audit. PRs #18 and #21 add creator leases, fencing and permanent retirement. PR #19 requires retirement proof for browser key release. Abd Rahman owns the checkout transaction and final W4 integration. |
-| Mhamad | **Implemented** (`marketplace/services/coupons.py`, `marketplace/coupon_routes.py`): Finance coupon creation and payment list, Buyer coupon preview, and the `quote_coupon`/`redeem_coupon` checkout interfaces with UTC validity, global cap, once-per-Buyer, half-up percentage and capped discounts. Tests: `tests/test_coupons.py`; PostgreSQL races with the real module: `tests/test_coupons_postgres.py` and the coupon cases in `tests/test_checkout_postgres.py`. Real-gateway coupon checkout evidence is in ACCEPTANCE.md. Open: T27 residual decision with Joud |
+| Mhamad | **Implemented** (`marketplace/services/coupons.py`, `marketplace/coupon_routes.py`): Finance coupon creation and payment list, Buyer coupon preview, and the `quote_coupon`/`redeem_coupon` checkout interfaces with UTC validity, global cap, once-per-Buyer, half-up percentage and capped discounts. Tests: `tests/test_coupons.py`; PostgreSQL races with the real module: `tests/test_coupons_postgres.py` and the coupon cases in `tests/test_checkout_postgres.py`. Coupon creation rechecks the locked Finance actor through central `authorize` before writing (Section 2 follow-up). Real-gateway coupon checkout evidence is in ACCEPTANCE.md (W4 final verification). T27: Joud chose verified-phone mitigation (PR #12), off by default and partly mitigated |
 | Nour | **W3/W5 merged in PR #16** with Buyer order history, details, the orders page and audited delivery confirmation. **W1/W2 merged in PR #17** with persisted signed gateway charges and the verified marketplace client. Both PRs passed CI, and PR #17's merge commit passed main CI. Real gateway payment through Seller shipping and Buyer delivery is verified. Abd Rahman's PR #26 completed W4 and the broader real-gateway Section 2 scenario. T40 reconciliation remains manual. See the [final evidence index](ACCEPTANCE.md#nour-final-submission-evidence). |
 | Everyone | Feature tests/docs/threat evidence, concurrency/attack suite, final Swagger UI or Postman demo |
 
@@ -348,3 +350,8 @@ T42_CATALOG_REVIEW.md for checks and limits.
 Real gateway/W4 evidence already exists in PRs #17/#26; a fresh combined browser
 rehearsal and CI on the final submission commit remain to be run. T40 unmatched
 charges still require same-key recovery or manual reconciliation.
+
+Integration update: main PR #34 now owns the Finance revocation correction. The
+combined branch preserves its FOR SHARE actor lock, central recheck and error
+rollback; the earlier local NO KEY UPDATE record is historical. Current-head CI
+and the PR review record cover integration, with both regression sets retained.

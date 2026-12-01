@@ -144,7 +144,7 @@ is disabled; the explicit CSS route is guarded too.
 Route-level authorization is necessary but cannot prevent a concurrent state change.
 For sensitive writes, reload/lock resources inside the transaction and call `authorize`
 again with those current database objects. No endpoint duplicates policy logic.
-Finance coupon creation takes a PostgreSQL `FOR NO KEY UPDATE` actor lock and refreshes its database
+Finance coupon creation takes a PostgreSQL `FOR SHARE` actor lock and refreshes its database
 state before `authorize_account`, holding that lock through commit. Suspension,
 session-version changes and role changes that commit first are observed; absolute
 expiry is checked after the wait. Final denials are audited and return 403 with
@@ -671,8 +671,8 @@ unapproved. Further identity proofing/business eligibility is a separate decisio
 
 ### Final account/session denial audit
 
-Account/phone writes, Admin operations and logout recheck the fresh locked actor
-through a shared account helper. It retains valid_session and emits its explicit
+Account/phone writes, Admin operations, logout and Finance coupon creation recheck
+the fresh locked actor through a shared account helper. It retains valid_session and emits its explicit
 rejection, or delegates the final decision to central authorize. No second unaudited
 session check can reject an operation after a central allow has been recorded.
 A revoked/suspended/expired actor still receives 403 without an account mutation;

@@ -69,7 +69,7 @@ the real gateway. W6 and other W5 page evidence remain with their owners.
 | Owner | Finding / action | Completion evidence needed |
 | --- | --- | --- |
 | Joud - T07/T16, F2/F4/F8 | Implemented on `feature/account-denial-audit`: account/phone, Admin and logout rechecks use a shared account helper that audits an explicit session rejection or delegates the final decision to central `authorize`. Fresh locks, responses and rollback boundaries are preserved. | `tests/test_account_denial_audit.py` covers nine operations with committed version revocation, suspension and absolute expiry, plus valid controls. `tests/test_account_denial_audit_postgres.py` forces real User-lock waits for version revocation and expiry. Tests require 403, unchanged account data, no success/provider call and exactly one final denial correlated to the response. Execution/CI evidence is in ACCEPTANCE.md and the feature PR; unexecuted PG cases are not claimed passed. |
-| Mhamad - T06/T07/T16, F4/F5/F8 | Finance coupon creation currently uses the gate's actor ID without a fresh locked actor authorization recheck before insert/commit. A suspension/role change after the gate can precede creation. | In Mhamad's own PR, use a fresh actor lock and central `authorize` in the existing transaction; stop and audit on denial. Race suspension/role/version revocation after the gate and prove no coupon or success event. Preserve coupon helper commit ownership. |
+| Mhamad - T06/T07/T16, F4/F5/F8 | Implemented in [PR #34](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/34) (November 28): Finance coupon creation now locks the actor row (`FOR SHARE`, `populate_existing`) and calls Joud's shared `authorize_account` (session checks, then central `authorize`) in the handler's own transaction before `create_coupon`. A denial rolls back, answers 403 and is audited once. `create_coupon` still never commits. | `tests/test_coupons.py::test_coupon_create_rechecks_the_locked_finance_actor` commits a version revocation, suspension or Finance-role removal (or reaches absolute expiry) after the guard. `tests/test_coupons_postgres.py::test_finance_create_waiting_on_the_actor_lock_sees_the_committed_change` forces a real User-lock wait for suspension, version and role, plus a valid control. Both require 403, no coupon, no `coupon_created` event and exactly one final denial correlated to the response. Results are in ACCEPTANCE.md (Coupons and Finance evidence). |
 | Nour / Abd Rahman - T11/T12/T18/T40 | PR #15 adds durable checkout recovery. W1/W2 implement gateway persistence and verification. See [real-gateway evidence](ACCEPTANCE.md#nour-payment-gateway-and-client) for the tested recovery, contention and shipping/delivery paths. | Abd Rahman retains final W4 evidence and the broader Section 2 scenario with the real client. Unrecorded charges remain a T40 reconciliation case. |
 | Roua - T14 / W5 | Seller pages and escaping tests implemented in PR #20. | `tests/test_seller_pages.py` exercises rendered names, descriptions, historical items, addresses and tracking; `tests/seller_ui.test.cjs` covers mutation requests and feedback. Central actions and SQL owner filters are preserved. See [Seller W5 evidence](ACCEPTANCE.md#seller-pages-and-escaping-evidence-roua-w5) for execution and remaining review/visual/CI limits. |
 
@@ -152,8 +152,8 @@ retain the normal authorization decisions and logs. An early 429 has a
 request ID and occurs before a policy decision. This reduces denial-log
 volume on those routes. The default limiter store remains per process.
 
-Use http://127.0.0.1:5000 for the local demo. Finance coupon creation still
-needs Mhamad's locked actor/session recheck. Log readers and retention remain
+Use http://127.0.0.1:5000 for the local demo. Finance coupon creation now
+rechecks the locked actor/session (Mhamad row above). Log readers and retention remain
 open for the group. T40 reconciliation remains manual, and T42 stays with
 Roua and Abd Rahman for a team decision or implementation.
 
@@ -215,7 +215,8 @@ commit and rerun affected flows if later changes land.
    with synthetic data. Rerun affected flows after the remaining merges,
    including both T42 controls and the Finance denial regression.
 
-Mhamad's locked Finance actor/session recheck and its denial evidence remain
-open. The Finance list is capped at 100 payments. The group still needs to
+Mhamad's locked Finance actor/session recheck and its denial evidence are in
+[PR #34](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/34) (Mhamad row above; Coupons and Finance evidence in
+ACCEPTANCE.md). The Finance list is capped at 100 payments. The group still needs to
 decide audit log access and retention and record other section 12B decisions.
 T40 reconciliation remains manual for charges whose orders cannot complete.
