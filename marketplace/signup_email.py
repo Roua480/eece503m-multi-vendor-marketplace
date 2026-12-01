@@ -3,6 +3,7 @@
 import hmac
 import secrets
 import time
+from html import escape
 
 import requests
 from flask import current_app, session
@@ -21,6 +22,36 @@ def digest(*parts):
     return hmac.digest(current_app.secret_key.encode(), data, "sha256").hex()
 
 
+def email_html(code):
+    safe_code = escape(code)
+    return f"""<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head>
+<body style="margin:0;background:#f6f3eb;color:#222820;font-family:Arial,sans-serif">
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" style="background:#f6f3eb">
+    <tr><td align="center" style="padding:32px 16px">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0"
+             style="max-width:480px;background:#fff;border:1px solid #ded9cc;border-radius:16px">
+        <tr><td style="padding:32px">
+          <p style="margin:0 0 24px;color:#33523a;font:bold 28px Georgia,serif">Souq</p>
+          <h1 style="margin:0 0 12px;font-size:24px">Verify your email</h1>
+          <p style="margin:0 0 20px;line-height:1.55">
+            Enter this code on Join Souq to finish creating your account.
+          </p>
+          <p style="margin:0 0 20px;padding:16px;background:#eef2e8;border-radius:8px;
+                    color:#24442d;text-align:center;font:bold 30px monospace;letter-spacing:.14em">{safe_code}</p>
+          <p style="margin:0 0 8px;line-height:1.55">This code expires in 10 minutes.</p>
+          <p style="margin:0;color:#51584d;font-size:14px;line-height:1.55">
+            If you didn't request this code, you can ignore this email.
+          </p>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>"""
+
+
 def send_code(address, code):
     response = requests.post(
         "https://api.resend.com/emails",
@@ -29,6 +60,7 @@ def send_code(address, code):
             "from": "Souq <login@souq.business>",
             "to": [address],
             "subject": "Your Souq verification code",
+            "html": email_html(code),
             "text": f"Your Souq verification code is {code}. It expires in 10 minutes. "
             "If you did not start signing up, ignore this email.",
         },
