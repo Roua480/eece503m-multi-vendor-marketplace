@@ -30,6 +30,7 @@ def validate():
     trace = json.loads((MODEL / "traceability.json").read_text(encoding="utf-8"))
     inventory = json.loads((MODEL / "endpoint_inventory.json").read_text(encoding="utf-8"))
     document = unescape((MODEL / "Marketplace_Threat_Model_v2.html").read_text(encoding="utf-8"))
+    document = document.replace("<wbr>", "")  # Line-break hints inside long code references.
     expected_ids = {f"T{number:02}" for number in range(1, 28)} | {"T40", "T41", "T42", "T43"}
     assert {row["id"] for row in trace["rows"]} == expected_ids
     assert len(trace["rows"]) == len(expected_ids)
@@ -69,6 +70,11 @@ def validate():
             assert passing[reference] == row["passing_cases"][reference], reference
             assert reference in document, reference
             references += 1
+        # Tests added after the archived run: named in the model and present in source.
+        for reference in row.get("ci_tests", []):
+            file, function = reference.split("::")
+            assert function in definitions(ROOT / file), reference
+            assert reference in document, reference
 
     spec = yaml.safe_load((ROOT / "docs/openapi.yaml").read_text(encoding="utf-8"))
     policy = yaml.safe_load((ROOT / "config/authorization.yaml").read_text(encoding="utf-8"))
@@ -92,7 +98,8 @@ def validate():
     assert inventory["operations"] == operations, "Endpoint inventory differs from OpenAPI/policy"
     for operation in operations:
         assert f"{operation['method']} {operation['path']}" in document
-    assert "Finance closed by PR #34" in document
+    finance = next(row for row in trace["rows"] if row["id"] == "T07")
+    assert any("rechecks_the_locked_finance_actor" in test for test in finance.get("ci_tests", []))
     assert "manual reconciliation" in document
     print(
         f"Validated {len(expected_ids)} threats, {references} test references and {len(operations)} operations."

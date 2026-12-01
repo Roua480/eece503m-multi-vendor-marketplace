@@ -9,6 +9,11 @@ It replaces the November 19 implementation snapshot and dated
 November 23 status statements while preserving threat IDs, original inherent-risk
 scores, shared authorship and implementation ownership. Earlier versions remain
 in Git history; do not use them as a second implementation baseline.
+The document is presented as one threat model without revision notes. Section
+numbers 1-12, threat IDs, risk scores, evidence and open decisions are unchanged.
+Section 1.2 describes how the model was developed, section 12B decisions are
+numbered D1-D7, and the appendices are A (endpoints), B (ownership), C (SMS and
+checkout recovery) and D (product images).
 
 The [editable HTML](threat_model/Marketplace_Threat_Model_v2.html) is the source of
 the same PDF. [Traceability data](threat_model/traceability.json), the
@@ -42,8 +47,8 @@ merged. Other section 12B proposals remain open until the team records a decisio
 ## Finance revocation follow-up (December 1)
 
 The user-requested Finance coupon-create correction supplements the model's
-recorded image-feature baseline. The model now carries a dated follow-up notice;
-T07/T16/W3 historical Finance-open labels predate this change. The refreshed
+recorded image-feature baseline. The model records the control and its tests under
+T07 and T16 in section 9; historical Finance-open labels predate this change. The refreshed
 actor/session recheck and final denial audit passed all four real PostgreSQL
 lock-wait regressions; see ACCEPTANCE.md and the finance evidence archive.
 Independent review and latest-head CI remain separate requirements.
@@ -98,17 +103,17 @@ It records remaining owner gaps and decisions; it is an evidence appendix, not
 a replacement model, second register or change to the PDF's ratings.
 Use the [submission evidence and demo checklist](SECTION2_INTEGRATION.md#submission-evidence-and-demo-checklist)
 for the rehearsed commit, the final demo sequence and remaining checks.
-Use the PDF's flow IDs F1-F9 and boundaries TB1-TB4; section 3 maps the earlier IDs.
+Use the PDF's flow IDs F1-F9 and boundaries TB1-TB4; [THREATS.md](threat_model/THREATS.md) maps the earlier IDs.
 
 The [checkout member report](threat_model/checkout_member4.md) is retained as
 supporting evidence referenced by the PDF appendix, not a second shared model.
 Its historical scores, status and commands must be checked against the PDF and
-current code before reuse. The PDF's appendix reference to
-`docs/threat_model/THREATS.md` now leads to a register-location notice.
+current code before reuse. `docs/threat_model/THREATS.md` is a register-location
+notice that also maps identifiers used in earlier drafts.
 
 The November 23 [SMS_ADDENDUM.txt](threat_model/SMS_ADDENDUM.txt) remains historical
 source. Current SMS architecture and limitations are integrated into section 3,
-T07/T15/T25/T27 and appendix H. Its older key-release rule is superseded: an
+T07/T15/T25/T27 and appendix C. Its older key-release rule is superseded: an
 unresolved dispatched key needs valid durable retirement proof or a validated
 confirmed order; `payment_attempted=false` alone is insufficient. Do not use the
 dated addendum as current recovery guidance. Keep new executed feature evidence
