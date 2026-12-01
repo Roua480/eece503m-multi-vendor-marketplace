@@ -847,7 +847,7 @@
   "followups": [
     {
       "date": "2026-12-01",
-      "scope": "User-requested Finance coupon-create revocation correction; supplements the recorded image-feature baseline.",
+      "scope": "Historical local Finance coupon-create correction, superseded by main PR #34 during integration; image-feature baseline remains recorded separately.",
       "threats": [
         "T07",
         "T16"
@@ -860,7 +860,7 @@
         "tests/test_coupons_postgres.py::test_finance_create_rechecks_after_actor_lock_wait"
       ],
       "evidence": "evidence/2026-12-01-finance/",
-      "control": "PostgreSQL FOR NO KEY UPDATE refreshes the actor before session/central authorization and holds the lock through coupon commit. Final rejection is audited and writes no coupon.",
+      "control": "HISTORICAL LOCAL IMPLEMENTATION: PostgreSQL FOR NO KEY UPDATE refreshed the actor before session/central authorization and held the lock through commit. Current integrated Finance code is main PR #34 FOR SHARE with central recheck and SQLAlchemy-error rollback.",
       "boundary": "A revocation that commits first is observed. If creation takes the lock first, the revocation waits. Historical Finance-open residuals in the baseline rows predate this follow-up. Independent review and latest-head CI are not implied.",
       "integration": "Main PR #34 at 6c52fa7 supersedes the earlier local Finance implementation; preserve its FOR SHARE actor lock, central authorization and SQLAlchemy-error rollback. Original follow-up evidence is historical; current PR CI validates the combined branch."
     }

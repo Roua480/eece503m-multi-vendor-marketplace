@@ -100,3 +100,16 @@ historical evidence; they do not describe the integrated Finance route. The PR's
 current scope is optional secure product images/transport hardening and the
 updated model/evidence, plus supplemental Finance tests. Current-head CI and the
 follow-up independent review determine integrated validation.
+
+### Authenticated PR #36 and current-base re-review
+
+GitHub sign-in succeeded using the repository-authorized account. Fetched current
+main 6c52fa7, merged it and opened PR #36:
+https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/36
+The earlier authentication/freshness blocker above is resolved. The separate
+reviewer re-inspected the combined source against that fetched base and found no
+actionable code/security blockers. Finance route matches main exactly, preserving
+PR #34's FOR SHARE/session/policy/error handling, and both regression sets remain.
+Image runtime source is unchanged from the reviewer's independent 42 passing cases.
+Historical Finance traceability is explicitly labelled as superseded; current
+head CI quality/postgres/compose-smoke is required. No merge has been performed.
