@@ -58,8 +58,9 @@ configure shared rate-limit storage before scaling.
   conflicts, 422 for invalid business input, 429 for rate limits, 502 for invalid gateway
   responses. Stubs return 501 only after authorization; it is not a completed business response.
 - A missing order may receive the same generic 403 as an inaccessible order; do not reveal ownership.
-- All list routes return `{ "items": [...] }`, ordered by ID and capped at 100 entries.
-- Paginated lists (December 1, 2026, agreed by Mhamad, Nour and Roua): Finance payments,
+- Unpaginated list routes return `{ "items": [...] }`, ordered by ID and capped at 100 entries.
+- Paginated lists (December 1, 2026; proposed by Mhamad, with Nour and Roua reviewing their
+  lists in the PR): Finance payments,
   Buyer order history and Seller order history, as JSON and as the `/orders` and
   `/seller/orders` pages. Shared helper: `marketplace/pagination.py`.
   - Request: `?limit=` 1-100 (default 100, digits only) and `?after=<id>`, the last
@@ -69,7 +70,8 @@ configure shared rate-limit storage before scaling.
   - Response: `{ "items": [...], "next_after": "<id>" | null }`, ordered by ID; null on
     the last page. Each page is still capped at 100. The pages show a "Next orders" link.
   - `after` is only a position (`WHERE id > after` after the owner filter); a foreign
-    ID reveals nothing. Inserts between requests never repeat a row already shown.
+    ID reveals nothing. Inserts between requests never repeat a row already shown; IDs
+    are random, so a row inserted below the cursor appears only in a new walk.
   - Product lists (catalog, search, a Seller's products) stay capped at 100.
 
 ## Accounts, sessions, and separation of duties

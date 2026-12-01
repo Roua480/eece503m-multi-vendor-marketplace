@@ -98,3 +98,24 @@ def test_pages_link_to_the_next_orders_and_back(app, client, orders, account):  
     assert b'rel="next"' not in second.data and b"First orders" in second.data
     assert all(order.encode() in second.data for order in expected[100:])
     assert expected[0].encode() not in second.data
+
+
+@pytest.mark.parametrize(
+    "who,path,status",
+    [
+        ("finance", "/api/buyer/orders", 403),
+        ("finance", "/orders", 403),
+        ("buyer", "/api/seller/orders", 403),
+        ("buyer", "/seller/orders", 403),
+        (None, "/api/buyer/orders", 401),
+        (None, "/api/seller/orders", 401),
+        (None, "/api/finance/payments", 401),
+    ],
+)
+@pytest.mark.parametrize(
+    "query", [{"limit": "abc"}, {"after": "00000000-0000-4000-8000-000000000000"}]
+)
+def test_page_parameters_never_bypass_the_role(client, who, path, status, query):
+    if who:
+        login(client, who)
+    assert client.get(path, query_string=query).status_code == status  # Never 422.

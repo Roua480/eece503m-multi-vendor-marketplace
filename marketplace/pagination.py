@@ -9,7 +9,8 @@ read a whole table. Other query parameters are ignored, as elsewhere in this app
 client-sent ``buyer_id`` or ``status`` never changes the owner filter). ``after`` is only
 a position (``WHERE id > after`` on top of the endpoint's own filters, such as an owner
 filter): an ID from rows the caller cannot see reveals nothing and is never looked up. Inserts between requests never make a page
-repeat or skip an earlier row, unlike page numbers with OFFSET.
+repeat or skip a row already shown, unlike page numbers with OFFSET. IDs are random, so a
+row inserted below the cursor during a walk appears only in a new walk from page one.
 """
 
 import re

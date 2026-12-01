@@ -323,15 +323,17 @@ paths:
           minimum: 1
           maximum: 100
           default: 100
-        description: Page size. Digits only; anything else is a 422.
+        description: Page size, written as plain digits (no sign, decimal point or leading
+          zero); anything else is a 422.
       - name: after
         in: query
         required: false
         schema:
           type: string
           format: uuid
-        description: The next_after value of the previous page; omit it for the first
-          page. Other query parameters are ignored.
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        description: The next_after value of the previous page (lowercase ID); omit it
+          for the first page. Other query parameters are ignored.
       responses:
         '200':
           description: Rendered HTML page
@@ -394,15 +396,17 @@ paths:
           minimum: 1
           maximum: 100
           default: 100
-        description: Page size. Digits only; anything else is a 422.
+        description: Page size, written as plain digits (no sign, decimal point or leading
+          zero); anything else is a 422.
       - name: after
         in: query
         required: false
         schema:
           type: string
           format: uuid
-        description: The next_after value of the previous page; omit it for the first
-          page. Other query parameters are ignored.
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        description: The next_after value of the previous page (lowercase ID); omit it
+          for the first page. Other query parameters are ignored.
       responses:
         '200':
           description: Rendered HTML page
@@ -1042,15 +1046,17 @@ paths:
           minimum: 1
           maximum: 100
           default: 100
-        description: Page size. Digits only; anything else is a 422.
+        description: Page size, written as plain digits (no sign, decimal point or leading
+          zero); anything else is a 422.
       - name: after
         in: query
         required: false
         schema:
           type: string
           format: uuid
-        description: The next_after value of the previous page; omit it for the first
-          page. Other query parameters are ignored.
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        description: The next_after value of the previous page (lowercase ID); omit it
+          for the first page. Other query parameters are ignored.
       responses:
         '200':
           description: Successful operation
@@ -1204,15 +1210,17 @@ paths:
           minimum: 1
           maximum: 100
           default: 100
-        description: Page size. Digits only; anything else is a 422.
+        description: Page size, written as plain digits (no sign, decimal point or leading
+          zero); anything else is a 422.
       - name: after
         in: query
         required: false
         schema:
           type: string
           format: uuid
-        description: The next_after value of the previous page; omit it for the first
-          page. Other query parameters are ignored.
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        description: The next_after value of the previous page (lowercase ID); omit it
+          for the first page. Other query parameters are ignored.
       responses:
         '200':
           description: Successful operation
@@ -1445,15 +1453,17 @@ paths:
           minimum: 1
           maximum: 100
           default: 100
-        description: Page size. Digits only; anything else is a 422.
+        description: Page size, written as plain digits (no sign, decimal point or leading
+          zero); anything else is a 422.
       - name: after
         in: query
         required: false
         schema:
           type: string
           format: uuid
-        description: The next_after value of the previous page. Omit it for the first
-          page. Other query parameters are rejected with 422.
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        description: The next_after value of the previous page (lowercase ID). Omit it
+          for the first page. Other query parameters are ignored.
       responses:
         '200':
           description: Successful operation
