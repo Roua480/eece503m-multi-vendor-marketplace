@@ -864,5 +864,18 @@
       "boundary": "A revocation that commits first is observed. If creation takes the lock first, the revocation waits. Historical Finance-open residuals in the baseline rows predate this follow-up. Independent review and latest-head CI are not implied.",
       "integration": "Main PR #34 at 6c52fa7 supersedes the earlier local Finance implementation; preserve its FOR SHARE actor lock, central authorization and SQLAlchemy-error rollback. Original follow-up evidence is historical; current PR CI validates the combined branch."
     }
-  ]
+  ],
+  "transport_boundary_followup": {
+    "date": "2026-12-01",
+    "pr": 36,
+    "code": "scripts/start.py::transport_body_limit",
+    "control": "Wire envelope is application payload cap plus bounded 64KiB chunk-framing allowance plus one byte for Waitress exclusive comparison. Flask payload limits remain 3MiB/64KiB; spill threshold exceeds wire envelope. Excessive framing is rejected. Earlier transport evidence is historical.",
+    "tests": [
+      "tests/test_startup_limits.py::test_real_waitress_accepts_full_payload_with_declared_or_chunked_framing",
+      "tests/test_startup_limits.py::test_real_waitress_still_bounds_wire_body_and_framing",
+      "tests/test_startup_limits.py::test_excessive_small_chunk_framing_is_rejected_even_with_small_payload",
+      "tests/test_product_images.py::test_payload_boundary_after_real_waitress_parsing",
+      "tests/test_gateway.py::test_gateway_payload_boundary_after_real_waitress_parsing"
+    ]
+  }
 }

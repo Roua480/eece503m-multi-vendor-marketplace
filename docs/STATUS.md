@@ -355,3 +355,13 @@ Integration update: main PR #34 now owns the Finance revocation correction. The
 combined branch preserves its FOR SHARE actor lock, central recheck and error
 rollback; the earlier local NO KEY UPDATE record is historical. Current-head CI
 and the PR review record cover integration, with both regression sets retained.
+
+
+## PR #36 inclusive body-limit correction (December 1)
+
+Waitress now reserves a bounded 64 KiB chunk-framing allowance plus one byte for
+its exclusive wire threshold. Flask's inclusive image 3 MiB and JSON 64 KiB
+payload caps remain unchanged. Exact-size declared/chunked payloads work; one
+extra payload byte is rejected without a write. Excessive chunk framing remains
+bounded and can return 413. The private spill threshold exceeds the wire envelope.
+Current regression evidence and CI are recorded in PR #36 and ACCEPTANCE.md.

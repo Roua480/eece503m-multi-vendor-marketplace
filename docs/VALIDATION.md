@@ -113,3 +113,15 @@ PR #34's FOR SHARE/session/policy/error handling, and both regression sets remai
 Image runtime source is unchanged from the reviewer's independent 42 passing cases.
 Historical Finance traceability is explicitly labelled as superseded; current
 head CI quality/postgres/compose-smoke is required. No merge has been performed.
+
+### PR #36 size-boundary fix review
+
+The independent reviewer's Low exact-cap finding is resolved by the bounded
+transport framing allowance in scripts/start.py. A fresh separate read-only review
+of the actual fix found no new actionable security/correctness issue. The reviewer
+checked pinned Waitress parser/task behavior, including decoded CONTENT_LENGTH
+normalization for chunked requests; it did not rerun tests. Author execution:
+87 focused cases passed, including 21 new boundary/framing cases. Current-head CI
+supplies the full integration result. Payload caps, CSRF, policy and DB constraints
+remain unchanged. No independent review or CI result from the earlier head is
+presented as execution against this new code.

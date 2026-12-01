@@ -388,3 +388,26 @@ def test_seller_upload_budget_survives_ip_rotation(app, client, listing):
         for i in range(31)
     ]
     assert statuses == [200] * 30 + [429]
+
+
+@pytest.mark.parametrize("chunked", [False, True])
+@pytest.mark.parametrize("offset", [-1, 0, 1])
+def test_payload_boundary_after_real_waitress_parsing(app, client, listing, chunked, offset):
+    from tests.test_startup_limits import parse_wire_body
+
+    pid, _ = listing
+    login(client, "seller")
+    jpeg = picture("JPEG")
+    size = product_images.MAX_UPLOAD_BYTES + offset
+    raw = jpeg + b"\x00" * (size - len(jpeg))
+    parser = parse_wire_body(product_images.MAX_UPLOAD_BYTES, raw, chunked=chunked)
+    assert parser.completed and parser.error is None
+    assert parser.headers["CONTENT_LENGTH"] == str(size)
+    forwarded = parser.get_body_stream().read()
+    parser.close()
+    response = put(client, pid, forwarded, "image/jpeg")
+    assert response.status_code == (413 if offset > 0 else 200)
+    if offset > 0:
+        assert stored(app, pid) is None
+    else:
+        assert len(stored(app, pid)) <= product_images.MAX_STORED_BYTES

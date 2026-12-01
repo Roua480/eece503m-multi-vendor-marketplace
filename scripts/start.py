@@ -9,6 +9,15 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
 
+# Waitress uses an exclusive threshold and counts chunk framing, not just payload.
+# Keep wire buffering bounded while Flask enforces each route's payload cap.
+BODY_FRAMING_ALLOWANCE = 64 * 1024
+
+
+def transport_body_limit(payload_limit):
+    return payload_limit + BODY_FRAMING_ALLOWANCE + 1
+
+
 def main():
     service = sys.argv[1]
     command = [sys.executable, "-m", "alembic"]
@@ -35,17 +44,18 @@ def main():
                 seed()
     from waitress import serve
 
+    wire_limit = transport_body_limit(body_limit)
     serve(
         app,
         host="0.0.0.0",
         port=port,
         threads=4,
         expose_tracebacks=False,
-        # Reject oversized bodies at the transport layer, before Flask/CSRF or
-        # decoder work. Keep accepted bodies below the private temp-file spill
-        # threshold; the bounded number of connections also bounds input RAM.
-        max_request_body_size=body_limit,
-        inbuf_overflow=body_limit + 64 * 1024,
+        # A bounded framing allowance accepts full-size chunked payloads without
+        # weakening Flask's route limits. Excessive wire framing still gets 413.
+        # Keep every accepted body below the private temp-file spill threshold.
+        max_request_body_size=wire_limit,
+        inbuf_overflow=wire_limit + 64 * 1024,
         max_request_header_size=32 * 1024,
         connection_limit=100,
         channel_timeout=30,

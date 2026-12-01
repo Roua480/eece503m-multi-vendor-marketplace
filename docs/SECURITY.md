@@ -124,3 +124,14 @@ PR #31 records its latest-head CI and merge status; the fresh independent Codex
 review found no actionable findings. Final combined browser/submission evidence
 is not implied by prior rehearsal. T12/T40 same-key recovery and manual reconciliation
 remain with the merged checkout owner. The v2 PDF stays the single threat register.
+
+
+## PR #36 body-limit boundary correction (December 1)
+
+The service transport limit now includes a bounded 64 KiB framing margin and a
+one-byte adjustment for Waitress's exclusive comparison. Application payload
+limits remain exactly 3 MiB for image PUT and 64 KiB for existing JSON routes.
+The wire envelope, including chunk framing, is still bounded below the spill
+threshold; excessive framing gets 413. Historical transport evidence describes
+the earlier stricter wire threshold. New parser/application boundary regressions
+and current-head CI in PR #36 validate the correction.

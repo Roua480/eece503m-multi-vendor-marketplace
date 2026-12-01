@@ -2278,3 +2278,25 @@ The combined branch preserves that merged Finance implementation (FOR SHARE,
 current session/central authorization and SQLAlchemy-error rollback), and keeps
 both sets of regression tests. The earlier NO KEY UPDATE results above are
 historical; current combined-head CI supplies integration validation.
+
+## PR #36 exact body-size boundary correction (December 1)
+
+Corrected Waitress's exclusive size threshold without raising application payload
+caps. The wire limit now includes a bounded 64 KiB framing margin plus one byte;
+Flask keeps inclusive 3 MiB image / 64 KiB JSON caps. Excessive framing remains
+rejected and the private input-spill threshold exceeds the complete wire envelope.
+
+Focused isolated run: **87 passed in 21.77 seconds** across startup/parser,
+product-image and gateway suites. Added **21** parameterized cases: both services
+accept full-size declared/normally chunked wire payloads; cap-1/cap/cap+1 reaches
+the application with correct decoded length; cap+1 returns 413 without a write;
+oversized wire envelopes and excessive one-byte chunk framing return 413.
+These tests use the pinned real Waitress parser, real image decoding, Flask
+handlers and disposable SQLite databases. PostgreSQL/full quality/smoke integration
+remains delegated to latest-head CI, not claimed by this focused run.
+
+The separate Codex reviewer inspected the actual fix and Waitress parser/task
+behavior, confirmed the original Low finding resolved, and found no new actionable
+security/correctness issue. It did not rerun these tests. Contracts/security/model
+source and PDF distinguish wire buffering from payload caps and retain historical
+results. PR #36 records current-head CI and review; no merge performed.
