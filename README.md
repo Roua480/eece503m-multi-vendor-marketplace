@@ -1,13 +1,5 @@
 # Souq — EECE 503M Multi-vendor Marketplace
 
-**Live site · [souq.business](https://souq.business/)**
-
-Souq runs on AWS EC2 in Stockholm. GitHub Actions deploys updates from `main`
-after CI passes. On the live site, Join Souq sends a six-digit code from
-`login@souq.business`. Confirming the code creates your Buyer account and signs
-you in. If it doesn't appear in your inbox, check Spam or Junk Email. Local
-coursework setup keeps the original registration and manual sign-in flow.
-
 A Flask marketplace where independent Sellers list products and Buyers pay with
 simulated cards and platform coupons, plus a separate payment gateway simulator.
 Built by Joud, Zakaria, Roua, Abd Rahman, Mhamad and Nour for EECE 503M (Software
