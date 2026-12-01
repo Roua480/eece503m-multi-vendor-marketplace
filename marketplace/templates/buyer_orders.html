@@ -4,7 +4,9 @@
   {% endif %}
 {% endblock %}{% block main_class %}buyer-orders{% endblock %}{% block content %}
   <div class="page-heading"><p class="eyebrow">YOUR SOUQ STORY</p><h1>My orders</h1><p>Your finds, from checkout to your doorstep.</p></div>
-  {% if history_unavailable %}
+  {% if page_invalid %}
+  <p role="alert">This page link is not valid. <a href="{{ url_for('order.list_buyer.page') }}">Show your first orders</a>.</p>
+  {% elif history_unavailable %}
   <p role="alert">Your orders could not be loaded. <a href="{{ url_for('order.list_buyer.page') }}">Try again</a>.</p>
   {% elif orders %}
   {% macro money(cents) %}${{ '%d.%02d'|format(cents // 100, cents % 100) }}{% endmacro %}
@@ -39,6 +41,9 @@
     </article>
     {% endfor %}
   </section>
+  {% if next_after or page_after %}<nav class="pager" aria-label="More orders">{% if page_after %}<a href="{{ url_for('order.list_buyer.page') }}">First orders</a>{% endif %} {% if next_after %}<a href="{{ url_for('order.list_buyer.page', after=next_after) }}" rel="next">Next orders</a>{% endif %}</nav>{% endif %}
+  {% elif page_after %}
+  <p>No more orders. <a href="{{ url_for('order.list_buyer.page') }}">First orders</a></p>
   {% else %}
   <div class="empty-state">{{ icon('box') }}<h2>Your next chapter starts here.</h2><p>You have no orders yet. <a href="{{ url_for('checkout_page') }}">Go to checkout</a>.</p></div>
   {% endif %}

@@ -171,7 +171,12 @@ def test_seller_pages_filter_owners_before_limit_and_materialization(app, client
 
     event.listen(Session, "loaded_as_persistent", observe)
     try:
+        if model is Order:  # Paginated list: a client-sent limit above 100 is refused.
+            refused = client.get(path, query_string={"limit": 1000})
+            assert refused.status_code == 422 and loaded == []
         response = client.get(path, query_string={"seller_id": users["unverified"], "limit": 1000})
+        if model is Order:
+            response = client.get(path, query_string={"seller_id": users["unverified"]})
     finally:
         event.remove(Session, "loaded_as_persistent", observe)
     assert response.status_code == 200

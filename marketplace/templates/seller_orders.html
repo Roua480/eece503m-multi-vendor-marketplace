@@ -2,10 +2,12 @@
 {% block title %}Seller orders{% endblock %}
 {% block workspace_content %}
   <div class="page-heading"><p class="eyebrow">PACKED WITH POSSIBILITY</p><h1>Seller orders</h1></div>
-  {% if unavailable %}
+  {% if page_invalid %}
+  <p role="alert">This page link is not valid. <a href="{{ url_for('order.list_seller.page') }}">Show your first orders</a>.</p>
+  {% elif unavailable %}
   <p role="alert">Your orders could not be loaded. <a href="{{ url_for('order.list_seller.page') }}">Try again</a>.</p>
   {% else %}
-  <p>Showing up to 100 orders for your products.</p>
+  <p>Showing up to 100 orders per page for your products.</p>
   <section class="products" aria-label="Seller orders">
     {% for card in cards %}{% set order = card.order %}
     <article class="seller-card">
@@ -31,7 +33,8 @@
       </form>
       {% endif %}
     </article>
-    {% else %}<div class="empty-state">{{ icon('box') }}<h3>Your orders will find a home here.</h3><p>You have no orders yet.</p></div>{% endfor %}
+    {% else %}{% if page_after %}<p>No more orders. <a href="{{ url_for('order.list_seller.page') }}">First orders</a></p>{% else %}<div class="empty-state">{{ icon('box') }}<h3>Your orders will find a home here.</h3><p>You have no orders yet.</p></div>{% endif %}{% endfor %}
   </section>
+  {% if next_after or (page_after and cards) %}<nav class="pager" aria-label="More orders">{% if page_after %}<a href="{{ url_for('order.list_seller.page') }}">First orders</a>{% endif %} {% if next_after %}<a href="{{ url_for('order.list_seller.page', after=next_after) }}" rel="next">Next orders</a>{% endif %}</nav>{% endif %}
   {% endif %}
 {% endblock %}

@@ -2303,3 +2303,25 @@ behavior, confirmed the original Low finding resolved, and found no new actionab
 security/correctness issue. It did not rerun these tests. Contracts/security/model
 source and PDF distinguish wire buffering from payload caps and retain historical
 results. PR #36 records current-head CI and review; no merge performed.
+
+## List pagination (December 1, 2026)
+
+The project brief says the Finance Officer "views all payments". Before this change the
+Finance payment list, Buyer order history and Seller order history returned only the
+first 100 rows by ID. They now share one keyset format (`marketplace/pagination.py`,
+contract in CONTRACTS.md): `?limit=` 1-100 and `?after=<last id>`, answered with
+`{"items": [...], "next_after": ...}`. The `/orders` and `/seller/orders` pages show a
+"Next orders" link. Implemented by Mhamad for all three lists at the team's request;
+Nour (Buyer orders) and Roua (Seller orders) review their lists.
+
+| Threat | Attack or request | Expected safe outcome | Named tests |
+| --- | --- | --- | --- |
+| Finance "view all payments" | 150 payments | Two pages (100 + 50); every payment once, in ID order | `test_coupons.py::test_finance_reaches_every_payment_page_by_page`, `test_page_size_and_an_exact_last_page` |
+| T01, T25 | Buyer or Seller pages past 100 orders; another user's order ID as `after` | Every owned order once; never a foreign order; the foreign ID is only a position | `test_order_pagination.py::test_every_owned_order_is_reachable_and_no_foreign_one_appears`, `test_a_foreign_order_id_as_cursor_reveals_nothing` |
+| T05, T14 | `limit=0`, `101`, `1.5`, `true`, `007`, a malformed or injected `after`, a repeated parameter | 422 `validation_error`; nothing listed | `test_coupons.py::test_invalid_page_requests_are_rejected`, `test_order_pagination.py::test_bad_page_parameters_are_rejected` |
+| T06 | A Buyer sends valid or invalid page parameters to the Finance list | 403 from the central guard before any page parsing | `test_coupons.py::test_page_parameters_never_bypass_the_finance_role` |
+| Consistency | A payment committed while Finance is between pages | No row already shown repeats; every later row is reached | `test_coupons.py::test_a_new_payment_between_pages_never_repeats_a_seen_row` |
+
+The existing owner-filter tests still prove that only 100 owned rows are loaded per page;
+the "next page?" check is an `EXISTS` query that loads no extra row. Product lists stay
+capped at 100.

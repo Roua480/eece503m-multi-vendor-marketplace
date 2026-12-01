@@ -2,14 +2,16 @@
 
 from pathlib import Path
 
-from flask import render_template, send_file
+from flask import render_template, request, send_file
 from flask_login import current_user
 from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 
 from marketplace.checkout_routes import order_json
 from marketplace.models import Order, Product, db
+from marketplace.pagination import paginate, parse_page
 from marketplace.policy import authorize, protected
+from marketplace.services.errors import ValidationError
 
 
 def register_seller_pages(app):
@@ -56,12 +58,12 @@ def register_seller_pages(app):
     @protected("order.list_seller")
     def seller_orders_page():
         try:
-            orders = db.session.scalars(
-                select(Order)
-                .where(Order.seller_id == current_user.id)
-                .order_by(Order.id)
-                .limit(100)
-            )
+            page = parse_page(request.args)
+        except ValidationError:
+            return render_template("seller_orders.html", page_invalid=True), 422
+        try:
+            own = select(Order).where(Order.seller_id == current_user.id)  # Owner filter first.
+            orders, next_after = paginate(db.session, own, Order.id, page)
             cards = [
                 {
                     "order": order_json(order),
@@ -69,7 +71,9 @@ def register_seller_pages(app):
                 }
                 for order in orders
             ]
-            return render_template("seller_orders.html", cards=cards)
+            return render_template(
+                "seller_orders.html", cards=cards, next_after=next_after, page_after=page.after
+            )
         except SQLAlchemyError:
             db.session.rollback()
             app.logger.error("Seller orders could not be loaded.")

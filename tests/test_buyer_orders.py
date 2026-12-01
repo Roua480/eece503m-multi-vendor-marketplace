@@ -67,7 +67,7 @@ def test_buyer_routes_require_buyer_authentication(client, orders, account, expe
 def test_history_returns_owned_orders_in_id_order_with_contract_fields(app, client, orders):
     login(client)
     response = client.get(BASE, query_string={"buyer_id": orders["other"], "status": "Paid"})
-    assert response.status_code == 200 and set(response.json) == {"items"}
+    assert response.status_code == 200 and set(response.json) == {"items", "next_after"}
     items = response.json["items"]
     assert [order["id"] for order in items] == sorted(orders[state] for state in STATES)
     assert {order["status"] for order in items} == set(STATES)
@@ -80,7 +80,7 @@ def test_history_returns_owned_orders_in_id_order_with_contract_fields(app, clie
 
     seller = app.test_client()  # This dual-role account owns the products sold.
     login(seller, "seller")
-    assert seller.get(BASE).json == {"items": []}
+    assert seller.get(BASE).json == {"items": [], "next_after": None}
     other = app.test_client()
     login(other, "unverified")
     assert [order["id"] for order in other.get(BASE).json["items"]] == [orders["foreign"]]
@@ -363,7 +363,7 @@ def test_orders_page_handles_empty_history_and_safe_load_error(client, monkeypat
     response = client.get("/orders")
     assert response.status_code == 200 and b"You have no orders yet." in response.data
 
-    def fail_history():
+    def fail_history(*args):
         raise SQLAlchemyError("private database failure")
 
     monkeypatch.setattr(buyer_order_routes, "_history", fail_history)

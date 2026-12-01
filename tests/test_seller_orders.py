@@ -113,7 +113,7 @@ def test_list_returns_only_own_orders_in_id_order_without_changing_state(app, cl
     login(client, "seller")
     expected = sorted(orders[state] for state in ("Paid", "Failed", "Shipped", "Delivered"))
     response = client.get(BASE + f"?seller_id={orders['users']['unverified']}&status=Paid")
-    assert response.status_code == 200 and set(response.json) == {"items"}
+    assert response.status_code == 200 and set(response.json) == {"items", "next_after"}
     assert [order["id"] for order in response.json["items"]] == expected
     assert {order["status"] for order in response.json["items"]} == {
         "Paid",
@@ -156,10 +156,12 @@ def test_owner_filter_and_limit_apply_before_order_materialization(app, client, 
 
     event.listen(Session, "loaded_as_persistent", observe)
     try:
-        response = client.get(BASE + f"?seller_id={orders['users']['unverified']}&limit=1000")
+        refused = client.get(BASE + f"?seller_id={orders['users']['unverified']}&limit=1000")
+        assert refused.status_code == 422 and loaded == []  # Cannot raise the 100 cap.
+        response = client.get(BASE + f"?seller_id={orders['users']['unverified']}")
     finally:
         event.remove(Session, "loaded_as_persistent", observe)
-    assert response.status_code == 200
+    assert response.status_code == 200 and response.json["next_after"] == own_ids[99]
     assert [order["id"] for order in response.json["items"]] == own_ids[:100]
     assert len(loaded) == 100 and set(loaded) == {orders["users"]["seller"]}
     other = app.test_client()

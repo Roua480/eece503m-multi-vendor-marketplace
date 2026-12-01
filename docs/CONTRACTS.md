@@ -59,7 +59,18 @@ configure shared rate-limit storage before scaling.
   responses. Stubs return 501 only after authorization; it is not a completed business response.
 - A missing order may receive the same generic 403 as an inaccessible order; do not reveal ownership.
 - All list routes return `{ "items": [...] }`, ordered by ID and capped at 100 entries.
-  Pagination can be added later through a coordinated contract change.
+- Paginated lists (December 1, 2026, agreed by Mhamad, Nour and Roua): Finance payments,
+  Buyer order history and Seller order history, as JSON and as the `/orders` and
+  `/seller/orders` pages. Shared helper: `marketplace/pagination.py`.
+  - Request: `?limit=` 1-100 (default 100, digits only) and `?after=<id>`, the last
+    item's ID from the previous page. A bad `limit` or `after`, or either sent twice,
+    is a 422 (`validation_error`; the pages answer 422 with a "not valid" message).
+    Other query parameters are ignored.
+  - Response: `{ "items": [...], "next_after": "<id>" | null }`, ordered by ID; null on
+    the last page. Each page is still capped at 100. The pages show a "Next orders" link.
+  - `after` is only a position (`WHERE id > after` after the owner filter); a foreign
+    ID reveals nothing. Inserts between requests never repeat a row already shown.
+  - Product lists (catalog, search, a Seller's products) stay capped at 100.
 
 ## Accounts, sessions, and separation of duties
 
@@ -471,9 +482,8 @@ the routes are in `marketplace/coupon_routes.py`. No schema or permission change
   must be later than `valid_from`; `max_uses` is 1–2,147,483,647. A duplicate code is 409,
   including a concurrent create that loses on the unique index.
 - The payment list returns the OpenAPI `Payment` fields only (IDs, status, amount,
-  currency, time), ordered by ID and capped at 100: no buyer contact data or address.
-  Known limitation: past 100 payments Finance sees only the first 100 by ID, so "view
-  all payments" needs the team's planned list pagination (a coordinated contract change).
+  currency, time), ordered by ID: no buyer contact data or address. It is paginated
+  (shared list format above), so Finance can view all payments, at most 100 per page.
 - `coupon_redeemed` is emitted only by the outermost commit; releasing a SAVEPOINT emits
   nothing. A rollback discards exactly the redemptions it undid: the outermost rollback
   discards all of them, a SAVEPOINT rollback only those recorded inside that SAVEPOINT

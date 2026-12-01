@@ -10,6 +10,7 @@ from werkzeug.exceptions import HTTPException
 from marketplace.audit import authorization_decision, order_state_change
 from marketplace.checkout_routes import order_json
 from marketplace.models import Order, User, db
+from marketplace.pagination import paginate, parse_page
 from marketplace.policy import authorize, protected
 from marketplace.services.errors import AuthorizationDenied, ConflictError, ValidationError
 from shared.http import error
@@ -55,10 +56,13 @@ def register_seller_orders(app, order_context):
     @app.get("/api/seller/orders", endpoint="order.list_seller")
     @protected("order.list_seller")
     def list_orders():
-        query = (
-            select(Order).where(Order.seller_id == current_user.id).order_by(Order.id).limit(100)
-        )
-        return jsonify(items=[order_json(order) for order in db.session.scalars(query)])
+        try:
+            page = parse_page(request.args)
+        except ValidationError as exc:
+            return error("validation_error", str(exc), 422)
+        own = select(Order).where(Order.seller_id == current_user.id)  # Owner filter first.
+        orders, next_after = paginate(db.session, own, Order.id, page)
+        return jsonify(items=[order_json(order) for order in orders], next_after=next_after)
 
     @app.get("/api/seller/orders/<order_id>", endpoint="order.view_seller")
     @protected("order.view_seller", order_context)

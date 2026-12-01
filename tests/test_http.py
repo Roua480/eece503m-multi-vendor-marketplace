@@ -204,7 +204,7 @@ def test_buyer_order_history_access_does_not_grant_staff_permissions(client):
     assert client.post(verify, json={}, headers=csrf(client)).status_code == 403
     assert client.post("/api/finance/coupons", json={}, headers=csrf(client)).status_code == 403
     response = client.get("/api/buyer/orders")
-    assert response.status_code == 200 and response.json == {"items": []}
+    assert response.status_code == 200 and response.json == {"items": [], "next_after": None}
 
 
 @pytest.mark.parametrize(
