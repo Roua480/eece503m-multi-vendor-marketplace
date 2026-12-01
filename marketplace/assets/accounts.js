@@ -67,7 +67,7 @@
       code.value = "";
       code.focus();
       submit.textContent = "Verify and sign in";
-      result.textContent = "Check your inbox for a code from login@souq.business.";
+      result.textContent = "Check your inbox for a code from login@souq.business. If you don’t see it, check Spam or Junk Email.";
     }
 
     registration.addEventListener("submit", event => {
