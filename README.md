@@ -3,25 +3,70 @@
 A Flask marketplace where independent Sellers list products and Buyers pay with
 simulated cards and platform coupons, plus a separate payment gateway simulator.
 Built by Joud, Zakaria, Roua, Abd Rahman, Mhamad and Nour for EECE 503M (Software
-Security). Each service has its own PostgreSQL database, and every request passes one
-central RBAC + ABAC policy module.
+Security). Each service has its own PostgreSQL database. Every marketplace route
+passes one central RBAC + ABAC policy module; the gateway authenticates internal
+charge requests separately.
 
-**Contents:** [Start](#start-in-one-command) ·
+**Deployed website: [https://souq.business](https://souq.business)**
+
+**Contents:** [Live site](#live-deployment) · [Local setup](#start-in-one-command) ·
 [Accounts](#demo-accounts-and-passwords) · [Products and coupons](#sample-products-coupons-and-test-cards) ·
 [Web interface](#buyer-and-seller-web-interface) · [API](#api-documentation-and-usage) ·
 [Tests](#tests) · [Documentation](#documentation-map) · [Team](#team-and-contributions)
 
+## Live deployment
+
+Souq is deployed at **[https://souq.business](https://souq.business)**. You can use
+it directly in your browser; Docker and a local installation are not required.
+Payments are simulated: use `TEST-APPROVE` or `TEST-DECLINE`, never real card details.
+
+To try the website:
+
+1. Click **Join Souq**, enter your details and create a Buyer account. If the form
+   shows **Send verification code**, enter a real email address you control, check
+   your inbox for the six-digit code, and complete signup in the same browser.
+2. Sign in if prompted. Click **Discover** to browse, then **Checkout** to choose
+   products from one Seller, check a coupon and pay with a test card.
+3. Click **My orders** to follow the order and confirm delivery after it is shipped.
+4. Under **Account**, apply to sell. After Admin verification, use **Seller
+   workspace** to publish products and **Seller orders** to enter tracking details.
+
+Admin and Finance features are API-only. The seeded credentials below describe a
+fresh **local** installation; they are not a promise of access to the hosted site.
+Existing accounts, product stock and coupon eligibility may differ on the live demo.
+
+Deployment automation is in
+[`.github/workflows/deploy-aws-demo.yml`](.github/workflows/deploy-aws-demo.yml).
+A successful CI push run on `main` triggers deployment of that exact tested revision
+to the AWS demo. The workflow uses GitHub OIDC, an archived release/checksum and AWS
+Systems Manager; [`scripts/deploy_aws_demo.sh`](scripts/deploy_aws_demo.sh) builds the
+services, backs up both databases, applies startup migrations and checks readiness.
+Host-specific environment/proxy settings and credentials remain outside the source
+tree. A fresh clone uses local Compose settings, not the hosted infrastructure.
+
 ## Start in one command
 
 You need Git, Python 3.12+ and Docker Desktop (Linux containers with Compose). Start
-Docker, clone this repository, open a terminal in its root and run:
+Docker Desktop and wait until its engine is running. Clone the repository and run
+these commands in PowerShell, Terminal or your shell:
+
+```sh
+git clone https://github.com/Roua480/eece503m-multi-vendor-marketplace.git
+cd eece503m-multi-vendor-marketplace
+python scripts/dev.py
+```
+
+If the repository is already cloned, open a terminal inside
+`eece503m-multi-vendor-marketplace` and run:
 
 ```sh
 python scripts/dev.py
 ```
 
 Then open **http://127.0.0.1:5000**. The first run downloads images and can take
-several minutes. The command:
+several minutes. Application dependencies run inside Docker; installing the Python
+requirements or Node.js on your computer is not necessary just to start the website.
+The command:
 
 1. creates a local `.env` with random secrets if none exists (it never overwrites one);
 2. builds both services and starts them with their two separate PostgreSQL databases;
@@ -38,14 +83,20 @@ docker compose logs -f      # live logs, including the JSON audit log
 docker compose down         # stop; database volumes are kept
 ```
 
-The smoke check buys one unit of a seeded product, and the seed never resets stock or
-coupon counters. To return to the exact seeded state shown below, remove the volumes and
-start again: `docker compose down -v`, then `python scripts/dev.py`.
+The smoke check buys one unit of a seeded product. The seed never resets passwords,
+stock, orders, uploaded images or coupon counters. The sample data below describes
+a fresh local database; use a dedicated disposable stack when a test needs an exact
+starting state.
 
-Only the marketplace is published, on `127.0.0.1:5000`. The gateway and both databases
+In local Compose, only the marketplace is published, on `127.0.0.1:5000`. The gateway and both databases
 have no host ports. Keep `.env` for as long as you keep the database volumes: the
 stored database passwords must continue to match. After pulling new code, run
 `python scripts/dev.py` again to rebuild and apply new migrations.
+
+If startup reports that `scripts/dev.py` cannot be found, check that your terminal
+is inside the cloned repository. If it reports a missing
+`dockerDesktopLinuxEngine` pipe, start Docker Desktop in Linux-container mode and
+wait for the engine before running the command again.
 
 ## Demo accounts and passwords
 
@@ -62,6 +113,8 @@ Local coursework fixtures only. **Every seeded account uses the password
 
 Finance Officer accounts come only from the seed; they cannot self-register. New
 visitors register as Buyers at `/register` (passwords are 12–128 characters).
+When signup email verification is enabled, registration requires the emailed code
+before the account is created; the default local setup leaves this option off.
 The seed is repeatable: `docker compose exec marketplace flask --app marketplace seed`
 adds missing fixtures without resetting passwords, stock, coupon counters or dates,
 and it never recreates the default Admin after its email was changed.
@@ -110,18 +163,21 @@ features are API-only, as the assignment specifies.
 | `/seller/orders` | Seller | Orders for own products with the shipping address; mark a Paid order Shipped with a tracking number |
 | `/api/docs` | Signed-in users | Link to the OpenAPI specification |
 
-A five-minute tour:
+A five-minute tour of a fresh local installation:
 
-1. As `buyer@demo.local`, open `/checkout`, set Demo Notebook to quantity 2, enter an
-   address, type `WELCOME10` and press **Check coupon and total** ($40.00 − $4.00 =
-   $36.00). Pay with `TEST-APPROVE`: the order is **Paid**.
+1. Click **Sign in** and use `buyer@demo.local` with the local demo password. Click
+   **Checkout**, set Demo Notebook to quantity 2, enter an address, type `WELCOME10`
+   and press **Check coupon and total** ($40.00 − $4.00 = $36.00). Choose
+   `TEST-APPROVE` and click **Pay**: the order is **Paid**.
 2. Start another order and pay with `TEST-DECLINE`: the order is **Failed** and stock is
    unchanged. Try `EXPIRED10`: it is refused before any payment.
-3. As `seller@demo.local`, open `/seller/orders`, enter a tracking number on the Paid
-   order and press **Mark shipped**. On `/seller`, create a Draft, edit it and publish it.
-4. Back as the Buyer, open `/orders`, expand **Order details** on the Shipped order and
+3. Click **Account**, then **Sign out everywhere**, and sign in as `seller@demo.local`.
+   Click **Seller workspace**, then **Seller orders**, enter a tracking number on the
+   Paid order and press **Mark shipped**. Under **My products**, create a draft,
+   optionally choose a product photo, edit it and click **Publish draft**.
+4. Back as the Buyer, click **My orders**, expand **Order details** on the Shipped order and
    press **Confirm delivery**: it becomes **Delivered**.
-5. As `unverified@demo.local`, open `/seller`: the Draft can be edited but there is no
+5. As `unverified@demo.local`, click **Seller workspace**: the Draft can be edited but there is no
    publish action until an Admin verifies the Seller (see the API section).
 
 Product photos are optional: still JPEG, PNG or WebP up to 3 MiB, 4096 pixels per side
@@ -203,9 +259,15 @@ gateway uses a separate server-only bearer token that never reaches the browser.
 - **Checkout integrity.** Prices, discounts and totals are computed on the server in
   integer cents. Stock and coupon use change only for an approved payment, in one
   transaction under row locks, and checkout requests carry an idempotency key.
+- **Signup email.** Configurable email ownership checks use Resend and browser-bound,
+  one-time six-digit codes. Codes expire after ten minutes; resends and guesses are
+  limited. Account creation succeeds only after verification when this mode is enabled.
+- **Order history.** Buyer/Seller orders and Finance payments support keyset pagination
+  with `limit` (1–100) and `after`, returning `items` and `next_after`. Order pages
+  expose navigation; product lists retain a 100-entry cap.
 - **Sessions.** Roles, verification and suspension are read from the database on every
   request. Sessions end after eight hours; logout, password change and suspension revoke
-  existing sessions immediately. All mutations require CSRF, and login, coupon checks
+  existing sessions immediately. Browser mutations require CSRF, and login, coupon checks
   and checkout are rate-limited.
 - **Audit log.** JSON lines on the marketplace's standard output
   (`docker compose logs marketplace`): logins, authorization decisions, payments, order
@@ -214,7 +276,7 @@ gateway uses a separate server-only bearer token that never reaches the browser.
 Known limits are recorded in the threat model (section 12) and [docs/SECURITY.md](docs/SECURITY.md): product
 lists return at most 100 entries (the Finance payment list and Buyer and Seller order
 history are paginated, 100 per page, with `?after=`), a charge whose order can never complete needs
-manual reconciliation, the demo runs over HTTP on localhost, and some operational
+manual reconciliation, local development uses HTTP while the hosted site uses HTTPS, and some operational
 decisions (log access and retention) are still open.
 
 ## Tests
@@ -235,8 +297,9 @@ migrated test databases** and run `python -m pytest -m postgres`. Never point te
 the demo databases. GitHub CI runs lint, both suites, migration checks and a Compose
 smoke test (`quality`, `postgres`, `compose-smoke`). `scripts/attack_checkout.py` runs
 the business-logic attacks against a running stack; run it only on a fresh stack
-(`docker compose down -v`, then `python scripts/dev.py`), because it uses up demo stock
-and coupons and waits for rate-limit windows. Test evidence per feature
+with its own disposable databases, because it uses up demo stock and coupons and
+waits for rate-limit windows. Do not run destructive attack tests against the hosted
+site or shared data. Test evidence per feature
 and threat is in [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md).
 
 ## Documentation map
@@ -256,17 +319,19 @@ implementation choices.
 
 ## Team and contributions
 
-| Member | Main area |
-| --- | --- |
-| Joud | Accounts, sessions, Admin operations, Buyer checkout and account pages, product images |
-| Zakaria | Project starter, central authorization, audit logging, startup, CI and integration |
-| Roua | Seller products and pages, shipping, inventory, storefront design, catalog visibility |
-| Abd Rahman | Checkout transaction, idempotency and recovery, marketplace migrations |
-| Mhamad | Coupons, Finance APIs, coupon preview |
-| Nour | Payment gateway charge handling and verified client, Buyer orders and delivery |
+| Member | Contributions | Representative implementation |
+| --- | --- | --- |
+| Joud | Buyer registration/account pages, session security, Admin operations, Buyer checkout/recovery UI, optional phone verification and secure product images | `marketplace/accounts.py`, `auth.py`, `phone.py`, `product_images.py`, `assets/accounts.js` |
+| Zakaria | Two-service starter, centralized RBAC/ABAC and configurable permission matrix, audit logging, one-command startup, CI and cross-feature integration | `marketplace/policy.py`, `audit.py`, `config/authorization.yaml`, `scripts/dev.py`, `.github/workflows/ci.yml` |
+| Roua | Seller product management and pages, inventory, order shipping, storefront design and suspended-Seller catalog visibility | `marketplace/product_routes.py`, `seller_order_routes.py`, `seller_pages.py`, `services/inventory.py`, templates |
+| Abd Rahman | Checkout orchestration and pricing, transactional stock/coupon updates, idempotency, recovery/lease fencing and marketplace migrations | `marketplace/services/checkout.py`, `checkout_input.py`, `pricing.py`, `checkout_routes.py`, `migrations/marketplace/` |
+| Mhamad | Coupon definitions, validity/discount/redemption rules, Finance APIs, Buyer coupon preview and Finance locked-actor recheck | `marketplace/services/coupons.py`, `coupon_routes.py` |
+| Nour | Independent payment gateway and charge persistence, signed-response verification/client, Buyer order history and delivery confirmation | `gateway/`, `shared/payments.py`, `marketplace/services/gateway_client.py`, `buyer_order_routes.py` |
 
 **[docs/CONTRIBUTIONS.md](docs/CONTRIBUTIONS.md) describes each member's contribution in
-detail**, with the code, tests and merged pull requests behind it.
+detail**, with the code, tests and merged pull requests behind it. The threat model
+is joint work by **Roua, Mhamad and Joud**, with every member contributing controls
+and evidence for their component; integration and review are shared team work.
 
 ## Development notes
 
@@ -295,6 +360,26 @@ Runtime pins are in `requirements.txt` and test tools in
 Work on a feature branch, open a pull request, review the actual diff
 yourself and in a separate AI review, and merge when `quality`, `postgres` and
 `compose-smoke` pass.
+
+### Optional signup email verification
+
+The current `main` supports email-verified public signup through Resend. Local
+Compose defaults to `REQUIRE_SIGNUP_EMAIL=false`, so the seeded/local walkthrough
+does not require email delivery. To enable verification, set
+`REQUIRE_SIGNUP_EMAIL=true` and a valid `RESEND_API_KEY` in the local `.env` or
+hosting secret configuration, then rebuild the marketplace service. Missing API
+configuration refuses startup when verification is enabled. Keep the API key out
+of Git; the sender is `Souq <login@souq.business>` and requires the corresponding
+verified sending domain in Resend.
+
+The signup form then shows **Send verification code**, **Email verification code**
+and **Resend code**. Complete it in the browser that requested the code. The email
+code is valid for ten minutes, has at most five failed attempts, and can be
+requested again after a one-minute cooldown. Successful verified signup signs the
+Buyer in. The API requests a code with `POST /api/auth/register/code` and submits
+`code` alongside the normal registration fields to `POST /api/auth/register`;
+both requests require CSRF. This feature sends signup codes, not password-reset
+or order-confirmation emails.
 
 ### Optional SMS verification
 
