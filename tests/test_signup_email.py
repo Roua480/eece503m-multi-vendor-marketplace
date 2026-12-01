@@ -1,3 +1,5 @@
+from types import SimpleNamespace
+
 from sqlalchemy import select
 
 from marketplace.models import User, db
@@ -48,3 +50,24 @@ def test_signup_code_expires_and_caps_guesses(app, client, monkeypatch):
     assert signup(client, "", REGISTRATION | {"code": "000042"}).status_code == 422
     clock[0] += 600
     assert signup(client, "", REGISTRATION | {"code": "000045"}).status_code == 422
+
+
+def test_send_failure_allows_same_browser_retry_without_leaking_provider_output(
+    app, client, monkeypatch
+):
+    app.config.update(REQUIRE_SIGNUP_EMAIL=True, RESEND_API_KEY="test-sending-key")
+    clock = [100_000]
+    monkeypatch.setattr("marketplace.signup_email.time", SimpleNamespace(time=lambda: clock[0]))
+    sent = []
+
+    def send(url, **kwargs):
+        sent.append(kwargs)
+        return SimpleNamespace(status_code=500 if len(sent) == 1 else 200, text="private")
+
+    monkeypatch.setattr("marketplace.signup_email.requests.post", send)
+    response = signup(client, "/code", {"email": "new@example.com"})
+    assert response.status_code == 503 and b"private" not in response.data
+    assert sent[0]["json"]["from"] == "Souq <login@souq.business>"
+    assert sent[0]["timeout"] == (3, 5)
+    clock[0] += 60
+    assert signup(client, "/code", {"email": "new@example.com"}).status_code == 202

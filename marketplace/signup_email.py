@@ -67,12 +67,12 @@ def issue_code(address):
     except IntegrityError:
         db.session.rollback()
         return "cooldown"
+    session["signup_email_nonce"] = nonce
     try:
         send_code(address, code)
     except requests.RequestException:
         current_app.logger.warning("Signup email delivery failed")
         return "unavailable"
-    session["signup_email_nonce"] = nonce
     return "sent"
 
 
