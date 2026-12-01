@@ -11,8 +11,9 @@ from werkzeug.exceptions import HTTPException, UnsupportedMediaType
 from marketplace.audit import authorization_decision, order_state_change
 from marketplace.checkout_routes import order_json
 from marketplace.models import Order, User, db
+from marketplace.pagination import paginate, parse_page
 from marketplace.policy import authorize, protected
-from marketplace.services.errors import AuthorizationDenied, ConflictError
+from marketplace.services.errors import AuthorizationDenied, ConflictError, ValidationError
 from shared.http import empty_json_body, error
 
 
@@ -24,9 +25,10 @@ def _order_context(order_id):
     return {"resource": db.session.scalar(_buyer_orders().where(Order.id == order_id))}
 
 
-def _history():
-    query = _buyer_orders().order_by(Order.id).limit(100)
-    return [order_json(order) for order in db.session.scalars(query)]
+def _history(page):
+    """One page of the Buyer's own orders (owner filter first, then the shared cursor)."""
+    orders, next_after = paginate(db.session, _buyer_orders(), Order.id, page)
+    return [order_json(order) for order in orders], next_after
 
 
 def _lock_actor(session, actor_id):
@@ -59,17 +61,28 @@ def register_buyer_orders(app):
     @protected("order.list_buyer")
     def orders_page():
         try:
-            orders = _history()
+            page = parse_page(request.args)
+        except ValidationError:
+            return render_template("buyer_orders.html", page_invalid=True), 422
+        try:
+            orders, next_after = _history(page)
         except SQLAlchemyError:
             db.session.rollback()
             app.logger.error("Buyer order history could not be loaded.")
             return render_template("buyer_orders.html", history_unavailable=True), 500
-        return render_template("buyer_orders.html", orders=orders)
+        return render_template(
+            "buyer_orders.html", orders=orders, next_after=next_after, page_after=page.after
+        )
 
     @app.get("/api/buyer/orders", endpoint="order.list_buyer")
     @protected("order.list_buyer")
     def list_orders():
-        return jsonify(items=_history())
+        try:
+            page = parse_page(request.args)
+        except ValidationError as exc:
+            return error("validation_error", str(exc), 422)
+        items, next_after = _history(page)
+        return jsonify(items=items, next_after=next_after)
 
     @app.get("/api/buyer/orders/<order_id>", endpoint="order.view_buyer")
     @protected("order.view_buyer", _order_context)

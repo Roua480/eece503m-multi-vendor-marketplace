@@ -14,8 +14,8 @@ merged in PR #36, and PR #37 integrated the threat-model corrections. Older
 branch-local, starter and integration-pending statements below describe dated
 work and are superseded by this summary and the later evidence entries.
 
-Remaining limitations include 100-entry list caps without pagination (including
-Finance payments and Buyer/Seller order history), manual T40 reconciliation,
+Remaining limitations include 100-entry caps on product lists (the Finance payment
+list and Buyer/Seller order history are paginated, 100 per page), manual T40 reconciliation,
 and the unresolved Section 12B operational decisions, including audit-log access
 and retention (T16/T25). Confirm final-head CI and live demo behavior before
 submission. See CONTRACTS.md and the threat model for the complete scope.

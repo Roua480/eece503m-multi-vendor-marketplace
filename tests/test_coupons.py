@@ -692,10 +692,10 @@ def test_finance_lists_payments_with_amounts_and_ids_only(app, client, ids):
     assert all(datetime.fromisoformat(p["created_at"]).utcoffset() == timedelta(0) for p in items)
 
 
-def test_payment_list_is_capped_at_100(app, client, ids):
+def add_payments(app, ids, number):
     with app.app_context():
         session = db.session()
-        for _ in range(105):
+        for _ in range(number):
             order = add_order(session, ids["buyer"], ids["seller"])
             session.add(
                 Payment(
@@ -703,13 +703,115 @@ def test_payment_list_is_capped_at_100(app, client, ids):
                 )
             )
         session.commit()
+        return sorted(session.scalars(select(Payment.id)))
+
+
+def read_all_pages(client, query=""):
+    """Follow next_after to the end; return every page's IDs in order."""
+    pages, after = [], None
+    while True:
+        separator = "&" if query else ""
+        url = "/api/finance/payments?" + query + (f"{separator}after={after}" if after else "")
+        response = client.get(url)
+        assert response.status_code == 200
+        assert _conforms(response.json, SCHEMAS["PaymentList"], SCHEMAS) == []
+        pages.append([payment["id"] for payment in response.json["items"]])
+        after = response.json["next_after"]
+        if after is None:
+            return pages
+        assert after == pages[-1][-1]
+        assert len(pages) < 50, "pagination must end"
+
+
+def test_finance_reaches_every_payment_page_by_page(app, client, ids):
+    """Project brief: the Finance Officer views ALL payments, not only the first 100."""
+    every = add_payments(app, ids, 150)
     login(client, "finance")
-    assert len(client.get("/api/finance/payments").json["items"]) == 100
+    pages = read_all_pages(client)
+    assert [len(page) for page in pages] == [100, 50]  # Each page is still capped at 100.
+    assert [payment for page in pages for payment in page] == every  # All, once, in order.
+
+
+def test_page_size_and_an_exact_last_page(app, client, ids):
+    every = add_payments(app, ids, 14)
+    login(client, "finance")
+    pages = read_all_pages(client, "limit=7")
+    assert [len(page) for page in pages] == [7, 7]  # No empty third page.
+    assert [payment for page in pages for payment in page] == every
+
+
+def test_a_new_payment_between_pages_never_repeats_a_seen_row(app, client, ids):
+    add_payments(app, ids, 10)
+    login(client, "finance")
+    first = client.get("/api/finance/payments?limit=5").json
+    add_payments(app, ids, 3)  # Committed while the officer is between pages.
+    seen, rest, after = [p["id"] for p in first["items"]], [], first["next_after"]
+    while after:
+        page = client.get(f"/api/finance/payments?limit=5&after={after}").json
+        rest += [p["id"] for p in page["items"]]
+        after = page["next_after"]
+    assert not set(seen) & set(rest)
+    assert seen + rest == sorted(seen + rest)
+    with app.app_context():
+        later = set(db.session.scalars(select(Payment.id).where(Payment.id > seen[-1])))
+    assert set(rest) == later  # Every row after the cursor, including new ones, is reached.
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "limit=0",
+        "limit=101",
+        "limit=-1",
+        "limit=1.5",
+        "limit=true",
+        "limit=abc",
+        "limit=",
+        "limit=007",
+        "limit=%205",
+        "after=not-an-id",
+        "after=",
+        "after=FFFFFFFF-FFFF-4FFF-BFFF-FFFFFFFFFFFF",
+        "after=00000000-0000-4000-8000-000000000000%27%20OR%201=1--",
+        "limit=5&limit=6",
+        "limit=5&after=00000000-0000-4000-8000-000000000000&after=",
+    ],
+)
+def test_invalid_page_requests_are_rejected(app, client, ids, query):
+    add_payments(app, ids, 2)
+    login(client, "finance")
+    response = client.get("/api/finance/payments?" + query)
+    assert response.status_code == 422
+    assert response.json["error"]["code"] == "validation_error"
+    assert "items" not in response.json
+
+
+def test_other_query_parameters_are_ignored(app, client, ids):
+    every = add_payments(app, ids, 3)
+    login(client, "finance")
+    response = client.get("/api/finance/payments?page=2&offset=100&buyer_id=x")
+    assert [p["id"] for p in response.json["items"]] == every
+
+
+def test_after_is_only_a_position_never_a_lookup(app, client, ids):
+    every = add_payments(app, ids, 3)
+    login(client, "finance")
+    low = client.get("/api/finance/payments?after=00000000-0000-4000-8000-000000000000").json
+    assert [p["id"] for p in low["items"]] == every and low["next_after"] is None
+    high = client.get("/api/finance/payments?after=ffffffff-ffff-4fff-bfff-ffffffffffff").json
+    assert high == {"items": [], "next_after": None}
+
+
+def test_page_parameters_never_bypass_the_finance_role(client):
+    login(client, "buyer")
+    valid = "/api/finance/payments?limit=1&after=00000000-0000-4000-8000-000000000000"
+    assert client.get(valid).status_code == 403  # The guard decides before any page parsing,
+    assert client.get("/api/finance/payments?limit=abc").status_code == 403  # so no 422 leaks.
 
 
 def test_empty_payment_list(client):
     login(client, "finance")
-    assert client.get("/api/finance/payments").json == {"items": []}
+    assert client.get("/api/finance/payments").json == {"items": [], "next_after": None}
 
 
 @pytest.mark.parametrize("account", ["buyer", "seller", "unverified"])

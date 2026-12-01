@@ -15,6 +15,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from marketplace.audit import emit
 from marketplace.auth import authorize_account
 from marketplace.models import Payment, User, db
+from marketplace.pagination import paginate, parse_page
 from marketplace.policy import protected
 from marketplace.services.coupons import (
     as_utc,
@@ -30,7 +31,6 @@ from shared.identifiers import utcnow
 # Team choice in CONTRACTS.md, owned by Mhamad: per source IP AND per Buyer account, so
 # rotating IP addresses does not reset one account's coupon-guessing budget.
 PREVIEW_RATE_LIMIT = "20 per minute"
-LIST_LIMIT = 100
 
 
 def _timestamp(value):
@@ -132,8 +132,14 @@ def register_coupons(app, checkout_context):
     @app.get("/api/finance/payments", endpoint="payment.list")
     @protected("payment.list")
     def payment_list():
-        payments = db.session.scalars(select(Payment).order_by(Payment.id).limit(LIST_LIMIT))
-        return jsonify(items=[payment_json(payment) for payment in payments])
+        # Every payment is reachable page by page (Finance "views all payments"), while
+        # one request still returns at most 100. Shared team format: see pagination.py.
+        try:
+            page = parse_page(request.args)
+        except ValidationError as exc:
+            return error("validation_error", _message(exc, "Invalid page request."), 422)
+        payments, next_after = paginate(db.session, select(Payment), Payment.id, page)
+        return jsonify(items=[payment_json(payment) for payment in payments], next_after=next_after)
 
     @app.post("/api/coupons/preview", endpoint="coupon.preview")
     @limiter.limit(PREVIEW_RATE_LIMIT)

@@ -314,6 +314,26 @@ paths:
       x-action: order.list_seller
       x-service: marketplace
       x-status: implemented
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 100
+        description: Page size, written as plain digits (no sign, decimal point or leading
+          zero); anything else is a 422.
+      - name: after
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        description: The next_after value of the previous page (lowercase ID); omit it
+          for the first page. Other query parameters are ignored.
       responses:
         '200':
           description: Rendered HTML page
@@ -336,7 +356,11 @@ paths:
         '415':
           $ref: '#/components/responses/Error'
         '422':
-          $ref: '#/components/responses/Error'
+          description: The page link (limit or after) is not valid.
+          content:
+            text/html:
+              schema:
+                type: string
         '429':
           $ref: '#/components/responses/Error'
         '500':
@@ -363,6 +387,26 @@ paths:
       x-action: order.list_buyer
       x-service: marketplace
       x-status: implemented
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 100
+        description: Page size, written as plain digits (no sign, decimal point or leading
+          zero); anything else is a 422.
+      - name: after
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        description: The next_after value of the previous page (lowercase ID); omit it
+          for the first page. Other query parameters are ignored.
       responses:
         '200':
           description: Rendered HTML page
@@ -385,7 +429,11 @@ paths:
         '415':
           $ref: '#/components/responses/Error'
         '422':
-          $ref: '#/components/responses/Error'
+          description: The page link (limit or after) is not valid.
+          content:
+            text/html:
+              schema:
+                type: string
         '429':
           $ref: '#/components/responses/Error'
         '500':
@@ -982,13 +1030,33 @@ paths:
     get:
       operationId: order_list_buyer_GET__api_buyer_orders
       summary: order.list_buyer
-      description: Returns the authenticated Buyer's orders, ordered by ID and capped at 100.
+      description: Returns the authenticated Buyer's orders, ordered by ID, one page of at most 100 at a time. Send the previous page's next_after as after; next_after is null on the last page.
       tags:
       - Nour
       x-owner: Nour
       x-action: order.list_buyer
       x-service: marketplace
       x-status: implemented
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 100
+        description: Page size, written as plain digits (no sign, decimal point or leading
+          zero); anything else is a 422.
+      - name: after
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        description: The next_after value of the previous page (lowercase ID); omit it
+          for the first page. Other query parameters are ignored.
       responses:
         '200':
           description: Successful operation
@@ -1133,6 +1201,26 @@ paths:
       x-action: order.list_seller
       x-service: marketplace
       x-status: implemented
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 100
+        description: Page size, written as plain digits (no sign, decimal point or leading
+          zero); anything else is a 422.
+      - name: after
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        description: The next_after value of the previous page (lowercase ID); omit it
+          for the first page. Other query parameters are ignored.
       responses:
         '200':
           description: Successful operation
@@ -1346,14 +1434,36 @@ paths:
       operationId: payment_list_GET__api_finance_payments
       summary: payment.list
       description: 'Finance Officer only (Admin is denied by RBAC). All recorded payments,
-        Approved and Declined, ordered by ID and capped at 100. Amounts and IDs only:
-        no buyer name, email, phone or shipping address. Implemented by Mhamad.'
+        Approved and Declined, ordered by ID, one page of at most 100 at a time. To read
+        the next page, send the previous page''s next_after as after; next_after is null
+        on the last page. Amounts and IDs only: no buyer name, email, phone or shipping
+        address. Implemented by Mhamad.'
       tags:
       - Mhamad
       x-owner: Mhamad
       x-action: payment.list
       x-service: marketplace
       x-status: implemented
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 100
+          default: 100
+        description: Page size, written as plain digits (no sign, decimal point or leading
+          zero); anything else is a 422.
+      - name: after
+        in: query
+        required: false
+        schema:
+          type: string
+          format: uuid
+          pattern: '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+        description: The next_after value of the previous page (lowercase ID). Omit it
+          for the first page. Other query parameters are ignored.
       responses:
         '200':
           description: Successful operation
@@ -3005,8 +3115,14 @@ components:
           items:
             $ref: '#/components/schemas/Payment'
           maxItems: 100
+        next_after:
+          type: string
+          format: uuid
+          nullable: true
+          description: Send as after to read the next page; null on the last page.
       required:
       - items
+      - next_after
     ChargeRequest:
       type: object
       additionalProperties: false
@@ -3195,8 +3311,14 @@ components:
           items:
             $ref: '#/components/schemas/Order'
           maxItems: 100
+        next_after:
+          type: string
+          format: uuid
+          nullable: true
+          description: Send as after to read the next page; null on the last page.
       required:
       - items
+      - next_after
     CheckoutResponse:
       type: object
       additionalProperties: false

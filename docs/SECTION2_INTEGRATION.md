@@ -217,6 +217,7 @@ commit and rerun affected flows if later changes land.
 
 Mhamad's locked Finance actor/session recheck and its denial evidence are in
 [PR #34](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/34) (Mhamad row above; Coupons and Finance evidence in
-ACCEPTANCE.md). The Finance list is capped at 100 payments. The group still needs to
+ACCEPTANCE.md). The Finance payment list is paginated, at most 100 per page (pagination
+evidence in ACCEPTANCE.md). The group still needs to
 decide audit log access and retention and record other section 12B decisions.
 T40 reconciliation remains manual for charges whose orders cannot complete.
