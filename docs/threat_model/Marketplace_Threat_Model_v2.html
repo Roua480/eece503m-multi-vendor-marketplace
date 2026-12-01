@@ -1841,5 +1841,6 @@ table.heat td .s { display: block; font-weight: 400; font-size: 6.8pt; color: #4
     <tr><td>Ownership and contributions</td><td><code>docs/<wbr>CONTRIBUTIONS.md</code></td></tr>
   </tbody>
 </table>
+<p>Hosted signup extension: <code>POST /api/auth/register/code</code> is restricted by Visitor RBAC and CSRF. Short-lived codes are bound to the email and browser session. Per-address, per-IP, and application sending limits constrain abuse (T15, T26).</p>
 </body>
 </html>

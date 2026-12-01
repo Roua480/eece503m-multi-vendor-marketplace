@@ -2328,3 +2328,7 @@ Nour (Buyer orders) and Roua (Seller orders) review their lists in the PR.
 The existing owner-filter tests still prove that only 100 owned rows are loaded per page;
 the "next page?" check is an `EXISTS` query that loads no extra row. Product lists stay
 capped at 100.
+
+### Hosted signup verification (T15, T26)
+
+The hosted signup tests cover code delivery requests, browser binding, expiry, guessing limits, and creation of a signed-in Buyer only after verification. Local coursework registration continues to use the original signup contract.

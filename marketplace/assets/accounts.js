@@ -39,7 +39,59 @@
   }
   attach("phone-start", "/api/auth/phone/verification", "POST", "Code sent. Enter the six-digit code within 10 minutes.");
   attach("phone-check", "/api/auth/phone/verification/check", "POST", "Phone verified. Coupon eligibility will be checked again at checkout.");
-  attach("registration", "/api/auth/register", "POST", "Account created. You can now sign in.");
+  const registration = document.getElementById("registration");
+  if (registration?.hasAttribute("data-verify-email")) {
+    const email = registration.elements.email;
+    const code = registration.elements.code;
+    const fields = document.getElementById("signup-code-fields");
+    const resend = document.getElementById("signup-resend");
+    const submit = registration.querySelector('button[type="submit"]');
+    let sentTo = "";
+    let busy = false;
+
+    async function run(action) {
+      if (busy) return;
+      busy = submit.disabled = resend.disabled = email.readOnly = true;
+      try { await action(); }
+      catch (error) { result.textContent = error.message; }
+      finally { busy = submit.disabled = resend.disabled = email.readOnly = false; }
+    }
+
+    async function sendCode() {
+      const address = email.value.trim();
+      await api("/api/auth/register/code", "POST", {email: address});
+      sentTo = address;
+      fields.hidden = false;
+      code.disabled = false;
+      code.required = true;
+      code.value = "";
+      code.focus();
+      submit.textContent = "Verify and sign in";
+      result.textContent = "Check your inbox for a code from login@souq.business.";
+    }
+
+    registration.addEventListener("submit", event => {
+      event.preventDefault();
+      return run(async () => {
+        if (!sentTo || email.value.trim() !== sentTo) {
+          await sendCode();
+          return;
+        }
+        await api("/api/auth/register", "POST", Object.fromEntries(new FormData(registration)));
+        location.assign("/");
+      });
+    });
+    email.addEventListener("input", () => {
+      if (!sentTo || email.value.trim() === sentTo) return;
+      sentTo = "";
+      fields.hidden = code.disabled = true;
+      code.required = false;
+      submit.textContent = "Send verification code";
+    });
+    resend.addEventListener("click", () => run(sendCode));
+  } else {
+    attach("registration", "/api/auth/register", "POST", "Account created. You can now sign in.");
+  }
   attach("password-change", "/api/auth/password", "PATCH", "Password updated. Other sessions have been signed out.");
   attach("seller-application", "/api/seller/application", "POST", "Application received. Your store must be verified before you can publish products.");
   document.getElementById("logout")?.addEventListener("click", async () => {

@@ -27,6 +27,7 @@ def install_rate_limits(app):
     routes = {
         "/login": "5 per minute",
         "/api/auth/login": "5 per minute",
+        "/api/auth/register/code": "5 per 15 minutes",
         "/api/checkout": CHECKOUT_RATE_LIMIT,
         "/api/checkout/retire": CHECKOUT_RATE_LIMIT,
         "/api/coupons/preview": PREVIEW_RATE_LIMIT,
@@ -59,6 +60,8 @@ def create_app(config=None):
     app = Flask(__name__, static_folder=None)
     app.config.from_mapping(
         SECRET_KEY=os.environ.get("SECRET_KEY"),
+        RESEND_API_KEY=os.environ.get("RESEND_API_KEY", ""),
+        REQUIRE_SIGNUP_EMAIL=os.environ.get("REQUIRE_SIGNUP_EMAIL") == "true",
         SQLALCHEMY_DATABASE_URI=os.environ.get("DATABASE_URL"),
         SQLALCHEMY_TRACK_MODIFICATIONS=False,
         SQLALCHEMY_ENGINE_OPTIONS={"pool_pre_ping": True},
@@ -77,6 +80,8 @@ def create_app(config=None):
     )
     if config:
         app.config.update(config)
+    if app.config["REQUIRE_SIGNUP_EMAIL"] and not app.config["RESEND_API_KEY"]:
+        raise RuntimeError("RESEND_API_KEY is required for email-verified signup")
     for name in ("SECRET_KEY", "SQLALCHEMY_DATABASE_URI"):
         if not app.config.get(name):
             raise RuntimeError(f"Required configuration missing: {name}")

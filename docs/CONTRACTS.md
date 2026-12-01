@@ -764,3 +764,7 @@ owned by Abd Rahman and merged in PR #29. The checkout/P3 context is unchanged s
 completed orders replay and unresolved keys reach the authoritative service.
 Coupon previews remain advisory. No new endpoint, grant, policy, model, migration,
 checkout lock or transaction behavior is introduced. T40 reconciliation stays manual.
+
+### Hosted Buyer email verification
+
+With `REQUIRE_SIGNUP_EMAIL=true`, a Visitor uses CSRF-protected `POST /api/auth/register/code` with an email, then includes the six-digit `code` in `POST /api/auth/register` from the same browser session. Successful verification creates the Buyer and a fresh session. Challenges expire after ten minutes and permit at most five guesses. Sending has a one-minute address cooldown, IP limit and application-wide limit. Local coursework mode retains signup with manual sign-in. Store `RESEND_API_KEY` only as a deployment secret.

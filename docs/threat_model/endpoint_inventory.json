@@ -84,6 +84,15 @@
     },
     {
       "method": "POST",
+      "path": "/api/auth/register/code",
+      "service": "marketplace",
+      "action": "auth.register",
+      "policies": [],
+      "owner": "Joud",
+      "status": "implemented"
+    },
+    {
+      "method": "POST",
       "path": "/api/auth/register",
       "service": "marketplace",
       "action": "auth.register",
@@ -425,7 +434,7 @@
       "method": "POST",
       "path": "/api/charges",
       "service": "gateway",
-      "action": "\u2014",
+      "action": "—",
       "policies": [],
       "owner": "Nour",
       "status": "implemented"
