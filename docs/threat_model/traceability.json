@@ -180,7 +180,7 @@
         "tests/test_product_images_postgres.py::test_image_write_after_a_real_lock_wait_rechecks_current_rows"
       ],
       "coverage": "PASS: copied-cookie logout, absolute expiry, current account mutations and PostgreSQL lock-wait revocation/expiry cases. Live Seller session returned 401 after suspension. Product-image cases also pass at this baseline; the image-specific trust boundary and limits are detailed in T43.",
-      "residual": "Closed for Finance by main PR #34 (merged 1 December 2026): coupon creation rechecks the freshly locked actor/session before writing, covered by tests/test_coupons.py::test_coupon_create_rechecks_the_locked_finance_actor and the PostgreSQL lock-wait tests, which pass in main CI. Revocation cannot undo payment already dispatched.",
+      "residual": "Closed for Finance by main PR #34 (merged 1 December 2026). This is post-baseline evidence, not part of the 5dd6962 run above: coupon creation rechecks the freshly locked actor/session before writing, covered by tests/test_coupons.py::test_coupon_create_rechecks_the_locked_finance_actor and the PostgreSQL lock-wait tests; main CI #142 passed on the merge commit 6c52fa7 (https://github.com/Roua480/eece503m-multi-vendor-marketplace/actions/runs/46539343923). Revocation cannot undo payment already dispatched.",
       "status": "Tested mitigation; Finance closed by PR #34",
       "passing_cases": {
         "tests/test_account_hardening.py::test_logout_revokes_copied_cookie_and_other_logins_but_not_other_accounts": 1,
@@ -429,7 +429,7 @@
         "tests/test_w4_real_gateway_postgres.py::test_section2_scenario_with_the_real_gateway"
       ],
       "coverage": "PASS: allowlisted payloads, exactly one locked denial and real charge-linked payment events. Captured live feature logs: 695 authorization decisions, no tested demo password/address/card labels.",
-      "residual": "OPEN: log reader/retention decision and durable tamper resistance. Finance coupon creation now audits exactly one final locked denial (PR #34). Early 429 is a throttle event before policy, not an authorization decision.",
+      "residual": "OPEN: log reader/retention decision and durable tamper resistance. Finance coupon creation now audits exactly one final locked denial (PR #34, post-baseline evidence; see T07). Early 429 is a throttle event before policy, not an authorization decision.",
       "status": "Partial; operational decisions open",
       "passing_cases": {
         "tests/test_audit.py::test_sensitive_payload_shapes_and_invalid_values_never_reach_sink": 16,
