@@ -92,7 +92,7 @@ def validate():
     assert inventory["operations"] == operations, "Endpoint inventory differs from OpenAPI/policy"
     for operation in operations:
         assert f"{operation['method']} {operation['path']}" in document
-    assert "Finance follow-up open" in document
+    assert "Finance closed by PR #34" in document
     assert "manual reconciliation" in document
     print(
         f"Validated {len(expected_ids)} threats, {references} test references and {len(operations)} operations."
