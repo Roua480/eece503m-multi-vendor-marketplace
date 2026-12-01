@@ -17,6 +17,16 @@ class Base(DeclarativeBase):
 db = SQLAlchemy(model_class=Base)
 
 
+class SignupCode(db.Model):
+    __tablename__ = "signup_codes"
+
+    email_key: Mapped[str] = mapped_column(db.String(64), primary_key=True)
+    nonce_digest: Mapped[str] = mapped_column(db.String(64))
+    code_digest: Mapped[str] = mapped_column(db.String(64))
+    issued_at: Mapped[int] = mapped_column(index=True)
+    attempts: Mapped[int]
+
+
 class User(UserMixin, db.Model):
     __tablename__ = "users"
     id: Mapped[str] = mapped_column(db.String(36), primary_key=True, default=new_id)

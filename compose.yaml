@@ -57,6 +57,8 @@ services:
       COUPON_REQUIRE_VERIFIED_PHONE: ${COUPON_REQUIRE_VERIFIED_PHONE:-false}
       ALLOW_DEMO_SEED: "true"
       COOKIE_SECURE: "false"
+      REQUIRE_SIGNUP_EMAIL: ${REQUIRE_SIGNUP_EMAIL:-false}
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
     depends_on:
       marketplace-db: {condition: service_healthy}
       gateway: {condition: service_healthy}

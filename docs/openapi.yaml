@@ -541,11 +541,63 @@ paths:
           $ref: '#/components/responses/Error'
       security:
       - cookieAuth: []
+  /api/auth/register/code:
+    post:
+      operationId: auth_register_POST__api_auth_register_code
+      summary: Send an email verification code for Buyer signup
+      description: When REQUIRE_SIGNUP_EMAIL is enabled, send a short-lived code bound to the initiating session and email.
+      tags: [Joud]
+      x-owner: Joud
+      x-action: auth.register
+      x-service: marketplace
+      x-status: implemented
+      security:
+      - csrfToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [email]
+              properties:
+                email:
+                  type: string
+                  maxLength: 254
+      responses:
+        '202':
+          description: Verification message accepted for delivery
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [verification_required]
+                properties:
+                  verification_required:
+                    type: boolean
+                    enum: [true]
+        '400':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
+        '415':
+          $ref: '#/components/responses/Error'
+        '422':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+        '503':
+          $ref: '#/components/responses/Error'
   /api/auth/register:
     post:
       operationId: auth_register_POST__api_auth_register
       summary: Register a Buyer account
-      description: Accept only the documented Buyer fields. Passwords are 12-128 characters and hashed with scrypt. Registration is limited to 10 per hour per IP.
+      description: Accept only the documented Buyer fields. Passwords are 12-128 characters and hashed with scrypt. Registration is limited to 10 per hour per IP. With REQUIRE_SIGNUP_EMAIL enabled, a valid session-bound code is required and success creates a fresh signed-in session.
       tags:
       - Joud
       x-owner: Joud
@@ -2886,6 +2938,10 @@ components:
       type: object
       additionalProperties: false
       properties:
+        code:
+          type: string
+          pattern: '^[0-9]{6}$'
+          description: Required only when REQUIRE_SIGNUP_EMAIL is enabled; omit in local demo mode.
         full_name:
           type: string
           minLength: 1

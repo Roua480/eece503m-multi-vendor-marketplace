@@ -2,7 +2,7 @@
 
 import re
 
-from flask import jsonify, render_template, request
+from flask import current_app, jsonify, render_template, request
 from flask_login import current_user
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -14,6 +14,7 @@ from marketplace.models import User, db
 from marketplace.policy import protected
 from marketplace.seed import DEMO_PASSWORD
 from marketplace.services.errors import AuthorizationDenied, ConflictError, ValidationError
+from marketplace.signup_email import consume_code, issue_code
 from shared.http import empty_json_body, error, valid_unicode_text
 
 
@@ -90,25 +91,63 @@ def register_accounts(app):
     @app.get("/register")
     @protected("auth.register")
     def registration_page():
-        return render_template("register.html")
+        return render_template(
+            "register.html", verify_email=current_app.config["REQUIRE_SIGNUP_EMAIL"]
+        )
+
+    @app.post("/api/auth/register/code")
+    @protected("auth.register")
+    @app.extensions["team_limiter"].limit("80 per day", key_func=lambda: "signup-email-global")
+    @handle
+    def registration_code():
+        if not current_app.config["REQUIRE_SIGNUP_EMAIL"]:
+            return error("not_found", "Email verification is not enabled.", 404)
+        status = issue_code(email(body({"email"})["email"]))
+        if status == "cooldown":
+            return error(
+                "rate_limited",
+                "Try again in a minute from the browser that requested the last code.",
+                429,
+            )
+        if status == "unavailable":
+            return error("email_unavailable", "Unable to send a code. Try again in a minute.", 503)
+        return jsonify(verification_required=True), 202
 
     @app.post("/api/auth/register")
     @protected("auth.register")
     @app.extensions["team_limiter"].limit("10 per hour")
     @handle
     def registration():
-        data = body({"full_name", "email", "phone", "password"})
+        verify_email = current_app.config["REQUIRE_SIGNUP_EMAIL"]
+        fields = {"full_name", "email", "phone", "password"}
+        data = body(fields | {"code"} if verify_email else fields)
+        full_name = text(data["full_name"], "name", 120)
+        address = email(data["email"])
+        phone = text(data["phone"], "phone", 32)
+        password = text(data["password"], "password", 128, 12, trim=False)
+        if verify_email:
+            code = data["code"]
+            if (
+                not isinstance(code, str)
+                or not re.fullmatch(r"[0-9]{6}", code)
+                or not consume_code(address, code)
+            ):
+                return error(
+                    "invalid_signup_code",
+                    "Invalid or expired code. Request a new code if needed.",
+                    422,
+                )
         user = User(
-            full_name=text(data["full_name"], "name", 120),
-            email=email(data["email"]),
-            phone=text(data["phone"], "phone", 32),
-            password_hash=generate_password_hash(
-                text(data["password"], "password", 128, 12, trim=False), method="scrypt"
-            ),
+            full_name=full_name,
+            email=address,
+            phone=phone,
+            password_hash=generate_password_hash(password, method="scrypt"),
             is_buyer=True,
         )
         db.session.add(user)
         db.session.commit()
+        if verify_email:
+            start_session(user)
         emit("account_registered", actor_id=user.id, resource_type="User", resource_id=user.id)
         return jsonify(user=user_json(user)), 201
 
