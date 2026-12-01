@@ -1,5 +1,27 @@
 # Implementation status
 
+## Current submission status
+
+Both Flask services, independent PostgreSQL databases/migration histories,
+Buyer/Seller interfaces and the required account, catalog, checkout, coupon,
+payment, order and authorization handlers are implemented. All 51 OpenAPI
+operations are marked `implemented`; no feature routes are currently registered
+as stubs. This describes implementation availability, not complete risk closure
+or passing CI on an eventual submission commit.
+
+Finance actor/session rechecks merged in PR #34. The product-image extension
+merged in PR #36, and PR #37 integrated the threat-model corrections. Older
+branch-local, starter and integration-pending statements below describe dated
+work and are superseded by this summary and the later evidence entries.
+
+Remaining limitations include 100-entry list caps without pagination (including
+Finance payments and Buyer/Seller order history), manual T40 reconciliation,
+and the unresolved Section 12B operational decisions, including audit-log access
+and retention (T16/T25). Confirm final-head CI and live demo behavior before
+submission. See CONTRACTS.md and the threat model for the complete scope.
+The [December 1 local validation](SUBMISSION_VALIDATION_2026-12-01.md) records
+the Docker/demo checks and their limitations.
+
 ## Finance revocation correction (December 1, 2026)
 
 User-requested follow-up on `codex/secure-product-images`: coupon creation now
@@ -8,7 +30,8 @@ inside the write transaction. Rejection is audited before returning 403 without
 creating a coupon. See ACCEPTANCE.md for current test evidence. The older
 threat-model baseline below predates this correction; its Finance-open labels
 are historical. Mhamad retains Finance ownership; this is a repository handoff,
-not a claim of external notification, independent review or merged-main CI.
+not a claim of external notification or review for this documentation cleanup.
+The correction subsequently merged in PR #34; see its linked evidence.
 
 
 ## Optional product image extension (December 1, 2026)
@@ -20,11 +43,12 @@ strict real-image decoding/re-encoding, metadata removal, size/pixel/rate/quota
 limits and atomic database storage in migration 0006. Existing product JSON
 writes, stock, checkout/payment and gateway behavior remain unchanged.
 See CONTRACTS.md for the image contract and ACCEPTANCE.md for exact validation
-and remaining limits. This feature is local and not a claim of merged main/CI.
+and remaining limits. That archive records local validation before the feature
+merged in PR #36; its results do not establish CI on a later submission commit.
 
-This repository is a tested STARTER, not the finished coursework application.
-OpenAPI describes the complete planned HTTP surface. `x-status: stub` means the
-route returns 501 after permission checks; validation/auth failures can occur first.
+The original starter status is historical. The current HTTP surface is
+implemented as summarized above. If a future operation is marked `x-status: stub`,
+it must return 501 after permission checks; no current operation has that status.
 
 ## Agreed security baseline
 
@@ -34,11 +58,12 @@ replaces the earlier shared model. See [SECURITY.md](SECURITY.md) and
 The November 30 PDF revision replaces its November 19 snapshot labels with
 code/test/coverage/owner rows and a shared tested implementation baseline. See
 [the final rerun and revision evidence](ACCEPTANCE.md#november-30-full-main-security-rerun-and-threat-model-revision).
-This changes documentation only: Finance's final locked actor/session recheck,
-operational decisions and T40 manual reconciliation remain open. Historical
+That November 30 documentation revision left Finance's final locked actor/session
+recheck open; PR #34 subsequently implemented it. Operational decisions and T40
+manual reconciliation remain open. Historical
 status notes below retain their original scope; no endpoint `x-status` changes.
 
-## Working foundation
+## Shared infrastructure and implemented services
 
 - Flask factories, separate SQLAlchemy metadata/databases, initial Alembic histories.
 - Docker Compose, generated local secrets, readiness probes, migrations and demo seed.
@@ -58,9 +83,9 @@ matrix, real database-backed route-gate tests, spoofed/stale attribute checks,
 per-policy HTTP error-path tests, validated event helpers and PostgreSQL fresh-state
 recheck tests. See [AUTHORIZATION_AUDIT.md](AUTHORIZATION_AUDIT.md) for code examples,
 test/demo commands and integration handoff. Route tests use test-only sentinels;
-they do not implement teammates' handlers or mark their 501 stubs complete.
+those policy-only tests alone do not establish feature-handler completion.
 
-Remaining Section 2 integration depends on owners adding audit calls after committed
+At the initial Section 2 handoff, integration depended on owners adding audit calls after committed
 feature operations, filtering owner lists, rechecking locked resources, and running
 final feature-level authorization/attack tests as the implementations land.
 
@@ -74,9 +99,9 @@ follow-ups. Mhamad's Finance-create actor recheck is implemented in
 [PR #34](https://github.com/Roua480/eece503m-multi-vendor-marketplace/pull/34) (locked actor plus central `authorize`; see the
 Coupons and Finance evidence in ACCEPTANCE.md).
 
-## Remaining feature work
+## Feature implementation and owner evidence
 
-| Owner | Not implemented in starter |
+| Owner | Implementation and validation status |
 | --- | --- |
 | Joud | Account/Admin/session and Buyer checkout UI merged in PR #12; final locked-denial audit in PR #14; durable-retirement recovery in PR #19; checkout response validation in PR #22. Includes logout revocation, absolute session age, account-aware throttling, Admin self-suspension protection and injection/tampering tests. [Final evidence index](ACCEPTANCE.md#joud-final-accountsession-and-checkout-evidence-november-29-2026) links merged work and later real-module integration results. CI must still be checked on the exact submission commit. |
 | Roua | **Product backend implemented**: own-product list/create/PATCH/publish JSON APIs in `marketplace/product_routes.py`, with strict fields, Draft creation, refreshed user/product locks, central policy rechecks, structured locked-session denial audit and post-commit operation audit (tests: `tests/test_product_api.py`, `tests/test_product_api_postgres.py`). **Seller order backend implemented** in `marketplace/seller_order_routes.py`: own-order list/detail and atomic Paid-to-Shipped with refreshed central rechecks, conditional write and post-commit state audit. Tests: `tests/test_seller_orders.py`, `tests/test_seller_orders_postgres.py`. **Seller HTML/UI implemented** in PR #20: `/seller` lists own drafts/published products and supports create/edit/publish; `/seller/orders` shows historical details and tracking with shipping forms. Both reuse the existing JSON mutation handlers and central policy for action hints. Escaping/owner/session tests: `tests/test_seller_pages.py`; browser-controller tests: `tests/seller_ui.test.cjs`. See Seller pages W5 evidence in ACCEPTANCE.md for executed checks and limits. **Inventory implemented** in `marketplace/services/inventory.py`; caller-owned Session/transaction, sorted row locks, refreshed reads and conditional stock decrement. Direct SQLite/PostgreSQL tests in `tests/test_inventory.py`; checkout integration uses real inventory and coupons. PostgreSQL execution status is recorded in ACCEPTANCE.md |
@@ -91,7 +116,7 @@ can still leave a charge without an order (T40). See [acceptance evidence](ACCEP
 for the real-HTTP cases alongside the existing fake-based regression suite.
 Admin first-login restrictions remain enforced; implemented bootstrap replaces both
 credentials and revokes older sessions before unlocking operations.
-API docs are downloadable and importable into Swagger/Postman; the starter docs page
+API docs are downloadable and importable into Swagger/Postman; the application docs page
 does not embed Swagger UI. Human approval-free merging is documented; enforcement
 depends on repository permissions/settings, not on files alone.
 
