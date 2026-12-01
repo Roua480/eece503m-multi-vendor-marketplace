@@ -1,7 +1,9 @@
 # EECE 503M Multi-vendor Marketplace
 
-Shared starter pack for Joud, Zakaria, Roua, Abd Rahman, Mhamad and Nour.
-This is a runnable foundation with full planned contracts, not the completed project.
+Flask marketplace and payment gateway simulator by Joud, Zakaria, Roua,
+Abd Rahman, Mhamad and Nour. Both services and the Buyer/Seller interfaces are
+implemented. Submission readiness depends on validation of the final commit and
+the remaining limitations recorded in the implementation status.
 **Start with [implementation status](docs/STATUS.md) and [shared contracts](docs/CONTRACTS.md).**
 
 ## Start in one command
@@ -65,7 +67,7 @@ The PDF governs requirements; contract files specify shared implementation choic
 | Member | Owner | Main area |
 | --- | --- | --- |
 | 1 | Joud | Accounts, Admin, Buyer checkout UI |
-| 2 | Zakaria | Authorization, audit, starter/CI/startup coordination |
+| 2 | Zakaria | Authorization, audit, CI/startup coordination |
 | 3 | Roua | Catalog, Seller pages, shipping, inventory |
 | 4 | Abd Rahman | Checkout and marketplace transaction/migration coordination |
 | 5 | Mhamad | Finance, coupons and redemption |
@@ -121,7 +123,7 @@ request bindings before creating an order.
 
 Visit `/login` to sign in with a demo account, then `/api/docs` for a link to the
 full OpenAPI file. Import `docs/openapi.yaml` into Swagger Editor/UI or Postman.
-The starter serves a simple docs page; an embedded Swagger UI is not included.
+The application serves a simple docs page; an embedded Swagger UI is not included.
 Endpoint specification does not imply implementation: inspect `x-status`.
 
 For JSON login, retain cookies, get `/api/auth/csrf`, then send its token in

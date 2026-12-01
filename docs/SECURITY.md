@@ -2,7 +2,9 @@
 
 The team's shared threat model is [Marketplace Threat Model v2](threat_model/Marketplace_Threat_Model_v2.pdf),
 revised December 1, 2026 against the tested implementation baseline recorded once
-in its section 1. The optional image extension is local, not a merged-main claim.
+in its section 1. The optional image extension subsequently merged in PR #36;
+PR #37 integrated the threat-model corrections. Historical local evidence does
+not establish CI on a later submission commit.
 It replaces the November 19 implementation snapshot and dated
 November 23 status statements while preserving threat IDs, original inherent-risk
 scores, shared authorship and implementation ownership. Earlier versions remain
@@ -78,7 +80,8 @@ Pillow's [verify/load API](https://pillow.readthedocs.io/en/stable/reference/Ima
 motivates verifying structure and reopening for full decoding rather than trusting
 MIME or a filename alone.
 
-Finance coupon creation's final locked actor/session recheck remains open.
+Finance coupon creation's final locked actor/session recheck is implemented
+and merged in PR #34; the historical Finance-open labels predate that fix.
 Log access/retention, runtime DB privilege, deployed TLS, supply-chain residuals
 and unique-human coupon eligibility are not marked accepted without a recorded
 team decision. T40 recovery is tested, but irrecoverable charges still need manual

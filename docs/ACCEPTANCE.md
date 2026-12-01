@@ -1,5 +1,8 @@
 # Acceptance backlog
 
+Current local Docker/demo evidence: [December 1 submission validation](SUBMISSION_VALIDATION_2026-12-01.md).
+This is separate from remote CI and the final submission-commit check.
+
 `Foundation` checks run now. `Feature` checks are required before final submission
 and are deliberately not represented by skipped or fake passing tests.
 
