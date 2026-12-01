@@ -162,3 +162,27 @@ def test_failed_commit_rolls_back_and_returns_safe_error(gateway_app, monkeypatc
     with gateway_app.app_context():
         assert not list(db.session.scalars(select(Charge)))
     assert charge(gateway_app, PAYLOAD).status_code == 200
+
+
+@pytest.mark.parametrize("chunked", [False, True])
+@pytest.mark.parametrize("offset", [-1, 0, 1])
+def test_gateway_payload_boundary_after_real_waitress_parsing(gateway_app, chunked, offset):
+    import json
+
+    from tests.test_startup_limits import parse_wire_body
+
+    limit = 64 * 1024
+    size = limit + offset
+    raw = json.dumps(PAYLOAD).encode()
+    raw += b" " * (size - len(raw))
+    parser = parse_wire_body(limit, raw, chunked=chunked)
+    assert parser.completed and parser.error is None
+    assert parser.headers["CONTENT_LENGTH"] == str(size)
+    forwarded = parser.get_body_stream().read()
+    parser.close()
+    response = gateway_app.test_client().post(
+        "/api/charges", data=forwarded, content_type="application/json", headers=AUTH
+    )
+    assert response.status_code == (413 if offset > 0 else 200)
+    with gateway_app.app_context():
+        assert len(list(db.session.scalars(select(Charge)))) == (0 if offset > 0 else 1)

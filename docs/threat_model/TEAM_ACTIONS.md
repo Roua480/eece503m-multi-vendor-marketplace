@@ -1,9 +1,35 @@
 # Implementing the agreed threat model
 
+December 1 Finance follow-up: the user requested correction of the confirmed
+in-flight revocation race. `coupon_routes.py` now locks/reloads the actor and
+uses `authorize_account` before creation. Current validation is recorded in
+ACCEPTANCE.md. Earlier W3/Finance-open labels refer to their dated baselines.
+Mhamad retains component ownership.
+
+
 Read [Marketplace Threat Model v2](Marketplace_Threat_Model_v2.pdf) before coding.
 This handoff points into that PDF; it adds no separate register or risk decisions.
-Section 9 gives threat owners; section 12A lists required open work W1-W6.
+The November 30 revision's section 9 gives actual code/tests, evidence layers and
+threat owners; section 12A records completed and still-open W1-W6 items.
 Ownership remains as assigned in [OWNERSHIP.md](../OWNERSHIP.md).
+
+December 1 user-authorized extension: Joud implements optional product images
+and T43 (decoder/upload boundary), with related T01/T07/T13/T14/T25/T26/T42 image
+cases. The current PDF section 1 and
+[image-feature evidence](evidence/2026-12-01-images/RUN.txt) record the local tested
+code baseline and limits. Roua retains product/Seller ownership; Zakaria central
+policy coordination and Abd Rahman marketplace head coordination remain unchanged.
+This is an explicit scope change to A6, not a new arbitrary-file/URL/shell feature.
+
+The shared full-main rerun is captured in
+[the evidence archive](evidence/2026-11-30/RUN.txt) and
+[acceptance evidence](../ACCEPTANCE.md#november-30-full-main-security-rerun-and-threat-model-revision).
+It does not imply each owner executed or approved that rerun. W1/W2/W4/W5/W6
+have current passing evidence. W3 remains partial because Mhamad's Finance
+coupon-create locked actor/session recheck and final denial evidence are open.
+T41/T42 are implemented mitigations. Section 12B operational decisions and
+irrecoverable T40 reconciliation remain explicit; older dated handoffs below
+retain their original execution scope.
 
 | Member | Required focus from the PDF |
 | --- | --- |

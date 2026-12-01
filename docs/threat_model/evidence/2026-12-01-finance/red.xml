@@ -1,0 +1,249 @@
+<?xml version="1.0" encoding="utf-8"?><testsuites name="pytest tests"><testsuite name="pytest" errors="0" failures="4" skipped="0" tests="4" time="43.664" timestamp="2026-12-01T09:17:48.825229+00:00" hostname="d12ef31225fb"><testcase classname="tests.test_coupons_postgres" name="test_finance_create_rechecks_after_actor_lock_wait[suspension]" time="11.505"><failure message="AssertionError: Finance POST did not wait for actor lock&#10;assert False&#10; +  where False = &lt;function _wait_for_user_row_waiter at 0x78b87b7af100&gt;(Engine(postgresql+psycopg://test:***@security-pg/finance_red))">world = {'app': &lt;Flask 'marketplace'&gt;, 'gateway': &lt;tests.checkout_fakes.FakeGateway object at 0x78b87baf49e0&gt;, 'buyers': ['891...3-d430-4ce3-86f9-aa5b3b52c3ce@example.test', ...], 'finance': '541ae7ca-9941-4387-97a2-7c274c43e14f@example.test', ...}
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x78b87b70d790&gt;
+change = 'suspension'
+
+    @pytest.mark.parametrize("change", ["suspension", "version", "role", "expiry"])
+    def test_finance_create_rechecks_after_actor_lock_wait(world, monkeypatch, change):
+        """A committed revocation wins over an already-authorized waiting POST."""
+        import json
+    
+        from marketplace import auth
+        from tests.test_checkout_postgres import _wait_for_user_row_waiter
+        from tests.test_coupons import definition
+    
+        app = world["app"]
+        client, token = _client(app, world["finance"])
+        code = "REVOKE" + uuid.uuid4().hex[:16].upper()
+        records, results, failures = [], [], []
+    
+        class Recorder:
+            def info(self, value):
+                records.append(json.loads(value))
+    
+        app.extensions["audit_logger"] = Recorder()
+        with client.session_transaction() as cookie:
+            issued = cookie["authenticated_at"]
+        clock = [issued]
+        monkeypatch.setattr(auth, "session_now", lambda: clock[0])
+        with app.app_context():
+            engine = db.engine
+            actor_id = db.session.scalar(select(User.id).where(User.email == world["finance"]))
+    
+        def create():
+            try:
+                response = client.post(
+                    "/api/finance/coupons",
+                    json=definition(code=code),
+                    headers={"X-CSRFToken": token},
+                )
+                results.append((response.status_code, response.json))
+            except BaseException as exc:
+                failures.append(exc)
+    
+        with engine.connect() as writer:
+            transaction = writer.begin()
+            writer.execute(select(User.id).where(User.id == actor_id).with_for_update())
+            values = {
+                "suspension": {"suspended": True},
+                "version": {"session_version": 2},
+                "role": {"is_finance": False, "is_admin": True},
+            }
+            if change != "expiry":
+                writer.execute(
+                    User.__table__.update().where(User.id == actor_id).values(**values[change])
+                )
+            thread = threading.Thread(target=create)
+            thread.start()
+            try:
+&gt;               assert _wait_for_user_row_waiter(engine), "Finance POST did not wait for actor lock"
+E               AssertionError: Finance POST did not wait for actor lock
+E               assert False
+E                +  where False = &lt;function _wait_for_user_row_waiter at 0x78b87b7af100&gt;(Engine(postgresql+psycopg://test:***@security-pg/finance_red))
+
+tests/test_coupons_postgres.py:460: AssertionError</failure></testcase><testcase classname="tests.test_coupons_postgres" name="test_finance_create_rechecks_after_actor_lock_wait[version]" time="10.602"><failure message="AssertionError: Finance POST did not wait for actor lock&#10;assert False&#10; +  where False = &lt;function _wait_for_user_row_waiter at 0x78b87b7af100&gt;(Engine(postgresql+psycopg://test:***@security-pg/finance_red))">world = {'app': &lt;Flask 'marketplace'&gt;, 'gateway': &lt;tests.checkout_fakes.FakeGateway object at 0x78b87b7c66c0&gt;, 'buyers': ['57e...5-3115-4a64-b760-9323c5119163@example.test', ...], 'finance': '59832563-0a9b-46a4-aa9d-335ba97b7a38@example.test', ...}
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x78b87b7d9b80&gt;
+change = 'version'
+
+    @pytest.mark.parametrize("change", ["suspension", "version", "role", "expiry"])
+    def test_finance_create_rechecks_after_actor_lock_wait(world, monkeypatch, change):
+        """A committed revocation wins over an already-authorized waiting POST."""
+        import json
+    
+        from marketplace import auth
+        from tests.test_checkout_postgres import _wait_for_user_row_waiter
+        from tests.test_coupons import definition
+    
+        app = world["app"]
+        client, token = _client(app, world["finance"])
+        code = "REVOKE" + uuid.uuid4().hex[:16].upper()
+        records, results, failures = [], [], []
+    
+        class Recorder:
+            def info(self, value):
+                records.append(json.loads(value))
+    
+        app.extensions["audit_logger"] = Recorder()
+        with client.session_transaction() as cookie:
+            issued = cookie["authenticated_at"]
+        clock = [issued]
+        monkeypatch.setattr(auth, "session_now", lambda: clock[0])
+        with app.app_context():
+            engine = db.engine
+            actor_id = db.session.scalar(select(User.id).where(User.email == world["finance"]))
+    
+        def create():
+            try:
+                response = client.post(
+                    "/api/finance/coupons",
+                    json=definition(code=code),
+                    headers={"X-CSRFToken": token},
+                )
+                results.append((response.status_code, response.json))
+            except BaseException as exc:
+                failures.append(exc)
+    
+        with engine.connect() as writer:
+            transaction = writer.begin()
+            writer.execute(select(User.id).where(User.id == actor_id).with_for_update())
+            values = {
+                "suspension": {"suspended": True},
+                "version": {"session_version": 2},
+                "role": {"is_finance": False, "is_admin": True},
+            }
+            if change != "expiry":
+                writer.execute(
+                    User.__table__.update().where(User.id == actor_id).values(**values[change])
+                )
+            thread = threading.Thread(target=create)
+            thread.start()
+            try:
+&gt;               assert _wait_for_user_row_waiter(engine), "Finance POST did not wait for actor lock"
+E               AssertionError: Finance POST did not wait for actor lock
+E               assert False
+E                +  where False = &lt;function _wait_for_user_row_waiter at 0x78b87b7af100&gt;(Engine(postgresql+psycopg://test:***@security-pg/finance_red))
+
+tests/test_coupons_postgres.py:460: AssertionError</failure></testcase><testcase classname="tests.test_coupons_postgres" name="test_finance_create_rechecks_after_actor_lock_wait[role]" time="10.600"><failure message="AssertionError: Finance POST did not wait for actor lock&#10;assert False&#10; +  where False = &lt;function _wait_for_user_row_waiter at 0x78b87b7af100&gt;(Engine(postgresql+psycopg://test:***@security-pg/finance_red))">world = {'app': &lt;Flask 'marketplace'&gt;, 'gateway': &lt;tests.checkout_fakes.FakeGateway object at 0x78b87b034b90&gt;, 'buyers': ['bfc...5-df96-4d17-bfcf-abef29b59ab5@example.test', ...], 'finance': '2f9cb846-5bb2-4bc5-bcfd-339d7eb37e0a@example.test', ...}
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x78b87b05fa10&gt;
+change = 'role'
+
+    @pytest.mark.parametrize("change", ["suspension", "version", "role", "expiry"])
+    def test_finance_create_rechecks_after_actor_lock_wait(world, monkeypatch, change):
+        """A committed revocation wins over an already-authorized waiting POST."""
+        import json
+    
+        from marketplace import auth
+        from tests.test_checkout_postgres import _wait_for_user_row_waiter
+        from tests.test_coupons import definition
+    
+        app = world["app"]
+        client, token = _client(app, world["finance"])
+        code = "REVOKE" + uuid.uuid4().hex[:16].upper()
+        records, results, failures = [], [], []
+    
+        class Recorder:
+            def info(self, value):
+                records.append(json.loads(value))
+    
+        app.extensions["audit_logger"] = Recorder()
+        with client.session_transaction() as cookie:
+            issued = cookie["authenticated_at"]
+        clock = [issued]
+        monkeypatch.setattr(auth, "session_now", lambda: clock[0])
+        with app.app_context():
+            engine = db.engine
+            actor_id = db.session.scalar(select(User.id).where(User.email == world["finance"]))
+    
+        def create():
+            try:
+                response = client.post(
+                    "/api/finance/coupons",
+                    json=definition(code=code),
+                    headers={"X-CSRFToken": token},
+                )
+                results.append((response.status_code, response.json))
+            except BaseException as exc:
+                failures.append(exc)
+    
+        with engine.connect() as writer:
+            transaction = writer.begin()
+            writer.execute(select(User.id).where(User.id == actor_id).with_for_update())
+            values = {
+                "suspension": {"suspended": True},
+                "version": {"session_version": 2},
+                "role": {"is_finance": False, "is_admin": True},
+            }
+            if change != "expiry":
+                writer.execute(
+                    User.__table__.update().where(User.id == actor_id).values(**values[change])
+                )
+            thread = threading.Thread(target=create)
+            thread.start()
+            try:
+&gt;               assert _wait_for_user_row_waiter(engine), "Finance POST did not wait for actor lock"
+E               AssertionError: Finance POST did not wait for actor lock
+E               assert False
+E                +  where False = &lt;function _wait_for_user_row_waiter at 0x78b87b7af100&gt;(Engine(postgresql+psycopg://test:***@security-pg/finance_red))
+
+tests/test_coupons_postgres.py:460: AssertionError</failure></testcase><testcase classname="tests.test_coupons_postgres" name="test_finance_create_rechecks_after_actor_lock_wait[expiry]" time="10.582"><failure message="AssertionError: Finance POST did not wait for actor lock&#10;assert False&#10; +  where False = &lt;function _wait_for_user_row_waiter at 0x78b87b7af100&gt;(Engine(postgresql+psycopg://test:***@security-pg/finance_red))">world = {'app': &lt;Flask 'marketplace'&gt;, 'gateway': &lt;tests.checkout_fakes.FakeGateway object at 0x78b87aa8d070&gt;, 'buyers': ['f8d...d-4e2a-4b2b-a08f-bc3a9637c58c@example.test', ...], 'finance': 'f3c607be-50f4-46c6-9b35-b7c1195cdb64@example.test', ...}
+monkeypatch = &lt;_pytest.monkeypatch.MonkeyPatch object at 0x78b87aa9e690&gt;
+change = 'expiry'
+
+    @pytest.mark.parametrize("change", ["suspension", "version", "role", "expiry"])
+    def test_finance_create_rechecks_after_actor_lock_wait(world, monkeypatch, change):
+        """A committed revocation wins over an already-authorized waiting POST."""
+        import json
+    
+        from marketplace import auth
+        from tests.test_checkout_postgres import _wait_for_user_row_waiter
+        from tests.test_coupons import definition
+    
+        app = world["app"]
+        client, token = _client(app, world["finance"])
+        code = "REVOKE" + uuid.uuid4().hex[:16].upper()
+        records, results, failures = [], [], []
+    
+        class Recorder:
+            def info(self, value):
+                records.append(json.loads(value))
+    
+        app.extensions["audit_logger"] = Recorder()
+        with client.session_transaction() as cookie:
+            issued = cookie["authenticated_at"]
+        clock = [issued]
+        monkeypatch.setattr(auth, "session_now", lambda: clock[0])
+        with app.app_context():
+            engine = db.engine
+            actor_id = db.session.scalar(select(User.id).where(User.email == world["finance"]))
+    
+        def create():
+            try:
+                response = client.post(
+                    "/api/finance/coupons",
+                    json=definition(code=code),
+                    headers={"X-CSRFToken": token},
+                )
+                results.append((response.status_code, response.json))
+            except BaseException as exc:
+                failures.append(exc)
+    
+        with engine.connect() as writer:
+            transaction = writer.begin()
+            writer.execute(select(User.id).where(User.id == actor_id).with_for_update())
+            values = {
+                "suspension": {"suspended": True},
+                "version": {"session_version": 2},
+                "role": {"is_finance": False, "is_admin": True},
+            }
+            if change != "expiry":
+                writer.execute(
+                    User.__table__.update().where(User.id == actor_id).values(**values[change])
+                )
+            thread = threading.Thread(target=create)
+            thread.start()
+            try:
+&gt;               assert _wait_for_user_row_waiter(engine), "Finance POST did not wait for actor lock"
+E               AssertionError: Finance POST did not wait for actor lock
+E               assert False
+E                +  where False = &lt;function _wait_for_user_row_waiter at 0x78b87b7af100&gt;(Engine(postgresql+psycopg://test:***@security-pg/finance_red))
+
+tests/test_coupons_postgres.py:460: AssertionError</failure></testcase></testsuite></testsuites>

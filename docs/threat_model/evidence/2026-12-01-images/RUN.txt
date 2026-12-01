@@ -1,0 +1,71 @@
+OPTIONAL PRODUCT IMAGES - DECEMBER 1, 2026 (BEIRUT)
+Tested code commit: 8aa6b11d0d67eba34a55b53156b03d90b81a9b35
+Local branch: codex/secure-product-images; not pushed or merged.
+
+Full fast suite: 1392 passed, 129 deselected, no failures/errors/skips.
+Full PostgreSQL suite: 129 passed, 1392 deselected, no failures/errors/skips.
+JavaScript controllers: 108 passed, no failures/skips.
+Total unique automated cases: 1629 passed.
+Fresh line coverage was not measured; the older main coverage is not a feature result.
+
+Live rebuilt Compose smoke passed. Attack checklist: 25/25 executed checks.
+The built-in Last Unit case was skipped because smoke bought the random fixture.
+Supplemental 33/33 checks include a new single-stock product and a real 201/409
+race, final stock zero, shipping/delivery, Admin and T42 suspension/reactivation.
+Automated Chromium image rehearsal: 15/15 checks: optional create photo, generic
+without photo, replacement, removal to illustration, image publication/catalog,
+Buyer checkout thumbnail, Draft read denial, wrong-role upload, missing CSRF,
+SVG refusal, declared-MIME spoof refusal, and no script errors.
+Image persistence across marketplace restart/reseed: 1/1 passed.
+Total live/browser/persistence checks: 25+33+15+1 = 74.
+
+Commands: python -m pytest -q -m 'not postgres'; python -m pytest -q -m postgres;
+node --test tests/account_ui.test.cjs tests/buyer_orders_ui.test.cjs tests/seller_ui.test.cjs tests/souq_theme.test.cjs;
+python scripts/build_styles.py --check; python -m pip check; python -m ruff check .;
+python -m ruff format --check .; scripts/smoke.py; scripts/attack_checkout.py;
+supplemental probes captured alongside the logs.
+
+Python 3.12.16, PostgreSQL 17, Pillow 13.0.0, Waitress single process/non-root
+appuser. Original working demo/database was not used. The isolated live stack
+used fresh source copied into the prewarmed dependency image after a slow Pillow
+package download; its pinned packages and app configuration match the project.
+This is not a new remote CI run or a claim that a complete cold-network canonical
+Docker dependency download was repeated. Normal Dockerfile installs the pinned
+Pillow requirement on rebuild. Both migration histories upgraded/checked and
+empty-test-database downgrade/upgrade passed. New marketplace head is 0006.
+
+Initial presentation regression failures were old inventory expectations for
+new image controls. Those explicit snapshots were updated without dropping
+original fields/constraints; targeted 35-case rerun and then the full 1392-case
+run passed. backend.xml is the final passing full run. No security control was
+removed or disabled; live probes retain CSRF and limiter windows.
+
+Upload-specific automated coverage includes actual JPEG/PNG/WebP decode,
+metadata/trailer stripping, format mismatch, active SVG/HTML/URL input, animation,
+truncation, compressed PNG text, side/pixel caps before load, byte/chunked body
+caps, role/ownership/P2, revocation/suspension after decode and real PG waits,
+quota races, atomic replacement/removal, deferred byte loading and DB byte caps.
+
+No public upload directory, original filename, raw file persistence or remote
+fetch. Normalized JPEG only, one row per product, <=512 KiB and <=100 per Seller.
+No antivirus or isolated native-decoder sandbox is claimed. Keep Pillow patched;
+rate storage is per-process and quotas are per Seller, not a distributed global
+capacity guarantee. T40, Finance recheck and prior operational risks remain open.
+No separate independent AI diff review or teammate approval is claimed.
+
+TRANSPORT SUPPLEMENT - DECEMBER 1
+Final code baseline: 5dd69624d92161d3edd286670a466890ac606806
+The application/image modules are unchanged from the full-suite code commit above.
+Only startup transport settings and three startup tests were added afterward.
+Targeted startup suite: 3/3 passed against real Waitress Adjustments. The rebuilt
+non-root stack rejected an oversized declared body with HTTP 413 before body
+bytes were sent; the existing normalized image remained unchanged/readable.
+Transport rejects may be native server responses before Flask audit/envelopes.
+Body bounds: marketplace 3 MiB, gateway 64 KiB; input spill threshold above cap;
+headers 32 KiB, connections 100, idle setting 30 s, no request lookahead.
+Total automated cases including supplement: 1632; total live checks: 75.
+This is a full 1392-case application run plus a 3-case startup supplement, not
+a second complete 1395-case application rerun after the startup-only change.
+
+Cleanup: all disposable image-test containers, networks and volumes created by this task were removed. Original demo stack/database retained. Documentation validator, lint/format and six endpoint contract checks passed; PDF text/layout checks passed.
+

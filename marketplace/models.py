@@ -5,7 +5,7 @@ from datetime import datetime
 from flask_login import UserMixin
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import CheckConstraint, ForeignKey, UniqueConstraint
-from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
 
 from shared.identifiers import new_id, utcnow
 
@@ -81,10 +81,27 @@ class Product(db.Model):
     price_cents: Mapped[int] = mapped_column(db.BigInteger)
     stock: Mapped[int] = mapped_column(db.Integer)
     status: Mapped[str] = mapped_column(db.String(16), default="Draft")
+    image: Mapped["ProductImage | None"] = relationship(
+        lazy="selectin", uselist=False, cascade="all, delete-orphan"
+    )
     __table_args__ = (
         CheckConstraint("price_cents >= 0", name="product_nonnegative_price"),
         CheckConstraint("stock >= 0", name="product_nonnegative_stock"),
         CheckConstraint("status IN ('Draft', 'Published')", name="product_status"),
+    )
+
+
+class ProductImage(db.Model):
+    """One bounded, re-encoded JPEG per product; never an uploaded filename/path."""
+
+    __tablename__ = "product_images"
+    product_id: Mapped[str] = mapped_column(
+        ForeignKey("products.id", ondelete="CASCADE"), primary_key=True
+    )
+    # Catalog queries load presence only, not the image bytes.
+    data: Mapped[bytes] = mapped_column(db.LargeBinary, deferred=True)
+    __table_args__ = (
+        CheckConstraint("length(data) BETWEEN 1 AND 524288", name="product_image_size"),
     )
 
 

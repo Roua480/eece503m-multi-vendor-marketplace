@@ -25,6 +25,7 @@ EXPECTED = {
     "product.list_own": {"Seller"},
     "product.create": {"Seller"},
     "product.update": {"Seller"},
+    "product.image_update": {"Seller"},
     "product.publish": {"Seller"},
     "checkout.create": {"Buyer"},
     "checkout.page": {"Buyer"},
@@ -47,6 +48,7 @@ EXPECTED = {
     "system.health": ALL,
 }
 CONDITIONAL = {
+    "product.image_update": ["P1", "P2"],
     "product.view": ["P1"],
     "product.create": ["P2"],
     "product.update": ["P1", "P2"],

@@ -1,5 +1,27 @@
 # Implementation status
 
+## Finance revocation correction (December 1, 2026)
+
+User-requested follow-up on `codex/secure-product-images`: coupon creation now
+locks/reloads the Finance actor and rechecks session and central authorization
+inside the write transaction. Rejection is audited before returning 403 without
+creating a coupon. See ACCEPTANCE.md for current test evidence. The older
+threat-model baseline below predates this correction; its Finance-open labels
+are historical. Mhamad retains Finance ownership; this is a repository handoff,
+not a claim of external notification, independent review or merged-main CI.
+
+
+## Optional product image extension (December 1, 2026)
+
+Implemented on `codex/secure-product-images` at the user's request: optional
+Seller create/add/replace/remove controls; catalog/checkout/Seller thumbnails;
+generic illustration when absent; protected image reads, central P1/P2 writes,
+strict real-image decoding/re-encoding, metadata removal, size/pixel/rate/quota
+limits and atomic database storage in migration 0006. Existing product JSON
+writes, stock, checkout/payment and gateway behavior remain unchanged.
+See CONTRACTS.md for the image contract and ACCEPTANCE.md for exact validation
+and remaining limits. This feature is local and not a claim of merged main/CI.
+
 This repository is a tested STARTER, not the finished coursework application.
 OpenAPI describes the complete planned HTTP surface. `x-status: stub` means the
 route returns 501 after permission checks; validation/auth failures can occur first.
@@ -9,8 +31,12 @@ route returns 501 after permission checks; validation/auth failures can occur fi
 The [November 21 threat model v2](threat_model/Marketplace_Threat_Model_v2.pdf)
 replaces the earlier shared model. See [SECURITY.md](SECURITY.md) and
 [team actions](threat_model/TEAM_ACTIONS.md) before implementing features.
-Its November 19 snapshot labels do not change the implementation status below;
-real-module evidence remains required. This replacement changes documentation only.
+The November 30 PDF revision replaces its November 19 snapshot labels with
+code/test/coverage/owner rows and a shared tested implementation baseline. See
+[the final rerun and revision evidence](ACCEPTANCE.md#november-30-full-main-security-rerun-and-threat-model-revision).
+This changes documentation only: Finance's final locked actor/session recheck,
+operational decisions and T40 manual reconciliation remain open. Historical
+status notes below retain their original scope; no endpoint `x-status` changes.
 
 ## Working foundation
 
@@ -324,3 +350,18 @@ T42_CATALOG_REVIEW.md for checks and limits.
 Real gateway/W4 evidence already exists in PRs #17/#26; a fresh combined browser
 rehearsal and CI on the final submission commit remain to be run. T40 unmatched
 charges still require same-key recovery or manual reconciliation.
+
+Integration update: main PR #34 now owns the Finance revocation correction. The
+combined branch preserves its FOR SHARE actor lock, central recheck and error
+rollback; the earlier local NO KEY UPDATE record is historical. Current-head CI
+and the PR review record cover integration, with both regression sets retained.
+
+
+## PR #36 inclusive body-limit correction (December 1)
+
+Waitress now reserves a bounded 64 KiB chunk-framing allowance plus one byte for
+its exclusive wire threshold. Flask's inclusive image 3 MiB and JSON 64 KiB
+payload caps remain unchanged. Exact-size declared/chunked payloads work; one
+extra payload byte is rejected without a write. Excessive chunk framing remains
+bounded and can return 413. The private spill threshold exceeds the wire envelope.
+Current regression evidence and CI are recorded in PR #36 and ACCEPTANCE.md.

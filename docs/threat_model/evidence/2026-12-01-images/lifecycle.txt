@@ -1,0 +1,36 @@
+Waiting for rate-limit window
+PASS: Seller creates dedicated race product
+PASS: Verified seller publishes dedicated race product
+PASS: Live last-unit race: one 201 and one 409
+PASS: Live last-unit race: stock ends at zero
+PASS: Another buyer cannot read the order
+PASS: Buyer cannot skip shipping and deliver a Paid order
+PASS: Buyer cannot invoke seller shipping
+PASS: Owning seller ships Paid order
+PASS: Repeated shipping cannot overwrite tracking
+PASS: Owning buyer confirms delivery
+PASS: Repeated delivery is rejected
+PASS: Delivered order persists and is readable by its buyer
+12/12 checks passed
+PASS: Default Admin is blocked before bootstrap
+PASS: Admin bootstrap replaces default credentials
+PASS: Admin cannot access Finance payments
+PASS: Admin cannot suspend itself
+PASS: Admin can suspend seller
+PASS: Suspension invalidates existing seller session
+PASS: T42: catalog/search hides suspended product 
+PASS: T42: catalog/search hides suspended product ?q=Notebook
+PASS: T42: direct product access returns 404
+PASS: T42: HTML hides suspended listing /
+PASS: T42: HTML hides suspended listing /?q=Notebook
+PASS: T42: HTML hides suspended listing /checkout
+PASS: T42: stale cart refused while seller suspended
+PASS: T42: no payment attempted and key retired
+PASS: T42: no new order
+PASS: T42: stock unchanged
+PASS: Admin can reactivate seller
+PASS: T42: reactivation restores listing
+PASS: T42: reactivation restores direct product detail
+PASS: T42: retired key cannot pay after reactivation
+PASS: T42: fresh checkout after reactivation succeeds with coupon
+33/33 lifecycle/Admin control checks passed

@@ -91,10 +91,11 @@ def test_unverified_drafts_and_action_hints_use_central_configuration(app, clien
     response = client.get("/seller")
     assert b"Unverified seller" in response.data and b"Private Draft" in response.data
     forms = Page(response.text).forms
-    assert {form["data-seller-form"] for form in forms} == {"create", "edit"}
+    assert {form["data-seller-form"] for form in forms} == {"create", "edit", "image"}
     assert all("publish" not in form["action"] for form in forms)
     app.extensions["policy_engine"].actions["product.update"]["roles"] = []
     app.extensions["policy_engine"].actions["product.create"]["roles"] = []
+    app.extensions["policy_engine"].actions["product.image_update"]["roles"] = []
     assert Page(client.get("/seller").text).forms == []
 
 

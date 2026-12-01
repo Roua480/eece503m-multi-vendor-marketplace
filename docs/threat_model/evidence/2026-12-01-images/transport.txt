@@ -1,0 +1,1 @@
+PASS: Waitress rejects oversized declared body with 413 before any upload bytes are sent; existing normalized image remains readable and unchanged

@@ -12,7 +12,21 @@ analysis, controls and implementation guidance are their joint contribution, sep
 from the individual implementation contributions below. Uploading the agreed
 document on behalf of the team does not imply sole authorship.
 
+November 30: Joud requested an AI-assisted final threat-model reconciliation.
+The PDF/source now link the shared full-main rerun to actual control code,
+named passing tests and owners, with corrected transport flows, decision states
+and final references. This evidence/documentation work preserves the shared
+authorship above and each member's implementation contributions below; it does
+not imply teammate approval or acceptance of the remaining risks.
+
 ## Individual contributions
+
+December 1 user-authorized image extension (Joud, AI-assisted, local branch):
+optional product-image upload/replace/remove UI, bounded canonical JPEG storage
+and serving, real decoder validation/metadata removal, P1/P2/session/CSRF checks,
+quota/rate limits, migration 0006 and security/concurrency/browser regressions.
+Roua's product/Seller ownership and previous contributions remain unchanged;
+this is not a claim that the branch has been merged or reviewed independently.
 
 | Member | Actual contribution recorded so far | Evidence |
 | --- | --- | --- |

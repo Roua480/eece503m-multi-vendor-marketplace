@@ -2107,3 +2107,196 @@ timeouts and response size limit provide no end-to-end deadline. Before
 serving traffic with migration 0005, drain
 in-flight requests, stop every pre-0005 checkout worker and preserve retirement
 tombstones. See the [single-version deployment requirement](../README.md#migrations).
+
+## November 30 full-main security rerun and threat-model revision
+
+The shared tested implementation commit is recorded once in section 1 of the
+revised [Marketplace Threat Model v2](threat_model/Marketplace_Threat_Model_v2.pdf).
+It was fetched from main and tested from a fresh archive in isolated containers,
+with independent disposable PostgreSQL databases and a separate rebuilt Compose
+stack. The [captured run](threat_model/evidence/2026-11-30/RUN.txt) preserves the
+exact commands/results and their execution scope. This documentation revision
+does not change application code, migrations, policy or endpoint status.
+
+| Executed check | Result and scope |
+| --- | --- |
+| Full fast Python suite, `python -m pytest -m "not postgres" --cov=marketplace --cov=gateway --cov=shared` | 1,347 passed; no failures/errors/skips; 95% combined backend line coverage. SQLite/HTTP/rendering/fault-injection cases retain their test-specific adapter scope. |
+| Full PostgreSQL suite, `python -m pytest -m postgres` | 123 passed; no failures/errors/skips. Includes real HTTP gateway tests on both databases and explicit fake-adapter PG cases. |
+| `node --test tests/account_ui.test.cjs tests/buyer_orders_ui.test.cjs tests/seller_ui.test.cjs tests/souq_theme.test.cjs` | 102 passed. These are controller tests, not a new manual browser rehearsal. |
+| Both Alembic histories | Fresh upgrade, schema-drift checks and empty-test-database downgrade/upgrade passed. |
+| Dependency consistency, Ruff lint/format, generated CSS | Passed. No external dependency advisory audit was performed. |
+| Live smoke | Passed: readiness, catalog, CSRF/login, account, policy denial, checkout and logout. |
+| Live `scripts/attack_checkout.py` | 25/25 executed checks passed. Its seeded last-unit case was skipped because smoke had bought that randomly selected item; this was not counted as a pass. |
+| Supplemental live probe | 33/33 passed, including creation/publication of a dedicated single-stock product and two-Buyer 201/409 race with final stock zero; Paid → Shipped → Delivered and denied state/ownership attacks; Admin and T42 suspension/reactivation controls. |
+| Focused logs/secrets/ports | Captured log sample excluded the tested demo password/address/card labels; generated local secret values were absent from tracked baseline files. Gateway/DB host ports were unpublished. This is not an exhaustive leakage audit. |
+
+Totals: **1,572 automated passes and 58 executed live checks**. The two categories
+remain separate. Deselected pytest marker groups ran in the other full suite.
+Temporary test containers/networks/volumes were removed; original demo data was
+not used. The archive contains JUnit results, command/live logs and the captured
+supplemental probe source, without `.env` or generated credentials.
+
+Shared checkout evidence is recorded once in PDF section 11 (S1–S4), using real
+inventory, coupons, production gateway client over HTTP and both PostgreSQL
+databases. `test_checkout_persists_signed_outcome_over_http[False]` and the W4
+Section 2 scenario verify a signed decline with coupon leaves stock and coupon
+use unchanged. `test_checkout_races_using_real_gateway` covers `last_unit`,
+`last_coupon`, `per_buyer_coupon` and `same_key`, asserting exactly one committed
+charge with the matching order/payment and exact resource effects. Named
+rollback/retry cases preserve payload binding and avoid duplicate charges.
+
+The revised PDF's 30 section-9 rows contain actual code, named tests, result,
+coverage, owner and limits. All **107 named references** were checked against
+source functions and captured passing JUnit cases. The 48-operation endpoint
+inventory is derived from OpenAPI and policy configuration; route/action/owner
+contract tests passed in the full run. Original inherent-risk scores and
+T01–T27/T40–T42 IDs are unchanged. The corrected DFD distinguishes HTTP,
+PostgreSQL connections, stdout and operator startup, retains the gateway as a
+team-built process, and includes optional external SMS. HTML is editable source
+for the same PDF; JSON inventories are supporting data, not another register.
+
+No whole-system security guarantee, new remote CI run, manual browser rehearsal,
+separate independent review of this documentation diff or teammate approval is
+claimed. W3 remains partial: Finance coupon creation's locked actor/session
+recheck and final denial evidence are open. T40 manual reconciliation, T27
+unique-human limitations, TLS, log/data access/retention, DB runtime privilege
+and image/supply-chain residual decisions remain explicit. This revision does
+not invent team risk acceptance. T41/C1 and both T42/C2 controls are implemented
+and tested rather than listed as unimplemented recommendations.
+
+Documentation revision checks: repository Ruff lint and formatting passed;
+`python scripts/validate_threat_model.py` validated all 30 rows, 107 named
+references and 48 operations; all six `tests/test_contract.py` cases passed.
+The PDF was rebuilt from HTML and checked for all named references, one shared
+baseline, no empty pages and no replacement characters, with print-layout
+overflow checks and visual inspection of the DFD and traceability layout.
+See [revision check output](threat_model/evidence/2026-11-30/REVISION_CHECKS.txt).
+The full runtime results above are the preceding main-baseline run, not a claim
+that documentation-only changes triggered a second full backend rerun.
+
+## December 1 optional product images
+
+User-requested implementation is on `codex/secure-product-images`, with the tested
+code commit recorded once in section 1 of the updated
+[threat model](threat_model/Marketplace_Threat_Model_v2.pdf). This is local feature
+work, not a claim of merge, teammate approval, independent AI diff review or
+remote CI. Existing product/Seller ownership is preserved; OWNERSHIP.md contains
+the cross-owner handoff and migration 0006 coordination note.
+
+| Validation | Result |
+| --- | --- |
+| Full `python -m pytest -q -m "not postgres"` | **1,392 passed**, 129 deselected, no failures/errors/skips in the final run. |
+| Full `python -m pytest -q -m postgres` | **129 passed**, 1,392 deselected, including real gateway regression and six new image lock/quota/atomicity cases. |
+| All four Node controller/theme suites | **108 passed**, including new raw-file, optional-create, remove/fallback, validation and uncertain-write tests. |
+| Both Alembic histories | Upgrade, drift check and empty-test-database downgrade/upgrade passed; marketplace head `0006_product_images`, gateway unchanged. |
+| Quality | pip check, Ruff lint/format and generated CSS check passed. Fresh line coverage was not measured for this feature. |
+| Live rebuilt isolated stack | Smoke passed; **25/25** executed checkout attacks plus **33/33** supplemental stock/workflow/Admin/T42 checks. Seeded stock race was skipped after smoke consumed it, then passed with a dedicated one-stock product. |
+| Automated Chromium image workflow | **15/15** checks passed: create with photo, generic without photo, replace, remove to illustration, publish/catalog/checkout rendering, private Draft read denial, wrong-role write, missing CSRF, SVG and MIME-spoof refusal, no script errors. |
+| Restart persistence | **1/1**: normalized image digest unchanged after marketplace restart and repeat seed. |
+
+Totals: **1,629 unique automated cases and 74 live/browser/persistence checks**.
+Captured results and probe sources are in
+[the image-feature archive](threat_model/evidence/2026-12-01-images/RUN.txt).
+Earlier failed presentation assertions expected the pre-image form inventory;
+the exact new optional/required file controls were added without dropping
+original inputs/constraints. The 35-case presentation rerun and final full run
+passed. Screenshots contain synthetic product photos only.
+
+`tests/test_product_images.py` covers real JPEG/PNG/WebP decode, EXIF/trailer
+stripping, active/non-image/URL input, MIME mismatch, animation, truncation,
+compressed PNG metadata, side/pixel checks before load, normal/chunked body caps,
+unchanged JSON limits, P1/P2/CSRF, revocation/ownership after decode, storage and
+rate quotas, atomic failed replacement, fixed headers and deferred BLOB reads.
+`tests/test_product_images_postgres.py` observes actual Seller-row lock waits
+before suspension/version/verification/ownership changes, quota contention and
+concurrent replace/remove. Existing checkout/gateway/stock tests still pass.
+
+The current model has 31 threats, including new T43 and its provisional inherent
+score, with 124 named passing references and 51 endpoint operations. Original
+threat IDs/scores are preserved. A6 is reopened specifically for raster uploads;
+no arbitrary uploaded file execution, user URL fetching or runtime shell is
+introduced. No filenames/original uploaded bytes are persisted. The live stack
+used fresh source over the prewarmed pinned-dependency image and ran non-root;
+a second complete cold-network canonical dependency download was not performed.
+The standard Dockerfile installs the new pinned Pillow dependency on rebuild.
+
+Metadata stripping is not visual-content redaction. Native decoder patching,
+single-process limiter/shared-store deployment and per-Seller rather than global
+capacity remain limits. T40, the Finance locked-recheck gap and previous team
+risk decisions are unchanged. No whole-system or absolute upload-security
+guarantee is claimed.
+
+Startup-only supplement after the full application run: three real-Waitress
+settings tests passed, then a rebuilt isolated stack returned 413 to an
+oversized Content-Length **before any body bytes were sent**. The existing
+normalized image remained readable and unchanged. Application/image modules
+were unchanged; this is the full 1,392-case run plus a three-case supplement,
+not a new complete 1,395-case run. Including this supplement there are **1,632
+automated passes and 75 live/browser/persistence/transport checks**. The final
+code baseline is recorded in the model and archive. Gateway/application body
+limits, non-spilling accepted-input thresholds, header/connection bounds and
+idle settings are now explicit in `scripts/start.py`.
+
+## December 1 Finance coupon-create revocation correction
+
+The user requested correction of the confirmed in-flight Finance revocation gap
+on `codex/secure-product-images`. `marketplace/coupon_routes.py` now locks and
+refreshes the current actor with PostgreSQL `FOR NO KEY UPDATE`, then uses the
+existing `authorize_account` session/central-policy helper before creation. The
+lock is held through commit; if revocation commits first, the POST returns 403
+and writes no coupon. If creation holds the lock first, revocation waits for its
+transaction. This ordering is the security boundary; it does not undo a committed
+coupon. No schema, permission grant or payload change is introduced.
+
+Real PostgreSQL evidence: **133 passed**, including four new parameterized cases
+of `tests/test_coupons_postgres.py::test_finance_create_rechecks_after_actor_lock_wait`:
+suspension, session-version revocation, Finance-role removal and absolute expiry
+while blocked on an independently held account lock. Each proves an actual lock
+wait, initial allow/final deny, correct actor ID, 403, no coupon and no
+`coupon_created` event. Existing same-account duplicate creates and the unique-index
+race remain passing. Both marketplace/gateway migration histories pass upgrade,
+drift check and empty-test downgrade/upgrade on disposable databases.
+
+All four new regressions **fail against the original route** (missing actor lock),
+and pass with the correction. During development the initial `FOR UPDATE` variant
+exposed a foreign-key lock interaction; the final `FOR NO KEY UPDATE` mode preserves
+revocation serialization while allowing foreign-key key-share checks. A test
+fixture was also corrected to retain a valid role when removing Finance.
+These intermediate failures are excluded from the final passing result.
+
+Evidence: `docs/threat_model/evidence/2026-12-01-finance/`, including passing
+PostgreSQL JUnit, expected-failing baseline JUnit and source SHA-256 values.
+The threat-model follow-up supplements its historical image baseline; it does not
+rewrite earlier captured results or imply independent review/latest-head CI.
+No destructive test used the running demo databases; no external notification
+was sent. Mhamad retains Finance ownership.
+
+Final full backend run: **1,395 passed**, 133 PostgreSQL cases deselected, in 552.47 seconds. Together with the separate 133 passing PostgreSQL cases, **1,528 Python tests passed** on the final application code. CSS generation, dependency consistency, Ruff lint/format and threat-model validation passed. UI code was unchanged; the earlier 108 UI passes are historical, not a fresh run here.
+
+Integration update: authenticated fetch found main 6c52fa7 with Finance PR #34.
+The combined branch preserves that merged Finance implementation (FOR SHARE,
+current session/central authorization and SQLAlchemy-error rollback), and keeps
+both sets of regression tests. The earlier NO KEY UPDATE results above are
+historical; current combined-head CI supplies integration validation.
+
+## PR #36 exact body-size boundary correction (December 1)
+
+Corrected Waitress's exclusive size threshold without raising application payload
+caps. The wire limit now includes a bounded 64 KiB framing margin plus one byte;
+Flask keeps inclusive 3 MiB image / 64 KiB JSON caps. Excessive framing remains
+rejected and the private input-spill threshold exceeds the complete wire envelope.
+
+Focused isolated run: **87 passed in 21.77 seconds** across startup/parser,
+product-image and gateway suites. Added **21** parameterized cases: both services
+accept full-size declared/normally chunked wire payloads; cap-1/cap/cap+1 reaches
+the application with correct decoded length; cap+1 returns 413 without a write;
+oversized wire envelopes and excessive one-byte chunk framing return 413.
+These tests use the pinned real Waitress parser, real image decoding, Flask
+handlers and disposable SQLite databases. PostgreSQL/full quality/smoke integration
+remains delegated to latest-head CI, not claimed by this focused run.
+
+The separate Codex reviewer inspected the actual fix and Waitress parser/task
+behavior, confirmed the original Low finding resolved, and found no new actionable
+security/correctness issue. It did not rerun these tests. Contracts/security/model
+source and PDF distinguish wire buffering from payload caps and retain historical
+results. PR #36 records current-head CI and review; no merge performed.

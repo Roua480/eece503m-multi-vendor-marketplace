@@ -3,7 +3,7 @@
 from pathlib import Path
 from uuid import UUID
 
-from flask import jsonify, render_template, request, send_file
+from flask import jsonify, render_template, request, send_file, url_for
 from sqlalchemy import select, text
 
 from marketplace.models import Order, Product, User, db
@@ -83,6 +83,7 @@ def product_json(product):
         "stock": product.stock,
         "status": product.status,
         "currency": "USD",
+        "image_url": url_for("product.image", product_id=product.id) if product.image else None,
     }
 
 
@@ -95,7 +96,8 @@ def register_routes(app):
     from marketplace.buyer_order_routes import register_buyer_orders
     from marketplace.checkout_routes import register_checkout
     from marketplace.coupon_routes import register_coupons
-    from marketplace.product_routes import register_products
+    from marketplace.product_images import register_product_images
+    from marketplace.product_routes import _product_context, register_products
     from marketplace.seller_order_routes import register_seller_orders
     from marketplace.seller_pages import register_seller_pages
 
@@ -103,6 +105,7 @@ def register_routes(app):
     register_accounts(app)
     register_coupons(app, checkout_context)
     register_products(app, product_json)
+    register_product_images(app, product_json, product_context, _product_context)
     register_seller_orders(app, order_context)
     register_buyer_orders(app)
     register_seller_pages(app)

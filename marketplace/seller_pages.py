@@ -39,6 +39,9 @@ def register_seller_pages(app):
                     "can_publish": authorize(
                         current_user, "product.publish", {"resource": product}
                     ).allowed,
+                    "can_image": authorize(
+                        current_user, "product.image_update", {"resource": product}
+                    ).allowed,
                 }
                 for product in products
             ]

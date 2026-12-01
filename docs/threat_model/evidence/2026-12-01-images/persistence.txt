@@ -1,0 +1,1 @@
+PASS: normalized product image survives marketplace restart and reseed

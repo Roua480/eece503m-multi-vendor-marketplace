@@ -1,0 +1,19 @@
+{
+  "event_counts": {
+    "authorization": 300,
+    "login_succeeded": 8,
+    "payment": 6,
+    "order_state_change": 8,
+    "sessions_revoked": 1,
+    "coupon_redeemed": 2,
+    "login_failed": 5,
+    "product_created": 1,
+    "product_published": 1,
+    "admin_operation": 4
+  },
+  "authorization_outcomes": {
+    "allow": 283,
+    "deny": 17
+  },
+  "sensitive_demo_values_found": []
+}

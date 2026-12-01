@@ -14,10 +14,14 @@
 
 {% macro money(cents) %}${{ '%d.%02d'|format(cents // 100, cents % 100) }}{% endmacro %}
 
-{% macro product_art(name='') %}
+{% macro product_art(name='', product=none) %}
 <div class="product-visual" aria-hidden="true">
+  {% if product and product.image %}
+  <img src="{{ url_for('product.image', product_id=product.id) }}" alt="" loading="lazy" decoding="async" width="1024" height="1024">
+  {% else %}
   {% if name == 'Demo Notebook' %}{% include 'visuals/notebook.svg' ignore missing %}
   {% else %}{% include 'visuals/parcel.svg' ignore missing %}{% endif %}
   <span class="image-note">Illustration</span>
+  {% endif %}
 </div>
 {% endmacro %}

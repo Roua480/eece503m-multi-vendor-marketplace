@@ -16,7 +16,9 @@
   <section class="create-product-panel" aria-labelledby="create-title">
     <h2 id="create-title">Create a draft</h2>
     <form data-seller-form="create" method="post" action="{{ url_for('product.create') }}">
-      <fieldset class="row g-3" disabled>{{ product_fields(grid=true) }}<button class="btn btn-primary">Create draft</button></fieldset>
+      <fieldset class="row g-3" disabled>{{ product_fields(grid=true) }}
+        <label class="form-label col-12">Product image (optional)<input class="form-control" type="file" name="image" accept="image/jpeg,image/png,image/webp"><small>JPEG, PNG, or WebP up to 3 MB. Without an image, your product uses the illustration.</small></label>
+        <button class="btn btn-primary">Create draft</button></fieldset>
       <p role="status" data-feedback></p>
     </form>
   </section>
@@ -26,7 +28,7 @@
   <section class="products" aria-label="Your listings">
   {% for card in cards %}{% set product = card.product %}
     <article class="seller-card">
-      {{ product_art(product.name) }}<h3>{{ product.name }}</h3><p class="order-text">{{ product.description }}</p>
+      {{ product_art(product.name, product) }}<h3>{{ product.name }}</h3><p class="order-text">{{ product.description }}</p>
       <p><strong class="status-badge badge" data-status="{{ product.status }}">{{ product.status }}</strong> &middot; {{ money(product.price_cents) }} USD &middot; {{ product.stock }} in stock</p>
       {% if card.can_edit %}
       <details><summary>Edit product</summary>
@@ -34,6 +36,20 @@
           <fieldset disabled>{{ product_fields(product) }}<button class="btn btn-primary">Save changes</button></fieldset>
           <p role="status" data-feedback></p>
         </form>
+      </details>
+      {% endif %}
+      {% if card.can_image %}
+      <details><summary>{{ 'Change image' if product.image else 'Add an image' }}</summary>
+        <form data-seller-form="image" data-method="PUT" method="post" action="{{ url_for('product.image_upload', product_id=product.id) }}">
+          <fieldset disabled><label class="form-label">Product image<input class="form-control" type="file" name="image" accept="image/jpeg,image/png,image/webp" required></label>
+            <p class="quiet-note">JPEG, PNG, or WebP up to 3 MB, 4096 pixels per side and 8 megapixels. Still images only.</p>
+            <button class="btn btn-primary">Save image</button></fieldset><p role="status" data-feedback></p>
+        </form>
+        {% if product.image %}
+        <form data-seller-form="remove-image" data-method="DELETE" method="post" action="{{ url_for('product.image_delete', product_id=product.id) }}">
+          <fieldset disabled><button class="btn btn-primary">Remove image and use illustration</button></fieldset><p role="status" data-feedback></p>
+        </form>
+        {% endif %}
       </details>
       {% endif %}
       {% if card.can_publish and product.status == 'Draft' %}

@@ -118,6 +118,7 @@ article { background: var(--surface); border: 1px solid var(--border); border-ra
 .product-card:hover { transform: translateY(-3px); box-shadow: 0 8px 24px rgb(72 47 102 / 9%); }
 .product-visual { position: relative; background: linear-gradient(130deg, var(--lavender), var(--surface-soft)); border-radius: 13px; overflow: hidden; aspect-ratio: 10 / 7; }
 .product-visual svg { width: 100%; height: 100%; display: block; }
+.product-visual img { width: 100%; height: 100%; display: block; object-fit: contain; background: var(--surface); }
 .product-card .product-visual { border-radius: 0; }
 .product-card:nth-child(3n + 2) .product-visual { background: linear-gradient(130deg, var(--sky), var(--surface-soft)); }
 .product-card:nth-child(3n) .product-visual { background: linear-gradient(130deg, var(--peach), var(--surface-soft)); }

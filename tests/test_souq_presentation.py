@@ -1,4 +1,4 @@
-"""Presentation regressions against the authorized, pre-redesign form inventory."""
+"""Original form regressions plus explicitly authorized optional image controls."""
 
 import json
 import re

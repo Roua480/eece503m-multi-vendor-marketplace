@@ -496,3 +496,75 @@ def test_finance_create_waiting_on_the_actor_lock_sees_the_committed_change(worl
     assert (rows[-1]["policy"], rows[-1]["reason"]) == expected
     assert rows[-1]["actor_id"] == finance_id
     assert rows[-1]["request_id"] == response.json["error"]["request_id"]
+
+
+@pytest.mark.parametrize("change", ["suspension", "version", "role", "expiry"])
+def test_finance_create_rechecks_after_actor_lock_wait(world, monkeypatch, change):
+    """A committed revocation wins over an already-authorized waiting POST."""
+    import json
+
+    from marketplace import auth
+    from tests.test_checkout_postgres import _wait_for_user_row_waiter
+    from tests.test_coupons import definition
+
+    app = world["app"]
+    client, token = _client(app, world["finance"])
+    code = "REVOKE" + uuid.uuid4().hex[:16].upper()
+    records, results, failures = [], [], []
+
+    class Recorder:
+        def info(self, value):
+            records.append(json.loads(value))
+
+    app.extensions["audit_logger"] = Recorder()
+    with client.session_transaction() as cookie:
+        issued = cookie["authenticated_at"]
+    clock = [issued]
+    monkeypatch.setattr(auth, "session_now", lambda: clock[0])
+    with app.app_context():
+        engine = db.engine
+        actor_id = db.session.scalar(select(User.id).where(User.email == world["finance"]))
+
+    def create():
+        try:
+            response = client.post(
+                "/api/finance/coupons",
+                json=definition(code=code),
+                headers={"X-CSRFToken": token},
+            )
+            results.append((response.status_code, response.json))
+        except BaseException as exc:
+            failures.append(exc)
+
+    with engine.connect() as writer:
+        transaction = writer.begin()
+        writer.execute(select(User.id).where(User.id == actor_id).with_for_update())
+        values = {
+            "suspension": {"suspended": True},
+            "version": {"session_version": 2},
+            "role": {"is_finance": False, "is_admin": True},
+        }
+        if change != "expiry":
+            writer.execute(
+                User.__table__.update().where(User.id == actor_id).values(**values[change])
+            )
+        thread = threading.Thread(target=create)
+        thread.start()
+        try:
+            assert _wait_for_user_row_waiter(engine), "Finance POST did not wait for actor lock"
+            if change == "expiry":
+                clock[0] = issued + app.config["AUTH_SESSION_MAX_AGE_SECONDS"]
+        finally:
+            transaction.commit()
+            thread.join(timeout=30)
+    assert not thread.is_alive() and not failures
+    assert results[0][0] == 403
+    assert results[0][1]["error"]["code"] == "forbidden"
+    with app.app_context():
+        assert db.session.scalar(select(Coupon.id).where(Coupon.code == code)) is None
+    decisions = [
+        r for r in records if r["event"] == "authorization" and r["action"] == "coupon.create"
+    ]
+    assert [r["decision"] for r in decisions] == ["allow", "deny"]
+    assert decisions[-1]["actor_id"] == actor_id
+    assert not any(r["event"] == "coupon_created" for r in records)

@@ -178,7 +178,15 @@ def test_seller_uses_bootstrap_grid_and_each_mutation_button_stays_with_its_inpu
     for form in page.forms:
         kind = form.get("data-seller-form")
         owned = [(tag, attrs) for tag, attrs, owner in page.controls if owner is form]
-        expected = set() if kind == "publish" else {"name", "description", "price_usd", "stock"}
+        expected = (
+            set()
+            if kind in {"publish", "remove-image"}
+            else {"image"}
+            if kind == "image"
+            else {"name", "description", "price_usd", "stock", "image"}
+            if kind == "create"
+            else {"name", "description", "price_usd", "stock"}
+        )
         assert {attrs["name"] for _, attrs in owned if "name" in attrs} == expected
         assert any(
             tag == "button" and attrs.get("type", "submit") == "submit" for tag, attrs in owned

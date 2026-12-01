@@ -1,0 +1,11 @@
+import socket,hashlib,json,urllib.request
+from pathlib import Path
+before=json.loads(Path('.local/product-images-tests/persistence-before.json').read_text())
+path='/api/seller/products/'+before['url'].split('/')[3]+'/image'
+with socket.create_connection(('127.0.0.1',5500),timeout=5) as connection:
+    connection.sendall(('PUT '+path+' HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: image/png\r\nContent-Length: 3145729\r\nConnection: close\r\n\r\n').encode())
+    response=connection.recv(4096)
+assert response.split(b'\r\n',1)[0].startswith(b'HTTP/1.1 413'),response[:100]
+with urllib.request.urlopen('http://127.0.0.1:5500'+before['url'],timeout=5) as response: raw=response.read()
+assert hashlib.sha256(raw).hexdigest()==before['sha256']
+print('PASS: Waitress rejects oversized declared body with 413 before any upload bytes are sent; existing normalized image remains readable and unchanged')

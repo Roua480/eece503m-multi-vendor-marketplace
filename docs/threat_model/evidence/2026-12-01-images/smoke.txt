@@ -1,0 +1,1 @@
+Compose smoke passed: readiness, catalog, CSRF, login, account, policy denial, checkout, logout.

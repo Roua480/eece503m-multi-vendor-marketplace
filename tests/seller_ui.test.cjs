@@ -12,15 +12,15 @@ function browser(fetch, kinds = ["create", "edit", "publish", "ship"]) {
     // Any HTML-writing regression fails the test, including malicious error replies.
     const feedback = { textContent: "", set innerHTML(value) { throw new Error("Unsafe HTML write"); } };
     return {
-      dataset: { sellerForm: kind, ...(kind === "edit" ? { method: "PATCH" } : {}) },
+      dataset: { sellerForm: kind, ...(kind === "edit" ? { method: "PATCH" } : kind === "image" ? { method: "PUT" } : kind === "remove-image" ? { method: "DELETE" } : {}) },
       action: kind === "create" ? "/api/seller/products" :
         kind === "ship" ? "/api/seller/orders/order-id/ship" :
-          "/api/seller/products/product-id" + (kind === "publish" ? "/publish" : ""),
-      elements: Object.fromEntries(Object.entries({
+          "/api/seller/products/product-id" + (kind === "publish" ? "/publish" : ["image", "remove-image"].includes(kind) ? "/image" : ""),
+      elements: { ...Object.fromEntries(Object.entries({
         name: '<script>alert("product")</script>',
         description: '</textarea><img src=x onerror=alert(1)>',
         price_usd: "12.05", stock: "3", tracking_number: '<script>alert("tracking")</script>',
-      }).map(([key, value]) => [key, { value }])),
+      }).map(([key, value]) => [key, { value }])), image: { files: [] } },
       fieldset, feedback,
       querySelector(selector) { return selector === "fieldset" ? fieldset : feedback; },
       addEventListener(event, handler) { assert.equal(event, "submit"); this.submit = () => handler({ preventDefault() {} }); },
@@ -191,5 +191,103 @@ test("network, server and malformed success never automatically replay an uncert
     assert.equal(calls, 1);
     assert.equal(ui.reloads, 0);
     assert.ok(ui.forms.every((form) => form.fieldset.disabled));
+  }
+});
+
+test("image upload sends raw bytes with CSRF and never serializes the filename", async () => {
+  let sent;
+  const file = { name: '../../private<script>.png', type: 'image/png', size: 123 };
+  const ui = browser(async (url, options) => {
+    sent = { url, options };
+    return { ok: true, json: async () => ({ product: { id: 'product-id', image_url: '/api/products/product-id/image' } }) };
+  }, ['image']);
+  ui.forms[0].elements.image.files = [file];
+  await ui.forms[0].submit();
+  assert.equal(sent.options.method, 'PUT');
+  assert.equal(sent.options.body, file);
+  assert.equal(sent.options.headers['Content-Type'], 'image/png');
+  assert.equal(sent.options.headers['X-CSRFToken'], 'seller-csrf');
+  assert.equal(sent.options.credentials, 'same-origin');
+  assert.equal(sent.options.redirect, 'error');
+  assert.ok(!JSON.stringify(sent.options.headers).includes(file.name));
+  assert.equal(ui.reloads, 1);
+});
+
+test("image removal sends DELETE without a body and confirms the illustration fallback", async () => {
+  let sent;
+  const ui = browser(async (_, options) => {
+    sent = options;
+    return { ok: true, json: async () => ({ product: { id: 'product-id', image_url: null } }) };
+  }, ['remove-image']);
+  await ui.forms[0].submit();
+  assert.equal(sent.method, 'DELETE');
+  assert.equal(sent.body, undefined);
+  assert.equal(sent.headers['Content-Type'], undefined);
+  assert.equal(ui.reloads, 1);
+});
+
+test("optional creation image uploads only after the draft is confirmed", async () => {
+  const calls = [];
+  const file = { name: 'photo.png', type: 'image/png', size: 123 };
+  const ui = browser(async (url, options) => {
+    calls.push({ url, options });
+    return { ok: true, json: async () => ({ product: { id: 'new-id', image_url: calls.length === 2 ? '/api/products/new-id/image' : null } }) };
+  }, ['create']);
+  ui.forms[0].elements.image.files = [file];
+  await ui.forms[0].submit();
+  assert.equal(calls.length, 2);
+  assert.equal(calls[0].options.method, 'POST');
+  assert.ok(!JSON.parse(calls[0].options.body).image);
+  assert.equal(calls[1].url, '/api/seller/products/new-id/image');
+  assert.equal(calls[1].options.method, 'PUT');
+  assert.equal(calls[1].options.body, file);
+  assert.equal(ui.reloads, 1);
+});
+
+test("an uncertain creation image cannot repeat an already-saved draft", async () => {
+  for (const failure of ['validation', 'network', 'malformed']) {
+    let calls = 0;
+    const ui = browser(async () => {
+      calls++;
+      if (calls === 1) return { ok: true, json: async () => ({ product: { id: 'created' } }) };
+      if (failure === 'network') throw new Error('lost response');
+      return { ok: failure === 'malformed', status: 422, json: async () => ({ product: { id: 'wrong' } }) };
+    }, ['create']);
+    ui.forms[0].elements.image.files = [{ type: 'image/jpeg', size: 123 }];
+    await ui.forms[0].submit();
+    assert.equal(calls, 2);
+    assert.match(ui.forms[0].feedback.textContent, /draft was saved/i);
+    assert.equal(ui.forms[0].fieldset.disabled, true);
+    await ui.forms[0].submit();
+    assert.equal(calls, 2);
+    assert.equal(ui.reloads, 0);
+  }
+});
+
+test("empty, oversized, unsupported and multiple files fail before product creation", async () => {
+  for (const files of [
+    [{ type: 'image/png', size: 0 }],
+    [{ type: 'image/png', size: 3 * 1024 * 1024 + 1 }],
+    [{ type: 'image/svg+xml', size: 100 }],
+    [{ type: 'image/png', size: 100 }, { type: 'image/png', size: 100 }],
+  ]) {
+    let calls = 0;
+    const ui = browser(async () => { calls++; }, ['create']);
+    ui.forms[0].elements.image.files = files;
+    await ui.forms[0].submit();
+    assert.equal(calls, 0);
+    assert.equal(ui.forms[0].fieldset.disabled, false);
+    assert.ok(ui.forms[0].feedback.textContent);
+  }
+});
+
+test("image size and media errors allow correction without rendering server text", async () => {
+  for (const status of [413, 415]) {
+    const ui = browser(async () => ({ ok: false, status, json: async () => ({ error: '<script>bad</script>' }) }), ['image']);
+    ui.forms[0].elements.image.files = [{ type: 'image/png', size: 100 }];
+    await ui.forms[0].submit();
+    assert.equal(ui.forms[0].fieldset.disabled, false);
+    assert.equal(ui.reloads, 0);
+    assert.ok(!ui.forms[0].feedback.textContent.includes('<script>'));
   }
 });

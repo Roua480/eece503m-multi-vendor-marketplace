@@ -1,0 +1,97 @@
+FULL MAIN PIPELINE AND SECURITY RERUN
+Date: November 30, 2026 (Beirut)
+Fetched origin/main commit: 7be5fba9d83b25b58ea1de41f00dfdcc6d52c876
+Fresh archive of this commit, fresh isolated databases and rebuilt Compose stack.
+Original working branch and demo stack unchanged.
+
+RESULTS
+Backend/HTTP/security: {'tests': 1347, 'failures': 0, 'errors': 0, 'skipped': 0}
+Real PostgreSQL: {'tests': 123, 'failures': 0, 'errors': 0, 'skipped': 0}
+JavaScript browser controllers: 102 passed, 0 failures, 0 skips.
+Total automated: 1572 passed.
+Combined backend line coverage: 95% (2582 statements, 123 missed).
+Compose HTTP smoke: passed.
+Live attack checklist: 25/25 executed checks passed.
+Additional live product/lifecycle/Admin/T42 checks: 33/33 passed.
+Total executed live checks: 58 passed.
+
+LIVE LAST-UNIT COVERAGE
+The stock race in the bundled attack script was skipped because the smoke test
+had already purchased the randomly selected seeded Last Unit product. It was
+then run explicitly with a new single-stock product created and published by
+the verified Seller. Two Buyers raced over HTTP: exactly one 201, one 409, final
+stock zero. Product creation and publication passed too. No stock-race coverage
+is claimed from the skipped built-in case.
+
+QUALITY AND DATABASES
+pip check, Ruff lint, Ruff formatting, generated CSS consistency: passed.
+Both independent Alembic histories: fresh upgrade, model/schema drift check,
+downgrade to base on empty test databases, and upgrade back to head passed.
+Python 3.12 test container used. No tests failed or were skipped in either
+selected full pytest suite; deselected tests ran in the other marker group.
+
+SECURITY AND BUSINESS FLOW
+Central RBAC/ABAC and fail-closed policy; trusted attributes and route coverage;
+account sessions, absolute expiry, revocation and suspension; Admin bootstrap,
+Finance separation and self-suspension denial; CSRF; input/money validation;
+escaping and safe errors; signed/bound gateway responses; real-gateway replay,
+rollback recovery and concurrency; coupon and stock contention; retirement and
+fencing; duplicate submit; rate limits; minimized responses and audit events.
+Live Paid -> Shipped -> Delivered succeeded. Wrong buyer, wrong role, skipped
+states and repeated transitions were refused. Login and checkout produced 429.
+Gateway and database host ports were not published; only test marketplace 5500.
+
+T42 FIX VERIFIED
+Seller suspension revokes the current Seller session. Suspended Seller products
+are hidden from HTML/JSON catalog/search, direct Buyer product access (404), and
+checkout selection. A stale cart is rejected with 403, payment_attempted=false
+and durable key retirement, without a new order or stock change. Reactivation
+restores visibility. The old key stays retired; a fresh checkout succeeds with
+the expected coupon-adjusted amount. PostgreSQL tests also cover suspension
+winning the Seller lock and checkout winning first, plus real-gateway races.
+The previously reported T42 finding on the older branch does not reproduce on
+this tested main commit. No new defect was detected by these executed checks.
+
+AUDIT AND SECRET CHECKS
+{
+  "event_counts": {
+    "authorization": 300,
+    "login_succeeded": 8,
+    "payment": 6,
+    "order_state_change": 8,
+    "sessions_revoked": 1,
+    "coupon_redeemed": 2,
+    "login_failed": 5,
+    "product_created": 1,
+    "product_published": 1,
+    "admin_operation": 4
+  },
+  "authorization_outcomes": {
+    "allow": 283,
+    "deny": 17
+  },
+  "sensitive_demo_values_found": []
+}
+Captured live logs were checked for the demo password, shipping address and card
+labels; none found. Generated local .env secret values were absent from main's
+tracked files, and .env is untracked. This is a focused scan, not an exhaustive
+secret or log-leak audit.
+
+LIMITS
+This is the local full automated suite and the stated live HTTP probes, not a
+complete penetration test. No manual browser rehearsal, remote GitHub CI rerun,
+external dependency advisory audit or broad web scanner was performed. External
+SMS delivery was disabled in this test stack; automated phone verification uses
+controlled providers. T40 cross-database charge-without-order recovery still
+requires same-key retry or manual reconciliation if recovery cannot complete.
+The demo uses localhost HTTP/non-Secure cookies; deployed TLS was not tested.
+Rate limits use single-process memory storage. These known limits were not
+removed by this run.
+
+EVIDENCE
+backend.xml/backend.txt, postgres.xml/postgres.txt, ui.txt, smoke.txt,
+attacks.txt, lifecycle.py/lifecycle.txt, audit-summary.json, compose-status.json.
+The container runner and source archive preserve the exact tested snapshot.
+
+Cleanup: all temporary containers, networks and database volumes created by this run were removed. Original demo stack remains running. No tracked files changed.
+

@@ -144,6 +144,13 @@ is disabled; the explicit CSS route is guarded too.
 Route-level authorization is necessary but cannot prevent a concurrent state change.
 For sensitive writes, reload/lock resources inside the transaction and call `authorize`
 again with those current database objects. No endpoint duplicates policy logic.
+Finance coupon creation takes a PostgreSQL `FOR SHARE` actor lock and refreshes its database
+state before `authorize_account`, holding that lock through commit. Suspension,
+session-version changes and role changes that commit first are observed; absolute
+expiry is checked after the wait. Final denials are audited and return 403 with
+no coupon write. If creation acquires the lock first, revocation waits for that
+transaction to finish. This adds no permission or HTTP payload change.
+
 List endpoints filter by the current owner in the SQL query; do not fetch all orders
 and return them because RBAC passed.
 
@@ -164,6 +171,69 @@ business data. API documentation requires a logged-in account. These routes all
 still call the central module. Expose no hidden debug routes or Flask debugger.
 
 ## Products and orders
+
+### Optional product images (user-authorized extension, December 1, 2026)
+
+This extends Roua's product flow at the user's request; Joud owns this image
+implementation. Existing JSON create/PATCH bodies remain unchanged. Product
+responses add read-only nullable `image_url`. A product without an image uses
+the existing illustration in catalog, checkout and Seller pages.
+
+- `PUT /api/seller/products/{product_id}/image` accepts **raw** JPEG, PNG or WebP
+  bytes with the matching `Content-Type` and `X-CSRFToken`; no multipart form,
+  filename, client owner, storage key or remote image URL is accepted. The body
+  cap is 3 MiB on this route only. Existing JSON/form limits remain 64 KiB.
+  These are inclusive application payload caps. Waitress counts chunk framing
+  and rejects at an exclusive threshold, so its wire limit is the service's
+  payload cap plus a bounded 64 KiB framing allowance plus one byte. This accepts
+  full-size Content-Length and normally chunked payloads; excessive framing can
+  still receive 413 even with a smaller payload. Flask retains the exact payload
+  caps and rejects oversized decoded bodies before business writes. Input spill
+  thresholds exceed the entire wire envelope; headers/connections/idle settings
+  remain bounded. Native transport 413s can precede Flask audit/error envelopes.
+- `DELETE` on the same path has no body and restores the illustration. Both
+  writes use the central `product.image_update` Seller grant with P1/P2, CSRF,
+  an early shared 10/min IP budget and a shared 30/hour Seller-account budget.
+  Unverified Sellers may change own Draft images; Published images require
+  current verification, as with existing product edits.
+- Decoder format must match declared MIME. Only single-frame images up to
+  4096 pixels/side and 8,000,000 pixels are accepted. Pillow verifies the
+  structure, reopens and fully decodes, applies orientation, resizes to at most
+  1024 pixels/side and copies pixels onto a fresh RGB canvas. Transparency is
+  flattened onto white. JPEG re-encoding strips EXIF/GPS, ICC, comments, original
+  filenames and appended content. SVG, GIF, other formats, animation, malformed
+  or truncated data and oversized PNG compressed metadata are rejected.
+- `product_images` stores one normalized JPEG per product (FK/PK with cascade),
+  with a database-enforced 1–524288-byte bound. Bytes are deferred from product
+  list queries. There are no public upload directories, user paths, original
+  file storage, shell commands or URL fetches. Existing DB volumes/backups
+  persist the images. Migration `0006_product_images` follows 0005; previously
+  merged revisions are unchanged. Gateway schema/commit behavior is unchanged.
+- After decoding, an exclusive current Seller lock serializes quota and account
+  changes, then a fresh product lock precedes a second central authorization
+  check. This uses the established user → product order and does not edit
+  stock/price. A Seller can keep images on at most 100 products (50 MiB of image
+  bytes); replacements and removals are atomic and failed writes keep the old
+  image. Business audit occurs after commit, with IDs/action only.
+- `GET /api/products/{product_id}/image` uses `product.view` and the exact product
+  visibility loader, including Draft ownership and T42 suspended-Seller rules.
+  No image returns 404. Successful responses are fixed `image/jpeg`, fixed
+  `product.jpg` disposition, `nosniff`, `no-store` and same-origin resource policy;
+  conditional cache responses never bypass current authorization. No arbitrary
+  filename enters a response header.
+- Seller UI optionally uploads after a **confirmed** draft creation, or replaces/
+  removes from the listing. If that separate upload fails, the draft stays saved
+  with its existing/fallback picture and the UI requires reload to avoid another
+  create submission. No automatic creation retry occurs after uncertainty.
+
+Threat-model assumption A6 is reopened for this raster-only upload surface.
+T43 covers untrusted image payload/decoder processing; T01/T06/T07/T13/T14/T16/
+T25/T26/T42 retain their meanings for ownership, revocation, CSRF, safe output,
+audit, metadata minimization, resource limits and image visibility. This is not
+antivirus scanning, proof of no decoder vulnerability, a distributed/global
+storage quota or a substitute for shared limiter storage when scaling.
+
+### Product metadata and order workflow
 
 Creation accepts name, description, integer `price_cents`, integer stock; status is
 always Draft. Product update accepts those editable fields only. Publishing has a
