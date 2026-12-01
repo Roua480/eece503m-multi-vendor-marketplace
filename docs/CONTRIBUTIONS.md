@@ -190,7 +190,7 @@ Test evidence per feature is in [ACCEPTANCE.md](ACCEPTANCE.md). Pull request num
 
 ## Shared work
 
-- **Threat model.** The agreed [Marketplace Threat Model v2](threat_model/Marketplace_Threat_Model_v2.pdf)
+- **Threat model.** The agreed [Marketplace Threat Model v2](threat_model/Marketplace_Threat_Model_v2.html)
   is joint work by Roua, Mhamad and Joud: the threat analysis, controls and guidance are
   theirs together, and uploading or rebuilding the document does not imply sole
   authorship. Every member supplied the code, tests and evidence for the threats in

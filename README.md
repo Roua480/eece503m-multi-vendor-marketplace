@@ -273,11 +273,10 @@ gateway uses a separate server-only bearer token that never reaches the browser.
   (`docker compose logs marketplace`): logins, authorization decisions, payments, order
   state changes and Admin operations, with no passwords, tokens or addresses.
 
-Known limits are recorded in the threat model (section 12) and [docs/SECURITY.md](docs/SECURITY.md): product
-lists return at most 100 entries (the Finance payment list and Buyer and Seller order
-history are paginated, 100 per page, with `?after=`), a charge whose order can never complete needs
-manual reconciliation, local development uses HTTP while the hosted site uses HTTPS, and some operational
-decisions (log access and retention) are still open.
+Part F of the [submission threat model](docs/threat_model/Souq_Threat_Model_Final.pdf)
+and [docs/SECURITY.md](docs/SECURITY.md) record residual risks. A charge whose order
+can never complete needs manual reconciliation. Local development uses HTTP, and
+the hosted site uses HTTPS. Log access and retention decisions remain open.
 
 ## Tests
 
@@ -307,7 +306,8 @@ and threat is in [docs/ACCEPTANCE.md](docs/ACCEPTANCE.md).
 | File | Purpose |
 | --- | --- |
 | [docs/openapi.yaml](docs/openapi.yaml) | Every endpoint: request, response, action, policies, owner |
-| [Threat model v2 (PDF)](docs/threat_model/Marketplace_Threat_Model_v2.pdf) | The security document: threats, controls and traceability to code and tests |
+| [Souq final threat model (PDF)](docs/threat_model/Souq_Threat_Model_Final.pdf) | Official submission security document, including the AWS demonstration deployment extension |
+| [Supporting threat model v2 (HTML)](docs/threat_model/Marketplace_Threat_Model_v2.html) | Original numbered sections and detailed traceability |
 | [docs/SECURITY.md](docs/SECURITY.md) | Entry point to the threat model and its evidence rules |
 | [docs/CONTRIBUTIONS.md](docs/CONTRIBUTIONS.md) | What each of the six members built |
 | [docs/CONTRACTS.md](docs/CONTRACTS.md) | Architecture, transaction rules and internal interfaces |
@@ -387,4 +387,5 @@ Phone verification and the one-coupon-per-verified-phone
 rule are off by default. Verification needs the three Twilio settings and
 `PHONE_IDENTITY_HMAC_KEY` shown in `.env.example`; the coupon rule also needs
 `COUPON_REQUIRE_VERIFIED_PHONE=true`. See [docs/CONTRACTS.md](docs/CONTRACTS.md) and
-appendix C of the threat model.
+[Appendix C of the supporting v2 model](docs/threat_model/Marketplace_Threat_Model_v2.html#appC)
+for SMS verification and checkout recovery.

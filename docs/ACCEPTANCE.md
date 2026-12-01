@@ -43,9 +43,13 @@ or SQLite test is not concurrency evidence. Use fixed clocks for coupon boundary
 
 ## Threat model v2 evidence
 
-Use the agreed [PDF](threat_model/Marketplace_Threat_Model_v2.pdf), sections 8-12,
+The numbered sections in this historical evidence refer to the supporting v2
+model. Use the [Souq final threat model](threat_model/Souq_Threat_Model_Final.pdf)
+as the official submission security document, including the AWS extension.
+
+Use the agreed [v2 model](threat_model/Marketplace_Threat_Model_v2.html#s8), sections 8-12,
 as the security baseline for A20. T01-T27 retain their meanings; T40-T42 are added.
-The old shared register is superseded. The PDF's historical evidence labels are
+The old shared register is superseded. The v2 model's historical evidence labels are
 not new test results, and section 12C recommendations remain optional.
 
 For each feature PR, append actual evidence here: PDF threat ID, attacker/request,
@@ -2117,7 +2121,7 @@ tombstones. See the [single-version deployment requirement](../README.md#migrati
 ## November 30 full-main security rerun and threat-model revision
 
 The shared tested implementation commit is recorded once in section 1 of the
-revised [Marketplace Threat Model v2](threat_model/Marketplace_Threat_Model_v2.pdf).
+revised [Marketplace Threat Model v2](threat_model/Marketplace_Threat_Model_v2.html#s1).
 It was fetched from main and tested from a fresh archive in isolated containers,
 with independent disposable PostgreSQL databases and a separate rebuilt Compose
 stack. The [captured run](threat_model/evidence/2026-11-30/RUN.txt) preserves the
@@ -2184,7 +2188,7 @@ that documentation-only changes triggered a second full backend rerun.
 
 User-requested implementation is on `codex/secure-product-images`, with the tested
 code commit recorded once in section 1 of the updated
-[threat model](threat_model/Marketplace_Threat_Model_v2.pdf). This is local feature
+[v2 threat model](threat_model/Marketplace_Threat_Model_v2.html#s1). This is local feature
 work, not a claim of merge, teammate approval, independent AI diff review or
 remote CI. Existing product/Seller ownership is preserved; OWNERSHIP.md contains
 the cross-owner handoff and migration 0006 coordination note.
