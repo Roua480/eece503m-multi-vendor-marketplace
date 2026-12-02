@@ -3,10 +3,11 @@
 from pathlib import Path
 from uuid import UUID
 
-from flask import jsonify, render_template, request, send_file, url_for
+from flask import abort, jsonify, render_template, request, send_file, url_for
 from sqlalchemy import select, text
 
 from marketplace.models import Order, Product, User, db
+from marketplace.pagination import paginate, parse_page
 from marketplace.policy import protected
 from marketplace.services.errors import ValidationError
 from shared.http import error, valid_unicode_text
@@ -158,8 +159,47 @@ def register_routes(app):
     @app.get("/")
     @protected("catalog.browse")
     def home():
-        products = list(db.session.scalars(published_query()))
-        return render_template("catalog.html", products=products)
+        seller_id = request.args.get("seller")
+        storefront = None
+        next_after = None
+        if seller_id is None:
+            products = list(db.session.scalars(published_query()))
+        else:
+            try:
+                page = parse_page(request.args)
+            except ValidationError as exc:
+                return error("validation_error", str(exc), 422)
+            products, next_after = paginate(
+                db.session,
+                public_products_query().where(Product.seller_id == seller_id),
+                Product.id,
+                page,
+            )
+            storefront = db.session.execute(
+                select(User.id, User.store_name).where(
+                    User.id == seller_id,
+                    User.is_seller.is_(True),
+                    User.seller_verified.is_(True),
+                    User.suspended.is_(False),
+                )
+            ).one_or_none()
+            if storefront is None:
+                abort(404)
+        seller_names = dict(
+            db.session.execute(
+                select(User.id, User.store_name).where(
+                    User.id.in_({product.seller_id for product in products}),
+                    User.suspended.is_(False),
+                )
+            ).all()
+        )
+        return render_template(
+            "catalog.html",
+            products=products,
+            seller_names=seller_names,
+            storefront=storefront,
+            next_after=next_after,
+        )
 
     @app.get("/assets/site.css")
     @protected("catalog.browse")

@@ -768,3 +768,5 @@ checkout lock or transaction behavior is introduced. T40 reconciliation stays ma
 ### Hosted Buyer email verification
 
 With `REQUIRE_SIGNUP_EMAIL=true`, a Visitor uses CSRF-protected `POST /api/auth/register/code` with an email, then includes the six-digit `code` in `POST /api/auth/register` from the same browser session. Successful verification creates the Buyer and a fresh session. Challenges expire after ten minutes and permit at most five guesses. Sending has a one-minute address cooldown, IP limit and application-wide limit. Local coursework mode retains signup with manual sign-in. Store `RESEND_API_KEY` only as a deployment secret.
+
+Public storefronts use `/?seller=<seller-id>` with the catalog policy. They show only Published products of the requested verified, active Seller. Use `after` and `limit` to page through that Seller's products. Missing or unavailable storefronts return 404.
