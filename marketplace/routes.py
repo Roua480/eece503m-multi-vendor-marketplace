@@ -15,6 +15,15 @@ from shared.http import error, valid_unicode_text
 ROOT = Path(__file__).resolve().parents[1]
 
 
+def requested_product_id():
+    """Only a canonical product UUID may carry through sign-in."""
+    value = request.args.get("product", "")
+    try:
+        return value if len(value) == 36 and str(UUID(value)) == value else None
+    except ValueError:
+        return None
+
+
 def product_context(product_id):
     from flask_login import current_user
 
@@ -126,18 +135,20 @@ def register_routes(app):
     def checkout_page():
         from flask_login import current_user
 
-        products = list(
-            db.session.scalars(
-                public_products_query()
-                .where(
-                    Product.seller_id != current_user.id,
-                    Product.stock > 0,
-                )
-                .order_by(Product.id)
-                .limit(100)
-            )
+        product_id = requested_product_id()
+        query = public_products_query().where(
+            Product.seller_id != current_user.id, Product.stock > 0
         )
-        return render_template("checkout.html", products=products)
+        if product_id:
+            query = query.order_by((Product.id == product_id).desc())
+        products = list(db.session.scalars(query.order_by(Product.id).limit(100)))
+        selected_id = product_id if any(item.id == product_id for item in products) else None
+        return render_template(
+            "checkout.html",
+            products=products,
+            selected_id=selected_id,
+            product_unavailable="product" in request.args and selected_id is None,
+        )
 
     @app.get("/healthz")
     @protected("system.health")
@@ -272,7 +283,12 @@ def register_routes(app):
         emit("login_succeeded", actor_id=user.id)
         # Normal browser logins land on the storefront. Bootstrap-restricted
         # Admins retain the permitted profile endpoint until credentials change.
-        return redirect("/api/auth/me" if user.must_reset_credentials else "/")
+        if user.must_reset_credentials:
+            return redirect("/api/auth/me")
+        product_id = requested_product_id()
+        if user.is_buyer and product_id:
+            return redirect(url_for("checkout_page", product=product_id))
+        return redirect(url_for("home"))
 
     for method, path, action, owner, context in FEATURE_ROUTES:
 

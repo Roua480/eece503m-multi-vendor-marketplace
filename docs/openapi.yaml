@@ -260,6 +260,13 @@ paths:
       security: []
   /checkout:
     get:
+      parameters:
+      - name: product
+        in: query
+        description: Optional canonical product ID for the catalog Buy shortcut.
+        schema:
+          type: string
+          format: uuid
       operationId: checkout_page_GET__checkout
       summary: Buyer checkout page
       description: >-
@@ -1944,6 +1951,13 @@ paths:
           products from active Sellers (T42), at most 100.
   /login:
     get:
+      parameters:
+      - name: product
+        in: query
+        description: Optional canonical product ID for the catalog Buy shortcut.
+        schema:
+          type: string
+          format: uuid
       operationId: auth_login_GET__login
       summary: Sign-in page
       description: HTML sign-in form with a hidden CSRF token; it posts to POST /login. The auth.login
@@ -1985,6 +1999,13 @@ paths:
           $ref: '#/components/responses/Error'
       security: []
     post:
+      parameters:
+      - name: product
+        in: query
+        description: Optional product ID to carry to Buyer checkout after successful sign-in.
+        schema:
+          type: string
+          format: uuid
       operationId: auth_login_POST__login
       summary: Sign in (HTML form)
       description: Form login with hidden CSRF token. Successful browser login redirects to the storefront at /, except an Admin awaiting credential bootstrap retains /api/auth/me. Invalid credentials re-render HTML with 401. Login is limited
